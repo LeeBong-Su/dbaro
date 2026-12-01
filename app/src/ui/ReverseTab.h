@@ -72,6 +72,8 @@ private:
     void exportDefinition();
     void saveDdl();
     void setStatus(const QString &text, bool error = false);
+    QString layoutKey() const; // 저장한 ERD 배치를 찾는 키 (연결·스키마·보기·고른 테이블)
+    bool restoreLayout();      // 저장한 배치가 있으면 그대로 놓는다
     QCborMap tableModel(const QString &name) const;
 
     QuerySession *m_session = nullptr;

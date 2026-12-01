@@ -1,5 +1,6 @@
 package dbaro.engine.exec
 
+import dbaro.engine.Log
 import java.sql.Connection
 import java.sql.DatabaseMetaData
 import java.time.LocalDateTime
@@ -305,11 +306,12 @@ object Reverse {
     /**
      * 스키마 전체 DDL. [only]가 있으면 그 테이블·뷰만. includeRoutines면 시퀀스·함수·프로시저(Oracle 패키지 포함)도.
      * 테이블은 외래 키가 가리키는 테이블을 먼저 둔다 (서로 가리키는 테이블은 이름 순으로 끝에 두고 알린다).
-     * 객체 사이에서 [cancelled]가 true면 멈춘다.
+     * 객체 사이에서 [cancelled]가 true면 멈춘다. Oracle은 여러 객체를 한꺼번에 만들어서 ([OracleSchemaDdl])
+     * 그동안 실행 중인 문장을 [track]으로 알려 취소할 수 있게 한다.
      */
     fun schemaDdl(
         type: String, c: Connection, schema: String, only: Set<String>?, includeViews: Boolean, includeRoutines: Boolean,
-        cancelled: () -> Boolean,
+        cancelled: () -> Boolean, track: (java.sql.Statement?) -> Unit = {},
     ): Map<String, Any?> {
         val all = tables(type, c, schema, includeViews).filterKeys { only == null || it in only }
         keys(type, c, schema, all)
@@ -318,6 +320,16 @@ object Reverse {
 
         val sequences = if (includeRoutines) sequences(type, c, schema) else emptyList()
         val routines = if (includeRoutines) routines(type, c, schema) else emptyList()
+
+        // Oracle: 한꺼번에 만든다. 못 만든 객체는 아래에서 하나씩 (Ddl.script)
+        val bulk = if (type == "oracle") {
+            val names = sequences + (ordered + cycle).map { it.name } + views.map { it.name } + routines
+            runCatching { OracleSchemaDdl.scripts(c, schema, names, only != null, cancelled, track) }
+                .onFailure { if (!cancelled()) Log.error("Oracle bulk DDL failed; generating one object at a time", it) }
+                .getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
 
         val out = StringBuilder()
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
@@ -340,8 +352,8 @@ object Reverse {
                     return
                 }
                 try {
-                    val result = Ddl.script(type, c, Ddl.Request(schema, name, schemaQuoted = true, nameQuoted = true))
-                    out.append('\n').append(result.script.trimEnd()).append('\n')
+                    val script = bulk[name] ?: Ddl.script(type, c, Ddl.Request(schema, name, schemaQuoted = true, nameQuoted = true)).script
+                    out.append('\n').append(script.trimEnd()).append('\n')
                     written++
                 } catch (e: Exception) {
                     failed.add(mapOf("name" to name, "message" to (e.message ?: e.toString())))

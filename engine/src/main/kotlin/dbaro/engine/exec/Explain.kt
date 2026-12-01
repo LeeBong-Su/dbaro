@@ -2,6 +2,9 @@ package dbaro.engine.exec
 
 import java.sql.Connection
 import java.sql.ResultSet
+import java.sql.SQLException
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
@@ -9,7 +12,9 @@ import java.util.concurrent.atomic.AtomicLong
  * 예상 실행 계획 (문장은 실행하지 않는다). 실행해서 얻는 실제 계획은 [ActualPlan].
  * 결과: `columns`(표 머리글), `nodes`(id, parent(-1이면 맨 위), cells, 있으면 object), 있으면 `text`(DB 고유 형식의 계획 글).
  * `object`: 그 단계가 읽는 객체 {schema, name, type(TABLE, INDEX, ...), index(테이블을 읽을 때 쓴 인덱스)}. 앱이 객체 정보 창에 쓴다.
- * - Oracle·Tibero: EXPLAIN PLAN → PLAN_TABLE을 트리로, Oracle은 DBMS_XPLAN 글도 함께
+ * - Oracle·Tibero: EXPLAIN PLAN → 계획 표를 트리로, Oracle은 DBMS_XPLAN 글도 함께.
+ *   Oracle은 SYS.PLAN_TABLE$(PUBLIC에 열린 세션 임시 표)에 넣고 지우지 않는다 (세션이 끝나면 사라진다).
+ *   스키마에 예전 형식의 개인 PLAN_TABLE이 있어도 쓰지 않고, DELETE를 막거나 기록하는 접근 제어에도 걸리지 않는다
  * - PostgreSQL: EXPLAIN (FORMAT JSON)을 트리로, 기본 EXPLAIN 글도 함께
  * - MySQL·MariaDB와 그 밖: EXPLAIN 결과 표 그대로 (MySQL 8은 FORMAT=TREE 글도 함께)
  */
@@ -26,24 +31,33 @@ object Explain {
     // ---------------------------------------------------------------------
     // Oracle·Tibero
 
+    private val statementStamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")
+
+    /** 계획 표의 STATEMENT_ID (VARCHAR2(30)): DBARO + 시각 + 순번 */
+    private fun newStatementId(): String =
+        ("DBARO" + LocalDateTime.now().format(statementStamp) + statementIds.incrementAndGet()).take(30)
+
     private fun oracle(connection: Connection, sql: String, withXplan: Boolean): Map<String, Any?> {
-        val statementId = "DBARO_${statementIds.incrementAndGet()}"
+        if (withXplan) {
+            // Oracle: SYS.PLAN_TABLE$에 넣고 읽기만 한다. 그 표를 쓸 수 없게 막아 둔 DB면 예전처럼 PLAN_TABLE
+            val statementId = newStatementId()
+            try {
+                connection.createStatement().use { it.execute("EXPLAIN PLAN SET STATEMENT_ID = '$statementId' INTO SYS.PLAN_TABLE$ FOR $sql") }
+            } catch (e: SQLException) {
+                if (e.errorCode != 942 && e.errorCode != 1031) throw e // 문장 자체의 오류
+                return oraclePlanTable(connection, sql, withXplan) // 문장이 없는 표를 써도 942다 → 거기서 같은 오류가 난다
+            }
+            return readOraclePlan(connection, "SYS.PLAN_TABLE$", statementId, withXplan)
+        }
+        return oraclePlanTable(connection, sql, withXplan)
+    }
+
+    /** PLAN_TABLE(시노님 또는 스키마의 표)에 넣고 읽은 뒤 지운다 (Tibero, SYS.PLAN_TABLE$를 쓸 수 없는 Oracle) */
+    private fun oraclePlanTable(connection: Connection, sql: String, withXplan: Boolean): Map<String, Any?> {
+        val statementId = newStatementId()
         connection.createStatement().use { it.execute("EXPLAIN PLAN SET STATEMENT_ID = '$statementId' FOR $sql") }
         try {
-            val rows = ArrayList<Map<String, Any?>>()
-            connection.prepareStatement("SELECT * FROM PLAN_TABLE WHERE STATEMENT_ID = ? ORDER BY ID").use { query ->
-                query.setString(1, statementId)
-                query.executeQuery().use { rows.addAll(readRows(it)) }
-            }
-            val text = if (!withXplan) null else runCatching {
-                connection.prepareStatement(
-                    "SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', ?, 'TYPICAL'))",
-                ).use { query ->
-                    query.setString(1, statementId)
-                    query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1) ?: "") }.joinToString("\n") }
-                }
-            }.getOrNull()
-            return oraclePlan(rows, text)
+            return readOraclePlan(connection, "PLAN_TABLE", statementId, withXplan)
         } finally {
             runCatching {
                 connection.prepareStatement("DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = ?").use {
@@ -52,6 +66,24 @@ object Explain {
                 }
             }
         }
+    }
+
+    private fun readOraclePlan(connection: Connection, table: String, statementId: String, withXplan: Boolean): Map<String, Any?> {
+        val rows = ArrayList<Map<String, Any?>>()
+        connection.prepareStatement("SELECT * FROM $table WHERE STATEMENT_ID = ? ORDER BY ID").use { query ->
+            query.setString(1, statementId)
+            query.executeQuery().use { rows.addAll(readRows(it)) }
+        }
+        val text = if (!withXplan) null else runCatching {
+            connection.prepareStatement(
+                "SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY(?, ?, 'TYPICAL'))",
+            ).use { query ->
+                query.setString(1, table)
+                query.setString(2, statementId)
+                query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1) ?: "") }.joinToString("\n") }
+            }
+        }.getOrNull()
+        return oraclePlan(rows, text)
     }
 
     /** PLAN_TABLE 행(컬럼 이름은 대문자) → 트리. Tibero처럼 컬럼이 조금 달라도 있는 것만 쓴다. */

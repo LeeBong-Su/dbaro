@@ -245,7 +245,9 @@ class Session(val id: String, private val type: String, private val connection: 
     /** 스키마 전체 DDL. 객체 사이에서 cancel로 멈춘다. */
     fun schemaDdl(schema: String, only: Set<String>?, includeViews: Boolean, includeRoutines: Boolean): Map<String, Any?> {
         cancelRequested = false
-        return timed { Reverse.schemaDdl(type, connection, schema, only, includeViews, includeRoutines) { cancelRequested } }
+        return timed {
+            Reverse.schemaDdl(type, connection, schema, only, includeViews, includeRoutines, { cancelRequested }, { running = it })
+        }
     }
 
     /** 모니터링 ([Monitor]): 세션 목록, 락 대기, 용량, 세션 종료 */

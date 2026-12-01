@@ -24,6 +24,7 @@ class MetadataService;
 //   claude mcp add --transport stdio --scope user dbaro -- "C:\...\dbaro-cli.exe" mcp
 //
 // - 도구: list_connections, list_schemas, list_tables, describe_table, get_ddl, run_query, explain_query, open_in_dbaro.
+//   PostgreSQL 연결이 있으면 list_databases와 database 인자 (같은 서버의 다른 DB로 따로 접속한다)
 //   GUI의 AI 도우미와 같은 코드(AiDbTools)라 읽기 전용 검사·행 수 제한·결과 형식이 같다
 // - 연결은 DBaro에 저장한 것 (연결 목록 파일, 자격 증명 관리자의 비밀번호). 비밀번호를 저장하지 않은 연결은 못 쓴다
 //   (표준 입력이 프로토콜이라 물을 수 없다. DBARO_PASSWORD가 있으면 그것)
@@ -78,11 +79,14 @@ private:
     void startNext();
     void runTool(const Call &call, Done done);
     void listConnections(Done done);
-    void openInDbaro(const ConnectionProfile &profile, const QJsonObject &arguments, Done done);
+    void openInDbaro(const ConnectionProfile &profile, const QString &database, const QJsonObject &arguments, Done done);
+    void listDatabases(const ConnectionProfile &profile, Done done);
+    bool hasDatabases() const; // 다른 DB로 바꿀 수 있는 연결(PostgreSQL)이 있다
     const ConnectionProfile *findProfile(const QString &key, QString *error) const;
     bool passwordFor(const ConnectionProfile &profile, QString *password, QString *error) const;
-    AiDbTools *toolsFor(const ConnectionProfile &profile);
-    void withDefaultSchema(const ConnectionProfile &profile, std::function<void()> next);
+    // database: PostgreSQL에서 접속 설정과 다른 DB (비면 접속 설정의 DB). 도구·기본 스키마는 DB마다 따로 둔다
+    AiDbTools *toolsFor(const ConnectionProfile &profile, const QString &database);
+    void withDefaultSchema(const QString &metadataId, std::function<void()> next);
     bool launchDbaro(const QStringList &arguments, QString *error) const;
 
     Options m_options;
@@ -90,8 +94,8 @@ private:
     QList<ConnectionProfile> m_profiles;
     EngineClient *m_engine = nullptr;
     MetadataService *m_metadata = nullptr;
-    QHash<QString, AiDbTools *> m_tools;          // 연결 id → 도구 (자기 읽기 전용 세션)
-    QHash<QString, QString> m_defaultSchemas;      // 연결 id → 접속했을 때의 스키마
+    QHash<QString, AiDbTools *> m_tools;          // 메타데이터 id(연결 id, 다른 DB면 #db=DB) → 도구 (자기 읽기 전용 세션)
+    QHash<QString, QString> m_defaultSchemas;      // 메타데이터 id → 접속했을 때의 스키마
     QString m_callSchema;                          // 지금 도구 호출의 schema 인자
     QList<Call> m_queue;                           // 도구 호출은 하나씩
     bool m_busy = false;

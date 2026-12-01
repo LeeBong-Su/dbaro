@@ -759,9 +759,13 @@ void MainWindow::openClaudeCode(const QString &prompt)
     statusBar()->showMessage(note, 8000);
 }
 
-void MainWindow::openSqlTab(const QString &sql, const QString &title)
+void MainWindow::openSqlTab(const QString &sql, const QString &title, const QString &database)
 {
-    QueryTab *tab = addQueryTab();
+    // PostgreSQL: 그 DB로 접속할 탭 (접속 설정의 DB면 기본). 다른 DBMS는 DB를 바꿀 수 없어 무시한다
+    const ConnectionProfile *p = profile();
+    QueryTab *tab = database.isEmpty() || !p || !Db::canSwitchDatabase(p->type)
+                        ? addQueryTab()
+                        : addQueryTabOn(database == p->database ? QString() : database);
     tab->setProperty(kTitleSource, kFixedTitle);
     m_tabs->setTabText(m_tabs->indexOf(tab), title);
     tab->editor()->setPlainText(sql);

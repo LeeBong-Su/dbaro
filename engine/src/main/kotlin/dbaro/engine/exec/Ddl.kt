@@ -96,11 +96,14 @@ object Ddl {
     // ---------------------------------------------------------------------
     // Oracle·Tibero
 
+    /** 이름이 같은 객체가 여럿이면 (MATERIALIZED VIEW는 TABLE로도, PACKAGE는 PACKAGE BODY로도 있다) 이 순서로 고른다 */
+    internal val oracleTypeOrder = listOf(
+        "TABLE", "MATERIALIZED VIEW", "VIEW", "SEQUENCE", "PACKAGE", "TYPE", "PROCEDURE", "FUNCTION",
+        "TRIGGER", "SYNONYM", "INDEX",
+    )
+
     private class Oracle(val c: Connection, val tibero: Boolean) {
-        private val typeOrder = listOf(
-            "TABLE", "MATERIALIZED VIEW", "VIEW", "SEQUENCE", "PACKAGE", "TYPE", "PROCEDURE", "FUNCTION",
-            "TRIGGER", "SYNONYM", "INDEX",
-        )
+        private val typeOrder = oracleTypeOrder
 
         fun script(request: Request): Result {
             var owner = request.schema?.let { if (request.schemaQuoted) it else it.uppercase() }

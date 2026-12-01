@@ -55,6 +55,7 @@ public:
     enum class Detail { AllColumns, KeysOnly, NamesOnly };
 
     explicit ErdView(QWidget *parent = nullptr);
+    ~ErdView() override;
 
     void setModel(const QString &schema, const QList<ErdTable> &tables);
     void setDetail(Detail detail);
@@ -68,6 +69,11 @@ public:
     int relationCount() const { return int(m_relations.size()); }
     QPointF tablePosition(const QString &name) const;
 
+    // 사용자가 옮긴 배치를 남기고 되살린다. 저장한 뒤에 생긴 테이블은 놓인 테이블들 아래에 줄지어 둔다.
+    // 아는 테이블이 하나도 없으면 아무것도 하지 않고 false
+    QHash<QString, QPointF> positions() const;
+    bool applyPositions(const QHash<QString, QPointF> &positions);
+
     // 흰 바탕으로 그린다. 실패하면 false
     bool exportPng(const QString &path, qreal scale = 2.0);
     bool exportSvg(const QString &path);
@@ -75,6 +81,7 @@ public:
 signals:
     void tableActivated(const QString &name);
     void zoomChanged(qreal zoom);
+    void layoutEdited(); // 사용자가 테이블을 끌어 옮겼다 (놓았을 때)
 
 protected:
     void wheelEvent(QWheelEvent *event) override;

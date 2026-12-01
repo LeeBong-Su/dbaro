@@ -8,6 +8,7 @@
 #include "ui/MetadataService.h"
 #include "ui/QuerySession.h"
 
+#include <QCborArray>
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
@@ -19,6 +20,7 @@
 #include <QThread>
 #include <QUuid>
 
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -204,7 +206,16 @@ QString McpServer::instructions() const
         "- run_query runs ONE read-only statement in a read-only session and returns a limited number of rows. "
         "Keep it light on big tables. explain_query shows the estimated plan without running the statement.\n"
         "- Never try to change data or structure with these tools. For INSERT, UPDATE, DELETE, DDL or a finished query "
-        "the user should keep, call open_in_dbaro: it opens the SQL in a new DBaro query tab, where the user reviews and runs it.");
+        "the user should keep, call open_in_dbaro: it opens the SQL in a new DBaro query tab, where the user reviews and runs it.")
+           + (hasDatabases() ? QStringLiteral("\n- PostgreSQL: a connection opens one database. list_databases shows the others on the "
+                                              "same server; pass `database` to any tool to use one of them.")
+                             : QString());
+}
+
+bool McpServer::hasDatabases() const
+{
+    return std::any_of(m_profiles.cbegin(), m_profiles.cend(),
+                       [](const ConnectionProfile &profile) { return Db::canSwitchDatabase(profile.type); });
 }
 
 QJsonArray McpServer::toolDefinitions() const
@@ -216,6 +227,10 @@ QJsonArray McpServer::toolDefinitions() const
     const QJsonObject schema = stringProperty(QStringLiteral("Schema (database on MySQL/MariaDB) to resolve unqualified names in. "
                                                              "Omit for the connection's default."));
     const QJsonObject readOnly{{QStringLiteral("readOnlyHint"), true}, {QStringLiteral("openWorldHint"), false}};
+    // PostgreSQL 연결이 있을 때만: 같은 서버의 다른 DB
+    const bool databases = hasDatabases();
+    const QJsonObject database = stringProperty(QStringLiteral("PostgreSQL only: another database on the same server "
+                                                               "(see list_databases). Omit for the connection's database."));
 
     QJsonArray tools;
     tools.append(QJsonObject{
@@ -226,6 +241,20 @@ QJsonArray McpServer::toolDefinitions() const
         {QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("properties"), QJsonObject()}}},
         {QStringLiteral("annotations"), readOnly},
     });
+    if (databases) {
+        QJsonObject input{{QStringLiteral("type"), QStringLiteral("object")},
+                          {QStringLiteral("properties"), QJsonObject{{QStringLiteral("connection"), connection}}}};
+        if (!single)
+            input.insert(QStringLiteral("required"), QJsonArray{QStringLiteral("connection")});
+        tools.append(QJsonObject{
+            {QStringLiteral("name"), QStringLiteral("list_databases")},
+            {QStringLiteral("description"),
+             QStringLiteral("PostgreSQL: list the databases on the connection's server. Pass one as `database` to the other "
+                            "tools to read it (the connection's own database is the default).")},
+            {QStringLiteral("inputSchema"), input},
+            {QStringLiteral("annotations"), readOnly},
+        });
+    }
     for (const QJsonValue &value : AiDbTools::definitions()) {
         const QJsonObject definition = value.toObject();
         const QString name = definition.value(QStringLiteral("name")).toString();
@@ -234,6 +263,8 @@ QJsonArray McpServer::toolDefinitions() const
         QJsonObject input = definition.value(QStringLiteral("input_schema")).toObject();
         QJsonObject properties = input.value(QStringLiteral("properties")).toObject();
         properties.insert(QStringLiteral("connection"), connection);
+        if (databases)
+            properties.insert(QStringLiteral("database"), database);
         if (name == u"run_query" || name == u"explain_query")
             properties.insert(QStringLiteral("schema"), schema);
         input.insert(QStringLiteral("properties"), properties);
@@ -254,6 +285,8 @@ QJsonArray McpServer::toolDefinitions() const
         {QStringLiteral("title"), stringProperty(QStringLiteral("A short title for the query tab"))},
         {QStringLiteral("connection"), connection},
     };
+    if (databases)
+        openProperties.insert(QStringLiteral("database"), database);
     QJsonArray openRequired{QStringLiteral("sql")};
     if (!single)
         openRequired.append(QStringLiteral("connection"));
@@ -394,8 +427,23 @@ void McpServer::runTool(const Call &call, Done done)
     } else if (!(profile = findProfile(key, &error))) {
         return done(error, true);
     }
+
+    // PostgreSQL: 같은 서버의 다른 DB. 접속 설정의 DB와 같으면 기본으로 본다
+    QString database = call.arguments.value(QStringLiteral("database")).toString().trimmed();
+    if (!database.isEmpty() && !Db::canSwitchDatabase(profile->type)) {
+        return done(profile->type == DbType::MySQL || profile->type == DbType::MariaDB
+                        ? tr("`database` is for PostgreSQL. On %1 a database is a schema: pass it as `schema` (see list_schemas).")
+                              .arg(Db::typeName(profile->type))
+                        : tr("`database` is for PostgreSQL. A %1 connection opens one database; use list_schemas.")
+                              .arg(Db::typeName(profile->type)),
+                    true);
+    }
+    if (database == profile->database)
+        database.clear();
     if (call.name == u"open_in_dbaro")
-        return openInDbaro(*profile, call.arguments, done);
+        return openInDbaro(*profile, database, call.arguments, done);
+    if (call.name == u"list_databases")
+        return listDatabases(*profile, done);
 
     QString password;
     if (!passwordFor(*profile, &password, &error))
@@ -423,57 +471,66 @@ void McpServer::runTool(const Call &call, Done done)
     m_callSchema = call.arguments.value(QStringLiteral("schema")).toString().trimmed();
     QJsonObject input = call.arguments;
     input.remove(QStringLiteral("connection"));
+    input.remove(QStringLiteral("database"));
     const ConnectionProfile chosen = *profile;
     QPointer<McpServer> self(this);
-    withDefaultSchema(chosen, [self, chosen, name = call.name, input, done] {
+    withDefaultSchema(Db::metadataId(chosen.id, database), [self, chosen, database, name = call.name, input, done] {
         if (!self)
             return;
-        self->toolsFor(chosen)->run(name, input, [done](QString result, bool isError) {
+        self->toolsFor(chosen, database)->run(name, input, [done](QString result, bool isError) {
             // GUI 도구의 propose_sql은 여기서는 open_in_dbaro다
             done(result.replace(QStringLiteral("propose_sql"), QStringLiteral("open_in_dbaro")), isError);
         });
     });
 }
 
-void McpServer::withDefaultSchema(const ConnectionProfile &profile, std::function<void()> next)
+void McpServer::withDefaultSchema(const QString &metadataId, std::function<void()> next)
 {
     // 스키마를 주지 않은 호출은 접속했을 때의 스키마 (Oracle 사용자, PostgreSQL search_path, MySQL 데이터베이스)
-    if (m_defaultSchemas.contains(profile.id)) {
+    if (m_defaultSchemas.contains(metadataId)) {
         next();
         return;
     }
     QPointer<McpServer> self(this);
-    m_metadata->request(profile.id, QStringLiteral("metaSchemas"), {}, [self, id = profile.id, next](const QCborMap &result, const QString &error) {
+    m_metadata->request(metadataId, QStringLiteral("metaSchemas"), {}, [self, metadataId, next](const QCborMap &result, const QString &error) {
         if (!self)
             return;
         if (error.isEmpty())
-            self->m_defaultSchemas.insert(id, result.value(QStringLiteral("current")).toString());
+            self->m_defaultSchemas.insert(metadataId, result.value(QStringLiteral("current")).toString());
         next(); // 접속하지 못했으면 도구가 같은 오류를 돌려준다
     });
 }
 
-AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile)
+AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile, const QString &database)
 {
-    if (AiDbTools *tools = m_tools.value(profile.id))
+    // 다른 DB는 그 DB로 따로 접속하는 도구 (메타데이터 서비스도 DB마다 따로 캐시한다)
+    const QString key = Db::metadataId(profile.id, database);
+    if (AiDbTools *tools = m_tools.value(key))
         return tools;
     const QString id = profile.id;
     AiDbTools::Context context;
     context.metadata = m_metadata;
     context.engine = m_engine;
-    context.metadataId = [id] { return id; };
-    context.currentSchema = [this, id] { return m_callSchema.isEmpty() ? m_defaultSchemas.value(id) : m_callSchema; };
-    context.connectSpec = [this, id](ConnectSpec *spec) {
+    context.metadataId = [key] { return key; };
+    context.currentSchema = [this, key] { return m_callSchema.isEmpty() ? m_defaultSchemas.value(key) : m_callSchema; };
+    context.connectSpec = [this, id, database](ConnectSpec *spec) {
         QString error, password;
         const ConnectionProfile *p = findProfile(id, &error);
         if (!p || !passwordFor(*p, &password, &error))
             return false;
-        *spec = ConnectSpec::fromProfile(*p, password, true);
+        ConnectionProfile target = *p;
+        if (!database.isEmpty())
+            target.database = database;
+        *spec = ConnectSpec::fromProfile(target, password, true);
         return true;
     };
-    context.profile = [this, id] {
+    context.profile = [this, id, database] {
         QString error;
         const ConnectionProfile *p = findProfile(id, &error);
-        return p ? *p : ConnectionProfile();
+        ConnectionProfile target = p ? *p : ConnectionProfile();
+        if (p && !database.isEmpty())
+            target.database = database;
+        return target;
     };
     context.policy = [this] {
         AiDbTools::Context::QueryPolicy policy;
@@ -484,8 +541,36 @@ AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile)
     // 운영 연결은 runTool에서 막았다. 그 밖의 확인은 Claude Code가 도구를 쓸 때마다 사용자에게 묻는다
     context.approve = [](const QString &, QString *) { return true; };
     auto *tools = new AiDbTools(context);
-    m_tools.insert(id, tools);
+    m_tools.insert(key, tools);
     return tools;
+}
+
+void McpServer::listDatabases(const ConnectionProfile &profile, Done done)
+{
+    if (!Db::canSwitchDatabase(profile.type)) {
+        return done(profile.type == DbType::MySQL || profile.type == DbType::MariaDB
+                        ? tr("On %1 a database is a schema: use list_schemas and pass it as `schema`.").arg(Db::typeName(profile.type))
+                        : tr("A %1 connection opens one database (%2). Use list_schemas.")
+                              .arg(Db::typeName(profile.type), profile.database.isEmpty() ? tr("as configured") : profile.database),
+                    false);
+    }
+    QString password, error;
+    if (!passwordFor(profile, &password, &error))
+        return done(error, true);
+    m_metadata->request(profile.id, QStringLiteral("metaDatabases"), {}, [done, profile](const QCborMap &result, const QString &error) {
+        if (!error.isEmpty())
+            return done(error, true);
+        QStringList names;
+        for (const QCborValue &value : result.value(QStringLiteral("names")).toArray())
+            names << value.toString();
+        if (names.isEmpty())
+            return done(QStringLiteral("No databases are visible to this user."), false);
+        QStringList lines{QStringLiteral("%1 database(s) on the server of \"%2\":").arg(names.size()).arg(profile.name)};
+        for (const QString &name : std::as_const(names))
+            lines << QStringLiteral("- %1%2").arg(name, name == profile.database ? QStringLiteral(" (the connection's database, the default)") : QString());
+        lines << QStringLiteral("Pass `database` to the other tools to read another one.");
+        done(lines.join(u'\n'), false);
+    });
 }
 
 void McpServer::listConnections(Done done)
@@ -499,6 +584,8 @@ void McpServer::listConnections(Done done)
             notes << QStringLiteral("run_query off");
         if (profile.readOnly)
             notes << QStringLiteral("read-only connection");
+        if (Db::canSwitchDatabase(profile.type))
+            notes << QStringLiteral("other databases on the server: list_databases");
         QString password, error;
         if (!passwordFor(profile, &password, &error))
             notes << QStringLiteral("unavailable: password not saved in DBaro");
@@ -512,7 +599,7 @@ void McpServer::listConnections(Done done)
     done(lines.join(u'\n'), false);
 }
 
-void McpServer::openInDbaro(const ConnectionProfile &profile, const QJsonObject &arguments, Done done)
+void McpServer::openInDbaro(const ConnectionProfile &profile, const QString &database, const QJsonObject &arguments, Done done)
 {
     const QString sql = arguments.value(QStringLiteral("sql")).toString().trimmed();
     if (sql.isEmpty())
@@ -528,15 +615,19 @@ void McpServer::openInDbaro(const ConnectionProfile &profile, const QJsonObject 
     }
     file.close();
     QString error;
-    const QStringList launchArguments{QStringLiteral("--connection"), profile.id, QStringLiteral("--open-sql"), path,
-                                      QStringLiteral("--title"), title};
+    QStringList launchArguments{QStringLiteral("--connection"), profile.id, QStringLiteral("--open-sql"), path,
+                                QStringLiteral("--title"), title};
+    // PostgreSQL: SQL을 쓴 DB로 탭을 연다 (주지 않았으면 접속 설정의 DB. 창에서 고른 DB가 아니다)
+    if (const QString tabDatabase = database.isEmpty() ? profile.database : database;
+        Db::canSwitchDatabase(profile.type) && !tabDatabase.isEmpty())
+        launchArguments << QStringLiteral("--database") << tabDatabase;
     const bool ok = m_launcher ? m_launcher(launchArguments, &error) : launchDbaro(launchArguments, &error);
     if (!ok) {
         QFile::remove(path);
         return done(error, true);
     }
     done(tr("Opened in a new DBaro query tab on \"%1\" (titled \"%2\"). It has not been run: the user reviews and runs it.")
-             .arg(profile.name, title),
+             .arg(database.isEmpty() ? profile.name : tr("%1\", database \"%2").arg(profile.name, database), title),
          false);
 }
 

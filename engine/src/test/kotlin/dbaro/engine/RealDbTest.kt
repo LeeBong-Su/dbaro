@@ -285,10 +285,42 @@ abstract class RealDbTest(
         assertTrue(nodes.isNotEmpty())
         val objects = nodes.mapNotNull { it["object"] as Map<String, Any?>? }
         assertTrue(objects.any { (it["name"] as String).equals("orders", ignoreCase = true) }, "objects: $objects")
+        if (oracle) {
+            assertContains(plan["text"] as String, "Plan hash value")
+            // SYS.PLAN_TABLE$(세션 임시 표)에 넣고 지우지 않는다
+            assertTrue(num(scalar("SELECT COUNT(*) FROM SYS.PLAN_TABLE\$ WHERE STATEMENT_ID LIKE 'DBARO%'")) > 0)
+        }
+    }
+
+    @Test
+    fun estimatedPlanIgnoresAnOldPlanTableInTheSchema() {
+        assumeTrue(oracle, "Oracle only")
+        // 예전 utlxplan.sql로 만든 개인 PLAN_TABLE(컬럼이 맞지 않는 표)이 있어도 SYS.PLAN_TABLE$를 쓰므로 된다
+        session.execute("CREATE TABLE plan_table (statement_id VARCHAR2(30), note VARCHAR2(10))", 0, 0)
+        try {
+            val plan = session.explain("SELECT * FROM emp WHERE dept_id = 10")
+            assertTrue((plan["nodes"] as List<*>).isNotEmpty())
+            assertContains(plan["text"] as String, "EMP")
+            assertEquals(0.0, num(scalar("SELECT COUNT(*) FROM plan_table")))
+        } finally {
+            session.execute("DROP TABLE plan_table PURGE", 0, 0)
+        }
     }
 
     @Test
     fun actualPlanOfAQuery() {
+        if (oracle) {
+            // 시드처럼 히스토그램 없는 통계여야 예상이 빗나간다. 오래 띄워 둔 컨테이너는 밤마다 도는 자동 통계 작업이
+            // WHERE에 쓰인 STATUS에 히스토그램을 만들어 예상이 정확해지므로, 그랬으면 다시 모으고 앞으로 만들지 않게 한다.
+            val histograms = num(scalar("SELECT COUNT(*) FROM USER_TAB_COL_STATISTICS WHERE TABLE_NAME = 'ORDERS' AND HISTOGRAM <> 'NONE'"))
+            if (histograms > 0) {
+                session.execute(
+                    "BEGIN DBMS_STATS.SET_TABLE_PREFS(USER, 'ORDERS', 'METHOD_OPT', 'FOR ALL COLUMNS SIZE 1'); " +
+                        "DBMS_STATS.GATHER_TABLE_STATS(USER, 'ORDERS', method_opt => 'FOR ALL COLUMNS SIZE 1', no_invalidate => FALSE); END;",
+                    0, 0,
+                )
+            }
+        }
         val plan = session.explain("SELECT * FROM orders WHERE status = 'NEW'", actual = true)
         dump("actual plan (status = NEW)", plan)
         assertEquals(true, plan["actual"])
@@ -530,6 +562,21 @@ abstract class RealDbTest(
         assertContains(script, n("emp_dept_v"))
         if (type != "mysql" && type != "mariadb") assertContains(script, n("order_seq"))
         if (catalogs) assertContains(script, "SET FOREIGN_KEY_CHECKS = 0;")
+    }
+
+    @Test
+    fun schemaDdlMatchesObjectDdl() {
+        // 스키마 DDL(Oracle은 여러 객체를 한꺼번에 만든다)의 객체마다 F4로 하나씩 만든 것과 같아야 한다
+        val script = session.schemaDdl(schema, null, includeViews = true, includeRoutines = true)["script"] as String
+        val header = Regex("\n(?=-- ${Regex.escape(schema)}\\.)")
+        val blocks = script.split(header).drop(1)
+            .map { it.substringBefore("\n-- =====").substringBefore("\n\nSET FOREIGN_KEY_CHECKS = 1;").trimEnd() }
+        assertTrue(blocks.size >= 10, "objects: ${blocks.size}")
+        for (block in blocks) {
+            val name = block.lineSequence().first().removePrefix("-- $schema.").substringBefore(" (")
+            val single = session.ddl(Ddl.Request(schema, name, schemaQuoted = true, nameQuoted = true))["script"] as String
+            assertEquals(single.trimEnd(), block, "DDL of $name")
+        }
     }
 
     @Test

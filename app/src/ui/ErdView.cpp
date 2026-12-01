@@ -222,6 +222,7 @@ protected:
     void mousePressEvent(QGraphicsSceneMouseEvent *event) override
     {
         setCursor(Qt::ClosedHandCursor);
+        m_pressPos = pos();
         QGraphicsObject::mousePressEvent(event);
     }
 
@@ -229,6 +230,8 @@ protected:
     {
         setCursor(Qt::OpenHandCursor);
         QGraphicsObject::mouseReleaseEvent(event);
+        if (pos() != m_pressPos) // 고른 테이블 여럿을 함께 끌어도 잡은 상자 하나로 안다
+            emit m_view->layoutEdited();
     }
 
     void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) override
@@ -251,6 +254,7 @@ private:
     ErdTable m_table;
     ErdView::Detail m_detail = ErdView::Detail::AllColumns;
     QList<int> m_visible;
+    QPointF m_pressPos;
     qreal m_width = 160;
     qreal m_height = 40;
     qreal m_rowHeight = 18;
@@ -428,6 +432,14 @@ ErdView::ErdView(QWidget *parent)
     connect(scene(), &QGraphicsScene::selectionChanged, this, &ErdView::selectionChanged);
 }
 
+ErdView::~ErdView()
+{
+    // 장면은 자식이라 이 객체가 반쯤 해제된 뒤에 지워진다. 그때 고른 상자를 빼면서 selectionChanged를 보내므로 먼저 끊는다
+    // (테이블을 고른 채 탭을 닫으면 지운 선 목록을 읽어 죽었다)
+    if (QGraphicsScene *s = scene())
+        s->disconnect(this);
+}
+
 void ErdView::applyColors()
 {
     g_colors = Theme::current() == Theme::Kind::Light ? lightColors() : darkColors();
@@ -446,9 +458,10 @@ void ErdView::changeEvent(QEvent *event)
 void ErdView::setModel(const QString &schema, const QList<ErdTable> &tables)
 {
     m_schema = schema;
-    scene()->clear();
+    // 목록을 먼저 비운다: 고른 상자를 지우면 selectionChanged가 오는데, 그때 지운 선을 읽지 않게
     m_tables.clear();
     m_relations.clear();
+    scene()->clear();
     for (const ErdTable &table : tables) {
         auto *item = new ErdTableItem(table, this);
         item->relayout(m_detail);
@@ -720,6 +733,54 @@ QPointF ErdView::tablePosition(const QString &name) const
 {
     ErdTableItem *item = m_tables.value(name);
     return item ? item->pos() : QPointF();
+}
+
+QHash<QString, QPointF> ErdView::positions() const
+{
+    QHash<QString, QPointF> positions;
+    for (auto it = m_tables.cbegin(); it != m_tables.cend(); ++it)
+        positions.insert(it.key(), it.value()->pos());
+    return positions;
+}
+
+bool ErdView::applyPositions(const QHash<QString, QPointF> &positions)
+{
+    QStringList missing;
+    QRectF placed;
+    for (auto it = m_tables.cbegin(); it != m_tables.cend(); ++it) {
+        const auto found = positions.constFind(it.key());
+        if (found == positions.cend()) {
+            missing << it.key();
+            continue;
+        }
+        it.value()->setPos(*found);
+        placed = placed.united(it.value()->sceneBox());
+    }
+    if (placed.isNull())
+        return false;
+
+    // 저장한 뒤에 생긴 테이블: 놓인 테이블들 아래에 격자로
+    std::sort(missing.begin(), missing.end());
+    const qreal limit = std::max(placed.width(), 1100.0);
+    qreal x = 0;
+    qreal y = 0;
+    qreal rowHeight = 0;
+    for (const QString &name : std::as_const(missing)) {
+        ErdTableItem *item = m_tables.value(name);
+        const QRectF box = item->box();
+        if (x > 0 && x + box.width() > limit) {
+            x = 0;
+            y += rowHeight + 28;
+            rowHeight = 0;
+        }
+        item->setPos(placed.left() + x, placed.bottom() + 70 + y);
+        x += box.width() + 40;
+        rowHeight = std::max(rowHeight, box.height());
+    }
+    for (ErdRelationItem *relation : std::as_const(m_relations))
+        relation->updatePath();
+    scene()->setSceneRect(contentRect().adjusted(-400, -400, 400, 400));
+    return true;
 }
 
 void ErdView::tableMoved(ErdTableItem *item)

@@ -27,6 +27,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/ConnectionStore.h
     src/core/DataImport.cpp
     src/core/DataImport.h
+    src/core/ErdLayoutStore.cpp
+    src/core/ErdLayoutStore.h
     src/core/QueryHistory.cpp
     src/core/QueryHistory.h
     src/core/ResultEdits.cpp
@@ -253,5 +255,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_ai_tests PRIVATE dbaro_lib Qt6::Test Qt6::Network)
         set_target_properties(dbaro_ai_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_ai_tests COMMAND dbaro_ai_tests)
+
+        # ERD 배치 저장 (저장소, 되살리기, 끌어 옮김 알림)
+        qt_add_executable(dbaro_erd_tests
+            tests/ErdLayoutTest.cpp
+        )
+        target_link_libraries(dbaro_erd_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_erd_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_erd_tests COMMAND dbaro_erd_tests)
     endif()
 endif()

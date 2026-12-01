@@ -609,12 +609,16 @@ private slots:
         QStringList names;
         for (const QJsonValue &tool : tools)
             names << tool.toObject().value("name").toString();
-        QCOMPARE(names, (QStringList{"list_connections", "list_schemas", "list_tables", "describe_table", "get_ddl", "run_query",
-                                     "explain_query", "open_in_dbaro"}));
-        const QJsonObject runQuery = tools.at(5).toObject();
+        // PostgreSQL 연결이 있어서 list_databases와 database 인자가 있다
+        QCOMPARE(names, (QStringList{"list_connections", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
+                                     "run_query", "explain_query", "open_in_dbaro"}));
+        const QJsonObject runQuery = tools.at(6).toObject();
         const QJsonObject input = runQuery.value("inputSchema").toObject();
         QVERIFY(input.value("properties").toObject().contains("connection"));
         QVERIFY(input.value("properties").toObject().contains("schema"));
+        QVERIFY(input.value("properties").toObject().contains("database"));
+        QVERIFY(tools.at(8).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        QVERIFY(init.value("result").toObject().value("instructions").toString().contains("list_databases"));
         QVERIFY(input.value("required").toArray().contains(QJsonValue("connection"))); // 연결이 둘이라 꼭 정한다
         QCOMPARE(runQuery.value("annotations").toObject().value("readOnlyHint").toBool(), true);
         QVERIFY(!runQuery.value("description").toString().contains("propose_sql"));
@@ -631,6 +635,7 @@ private slots:
 
         QString text = mcp.tool(QStringLiteral("list_connections"), {});
         QVERIFY2(text.contains("Dev DB: PostgreSQL, database app"), qPrintable(text));
+        QVERIFY2(text.contains("list_databases"), qPrintable(text));
         QVERIFY2(text.contains("Prod DB: Oracle") && text.contains("run_query off"), qPrintable(text));
         QVERIFY(!text.contains("localhost")); // 주소는 보내지 않는다
 
@@ -650,6 +655,11 @@ private slots:
         // 운영 연결은 조회하지 않는다
         text = mcp.tool(QStringLiteral("run_query"), QJsonObject{{"connection", "Prod DB"}, {"sql", "SELECT 1 FROM dual"}}, &isError);
         QVERIFY2(isError && text.contains("production"), qPrintable(text));
+        // database는 PostgreSQL만
+        text = mcp.tool(QStringLiteral("list_tables"), QJsonObject{{"connection", "Prod DB"}, {"database", "OTHER"}}, &isError);
+        QVERIFY2(isError && text.contains("PostgreSQL"), qPrintable(text));
+        text = mcp.tool(QStringLiteral("list_databases"), QJsonObject{{"connection", "Prod DB"}}, &isError);
+        QVERIFY2(!isError && text.contains("list_schemas"), qPrintable(text));
 
         // open_in_dbaro: SQL을 임시 파일로 넘겨 DBaro를 연다 (여기서는 실행하지 않고 인자만 본다)
         QStringList launched;
@@ -670,6 +680,16 @@ private slots:
         QCOMPARE(QString::fromUtf8(sqlFile.readAll()).trimmed(), QStringLiteral("UPDATE emp SET sal = sal * 1.1;"));
         sqlFile.close();
         sqlFile.remove();
+
+        // PostgreSQL: SQL을 쓴 DB로 탭을 연다 (주지 않으면 접속 설정의 DB)
+        text = mcp.tool(QStringLiteral("open_in_dbaro"),
+                        QJsonObject{{"connection", "Dev DB"}, {"database", "archive"}, {"sql", "SELECT 1"}}, &isError);
+        QVERIFY2(!isError && text.contains("database \"archive\""), qPrintable(text));
+        QCOMPARE(launched.mid(6), (QStringList{"--database", "archive"}));
+        QFile::remove(launched.value(3));
+        text = mcp.tool(QStringLiteral("open_in_dbaro"), QJsonObject{{"connection", "Dev DB"}, {"sql", "SELECT 1"}}, &isError);
+        QCOMPARE(launched.mid(6), (QStringList{"--database", "app"}));
+        QFile::remove(launched.value(3));
     }
 
     // Open Claude Code: 새 터미널의 claude에 넘기는 맥락과 인자 (실제로 띄우지는 않는다)

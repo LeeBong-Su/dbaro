@@ -210,6 +210,8 @@ END order_api;
 
 PROMPT statistics (no histograms)
 BEGIN
+    -- 밤마다 도는 자동 통계 작업도 히스토그램을 만들지 않게 (만들면 실제 계획 테스트의 빗나간 예상이 사라진다)
+    DBMS_STATS.SET_SCHEMA_PREFS(USER, 'METHOD_OPT', 'FOR ALL COLUMNS SIZE 1');
     DBMS_STATS.GATHER_SCHEMA_STATS(USER, method_opt => 'FOR ALL COLUMNS SIZE 1');
 END;
 /

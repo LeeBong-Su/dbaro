@@ -6,6 +6,7 @@
 #include "MetadataService.h"
 #include "WindowsIntegration.h"
 #include "core/ConnectSpec.h"
+#include "core/ErdLayoutStore.h"
 #include "core/SecretStore.h"
 #include "ipc/EngineClient.h"
 
@@ -76,24 +77,27 @@ void AppController::start(const QStringList &arguments)
 void AppController::handleArguments(const QStringList &arguments)
 {
     bool handled = false;
-    // --open-sql <파일> [--title <제목>]: --connection으로 연 창의 새 쿼리 탭에 SQL을 넣는다 (dbaro-cli mcp의 open_in_dbaro)
-    QString sqlFile, sqlTitle;
+    // --open-sql <파일> [--title <제목>] [--database <DB>]: --connection으로 연 창의 새 쿼리 탭에 SQL을 넣는다
+    // (dbaro-cli mcp의 open_in_dbaro). --database는 PostgreSQL에서 그 탭이 쓸 DB
+    QString sqlFile, sqlTitle, sqlDatabase;
     for (int i = 0; i + 1 < arguments.size(); ++i) {
         if (arguments[i] == u"--open-sql")
             sqlFile = arguments[i + 1];
         else if (arguments[i] == u"--title")
             sqlTitle = arguments[i + 1];
+        else if (arguments[i] == u"--database")
+            sqlDatabase = arguments[i + 1];
     }
     for (int i = 0; i < arguments.size(); ++i) {
         const QString &argument = arguments[i];
-        if ((argument == u"--open-sql" || argument == u"--title") && i + 1 < arguments.size()) {
+        if ((argument == u"--open-sql" || argument == u"--title" || argument == u"--database") && i + 1 < arguments.size()) {
             ++i;
         } else if (argument == u"--connection" && i + 1 < arguments.size()) {
             const QString id = arguments[++i];
             if (profile(id)) {
                 MainWindow *window = openConnection(id);
                 if (window && !sqlFile.isEmpty())
-                    openSqlFile(window, sqlFile, sqlTitle);
+                    openSqlFile(window, sqlFile, sqlTitle, sqlDatabase);
             } else {
                 showLauncher();
                 QMessageBox::information(m_launcher, tr("DBaro"), tr("That connection no longer exists."));
@@ -117,7 +121,7 @@ void AppController::handleArguments(const QStringList &arguments)
     }
 }
 
-void AppController::openSqlFile(MainWindow *window, const QString &path, const QString &title)
+void AppController::openSqlFile(MainWindow *window, const QString &path, const QString &title, const QString &database)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -131,7 +135,7 @@ void AppController::openSqlFile(MainWindow *window, const QString &path, const Q
     if (info.fileName().startsWith(QLatin1String("dbaro-sql-")) && info.suffix() == u"sql"
         && QDir(info.absolutePath()) == QDir(QDir::tempPath()))
         QFile::remove(path);
-    window->openSqlTab(sql.trimmed() + u'\n', title.isEmpty() ? tr("Claude") : title);
+    window->openSqlTab(sql.trimmed() + u'\n', title.isEmpty() ? tr("Claude") : title, database);
 }
 
 void AppController::show(QWidget *window)
@@ -267,6 +271,7 @@ void AppController::applyConnections(const QStringList &removedIds)
         if (MainWindow *window = windowFor(id))
             window->close();
         m_workspace.remove(id);
+        ErdLayoutStore().removeConnection(id);
     }
     emit connectionsChanged();
     updateJumpList();

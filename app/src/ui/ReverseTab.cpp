@@ -4,6 +4,7 @@
 #include "QuerySession.h"
 #include "SqlHighlighter.h"
 #include "Theme.h"
+#include "core/ErdLayoutStore.h"
 #include "core/SqlDialect.h"
 
 #include <QApplication>
@@ -169,10 +170,11 @@ QWidget *ReverseTab::buildDiagramPage()
     m_detail->addItem(tr("All columns"), int(ErdView::Detail::AllColumns));
     m_detail->addItem(tr("Keys only"), int(ErdView::Detail::KeysOnly));
     m_detail->addItem(tr("Table names only"), int(ErdView::Detail::NamesOnly));
-    m_detail->setToolTip(tr("What each table box shows. Changing it arranges the diagram again."));
+    m_detail->setToolTip(tr("What each table box shows. Each view keeps its own placement."));
 
     auto *arrange = new QPushButton(tr("Arrange"), page);
-    arrange->setToolTip(tr("Place the tables again: referenced tables on the left, unrelated tables below"));
+    arrange->setToolTip(tr("Place the tables automatically again (referenced tables on the left, unrelated tables below) "
+                           "and forget the placement you saved by moving tables"));
     auto *fit = new QPushButton(tr("Fit"), page);
     fit->setToolTip(tr("Show the whole diagram"));
     auto *zoomOut = new QToolButton(page);
@@ -190,11 +192,22 @@ QWidget *ReverseTab::buildDiagramPage()
     m_erd = new ErdView(page);
     connect(m_detail, &QComboBox::activated, this, [this] {
         m_erd->setDetail(ErdView::Detail(m_detail->currentData().toInt()));
+        restoreLayout();
         m_erd->fitAll();
     });
     connect(arrange, &QPushButton::clicked, this, [this] {
         m_erd->arrange();
         m_erd->fitAll();
+        if (!ErdLayoutStore().remove(layoutKey()))
+            setStatus(tr("Could not forget the saved placement."), true);
+        else
+            setStatus(tr("Arranged automatically."));
+    });
+    connect(m_erd, &ErdView::layoutEdited, this, [this] {
+        if (ErdLayoutStore().save(layoutKey(), m_erd->positions()))
+            setStatus(tr("Placement saved · it comes back when you open this diagram again (Arrange to undo)"));
+        else
+            setStatus(tr("Could not save the placement."), true);
     });
     connect(fit, &QPushButton::clicked, m_erd, &ErdView::fitAll);
     connect(zoomOut, &QToolButton::clicked, this, [this] { m_erd->zoomBy(1 / 1.25); });
@@ -217,7 +230,7 @@ QWidget *ReverseTab::buildDiagramPage()
     bar->addWidget(m_zoom);
     bar->addWidget(zoomIn);
     bar->addStretch();
-    auto *hint = new QLabel(tr("Drag tables to move them · drag the background to pan · double-click a table for its definition"), page);
+    auto *hint = new QLabel(tr("Drag tables to move them (saved) · drag the background to pan · double-click a table for its definition"), page);
     hint->setForegroundRole(QPalette::PlaceholderText);
     bar->addWidget(hint);
     bar->addSpacing(8);
@@ -388,6 +401,17 @@ void ReverseTab::setStatus(const QString &text, bool error)
     m_status->setStyleSheet(error ? QStringLiteral("color: %1;").arg(Theme::warningTextColor().name()) : QString());
 }
 
+QString ReverseTab::layoutKey() const
+{
+    return ErdLayoutStore::key(m_profile.id, m_schema, m_detail->currentData().toInt(), m_only);
+}
+
+bool ReverseTab::restoreLayout()
+{
+    const QHash<QString, QPointF> saved = ErdLayoutStore().load(layoutKey());
+    return !saved.isEmpty() && m_erd->applyPositions(saved);
+}
+
 void ReverseTab::connectThen(std::function<void()> work, std::function<void()> failed)
 {
     if (m_session->isConnected()) {
@@ -459,6 +483,7 @@ void ReverseTab::showModel(const QCborMap &result)
 
     const QList<ErdTable> erdTables = ErdTable::fromModel(tables);
     m_erd->setModel(m_schema, erdTables);
+    const bool restored = restoreLayout();
     QTimer::singleShot(0, m_erd, &ErdView::fitAll);
     auto *completer = new QCompleter(m_erd->tableNames(), m_find);
     completer->setCaseSensitivity(Qt::CaseInsensitive);
@@ -495,7 +520,8 @@ void ReverseTab::showModel(const QCborMap &result)
     m_summary->setText(summary);
     setStatus(tr("Read at %1 · %2 ms")
                   .arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")))
-                  .arg(result.value(QStringLiteral("elapsedMs")).toInteger()));
+                  .arg(result.value(QStringLiteral("elapsedMs")).toInteger())
+              + (restored ? tr(" · your saved placement") : QString()));
 
     m_ddl->clear();
     m_ddlInfo->setText(tr("The DDL script is made when you open this page."));

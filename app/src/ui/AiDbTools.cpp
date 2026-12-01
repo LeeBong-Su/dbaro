@@ -80,6 +80,19 @@ bool needsExactCase(const QString &name)
     return !plain.match(name).hasMatch() || (name != name.toUpper() && name != name.toLower());
 }
 
+// 스키마를 따로 주지 않고 이름에 붙여 준 경우 (hr.emp): 따옴표 없는 보통 이름 둘이면 나눈다
+void splitQualified(QString *schema, QString *name)
+{
+    static const QRegularExpression qualified(QStringLiteral("^([A-Za-z_][A-Za-z0-9_$#]*)\\.([A-Za-z_][A-Za-z0-9_$#]*)$"));
+    if (!schema->isEmpty())
+        return;
+    const QRegularExpressionMatch match = qualified.match(*name);
+    if (match.hasMatch()) {
+        *schema = match.captured(1);
+        *name = match.captured(2);
+    }
+}
+
 } // namespace
 
 AiDbTools::AiDbTools(const Context &context, QObject *parent)
@@ -245,10 +258,11 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
             done(limited(text), false);
         });
     } else if (name == u"describe_table") {
-        const QString table = input.value(QStringLiteral("table")).toString().trimmed();
+        QString table = input.value(QStringLiteral("table")).toString().trimmed();
         if (table.isEmpty())
             return done(tr("table is required."), true);
-        const QString given = input.value(QStringLiteral("schema")).toString().trimmed();
+        QString given = input.value(QStringLiteral("schema")).toString().trimmed();
+        splitQualified(&given, &table);
         QCborMap params;
         if (!given.isEmpty())
             params.insert(QStringLiteral("schema"), given);
@@ -306,10 +320,11 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
             done(limited(lines.join(u'\n')), false);
         });
     } else if (name == u"get_ddl") {
-        const QString objectName = input.value(QStringLiteral("name")).toString().trimmed();
+        QString objectName = input.value(QStringLiteral("name")).toString().trimmed();
         if (objectName.isEmpty())
             return done(tr("name is required."), true);
-        const QString given = input.value(QStringLiteral("schema")).toString().trimmed();
+        QString given = input.value(QStringLiteral("schema")).toString().trimmed();
+        splitQualified(&given, &objectName);
         QCborMap params;
         if (!given.isEmpty())
             params.insert(QStringLiteral("schema"), given);
