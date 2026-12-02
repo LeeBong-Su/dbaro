@@ -331,7 +331,13 @@ void MainWindow::createActions()
     });
 
     m_closeTabAction = new QAction(tr("Close Tab"), this);
-    m_closeTabAction->setShortcut(QKeySequence::Close);
+    // QKeySequence::Close 하나만 주면 Windows에서는 첫 키(Ctrl+F4)만 걸린다: Ctrl+W를 앞에(메뉴에 보이는 키), 플랫폼 키도 함께
+    QList<QKeySequence> closeKeys{QKeySequence(Qt::CTRL | Qt::Key_W)};
+    for (const QKeySequence &key : QKeySequence::keyBindings(QKeySequence::Close)) {
+        if (!closeKeys.contains(key))
+            closeKeys << key;
+    }
+    m_closeTabAction->setShortcuts(closeKeys);
     connect(m_closeTabAction, &QAction::triggered, this, [this] { closeQueryTab(m_tabs->currentIndex()); });
 
     m_openFileAction = new QAction(tr("Open File..."), this);

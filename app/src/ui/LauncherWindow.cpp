@@ -338,8 +338,33 @@ bool LauncherWindow::eventFilter(QObject *watched, QEvent *event)
             openSelected();
             return true;
         }
+        if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier) {
+            escape();
+            return true;
+        }
     }
     return QWidget::eventFilter(watched, event);
+}
+
+void LauncherWindow::keyPressEvent(QKeyEvent *event)
+{
+    // 단추·체크 상자에 포커스가 있을 때 (검색란·목록은 eventFilter)
+    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+        escape();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+void LauncherWindow::escape()
+{
+    if (!m_filter->text().isEmpty()) {
+        m_filter->clear(); // 먼저 검색어를 지운다
+        return;
+    }
+    // 닫기 단추와 같게: 연결 창이 없으면 DBaro를 끝낸다 (closeEvent는 사용자가 누른 닫기에서만 알린다)
+    if (close())
+        emit closedByUser();
 }
 
 void LauncherWindow::showEvent(QShowEvent *event)

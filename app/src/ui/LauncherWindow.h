@@ -14,6 +14,7 @@ class QTimer;
 // 연결 선택 창 (시작 화면). 저장된 연결을 최근에 연 순서로 보여 주고, 고른 연결을 그 연결의 창으로 연다.
 // 새 연결 만들기·편집도 여기서 한다.
 // 컬럼 머리글을 누르면 그 컬럼으로 정렬(오름 → 내림 → 최근 순), 끌어서 순서·너비를 바꾼다. 컬럼 상태는 기억한다.
+// Esc: 검색어가 있으면 지우고, 없으면 창을 닫는다 (닫기 단추와 같다: 연결 창이 없으면 DBaro가 끝난다).
 class LauncherWindow : public QWidget
 {
     Q_OBJECT
@@ -33,8 +34,10 @@ protected:
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    void escape();
     void applyFilter();
     void updateButtons();
     QString selectedId() const;
