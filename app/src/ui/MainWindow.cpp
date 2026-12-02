@@ -25,6 +25,7 @@
 #include "ReverseTab.h"
 #include "TableDetailTab.h"
 #include "Icons.h"
+#include "Language.h"
 #include "ObjectExplorer.h"
 #include "QuerySession.h"
 #include "QueryTab.h"
@@ -388,7 +389,8 @@ void MainWindow::createActions()
     });
 
     m_quitAction = new QAction(tr("Exit"), this);
-    m_quitAction->setShortcut(QKeySequence::Quit);
+    // QKeySequence::Quit은 Windows에서 특수 키(Exit)뿐이라 메뉴에 "Exit"(한국어 "끝내기")로 보였다: 모든 OS에서 Ctrl+Q(macOS는 Cmd+Q)
+    m_quitAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Q));
     m_quitAction->setToolTip(tr("Close every DBaro window"));
     connect(m_quitAction, &QAction::triggered, m_app, &AppController::quitAll);
 
@@ -701,6 +703,32 @@ void MainWindow::createMenus()
     QMenu *themeMenu = viewMenu->addMenu(tr("Theme"));
     themeMenu->addAction(m_darkThemeAction);
     themeMenu->addAction(m_lightThemeAction);
+    // 화면 언어: 이름은 그 언어로 쓴다 (모르는 언어로 바꿨을 때도 찾을 수 있게). 다음 실행부터 쓴다
+    QMenu *languageMenu = viewMenu->addMenu(tr("Language"));
+    languageMenu->setObjectName(QStringLiteral("languageMenu"));
+    auto *languageGroup = new QActionGroup(languageMenu);
+    for (const Language::Option &option : Language::available()) {
+        QAction *action = languageMenu->addAction(option.name);
+        action->setData(option.code);
+        action->setCheckable(true);
+        languageGroup->addAction(action);
+    }
+    connect(languageMenu, &QMenu::aboutToShow, languageMenu, [languageMenu] {
+        const QString saved = Language::saved(); // 다른 창에서 바꿨을 수 있다
+        for (QAction *action : languageMenu->actions())
+            action->setChecked(action->data().toString() == saved);
+    });
+    connect(languageGroup, &QActionGroup::triggered, this, [this](QAction *action) {
+        const QString code = action->data().toString();
+        if (code == Language::saved())
+            return;
+        Language::save(code);
+        QMessageBox::information(this, tr("Language"),
+                                 code == Language::current()
+                                     ? tr("DBaro will keep using %1.").arg(action->text())
+                                     : tr("DBaro will use %1 the next time it starts. Close all DBaro windows and start it again.")
+                                           .arg(action->text()));
+    });
 
     QMenu *helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(m_aboutAction);

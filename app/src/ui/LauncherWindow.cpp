@@ -258,7 +258,7 @@ void LauncherWindow::refresh()
         if (color.isValid())
             item->setIcon(EnvironmentColumn, colorSwatchIcon(color, 8));
         if (m_app->windowFor(profile.id))
-            item->setText(StatusColumn, tr("Open"));
+            item->setText(StatusColumn, tr("Open", "window state: this connection's window is open"));
         item->setData(NameColumn, kIdRole, profile.id);
         item->setToolTip(NameColumn, Db::jdbcUrl(profile));
         if (profile.id == keep)

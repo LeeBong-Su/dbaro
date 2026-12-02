@@ -106,6 +106,8 @@ qt_add_library(dbaro_lib STATIC
     src/ui/HistoryDialog.h
     src/ui/ImportDialog.cpp
     src/ui/ImportDialog.h
+    src/ui/Language.cpp
+    src/ui/Language.h
     src/ui/LauncherWindow.cpp
     src/ui/LauncherWindow.h
     src/ui/Icons.cpp
@@ -190,6 +192,27 @@ qt_add_resources(dbaro_lib "icons"
         resources/icons/table.svg
         resources/icons/view.svg
 )
+
+# 화면 글 번역 (Qt Linguist). 기본은 영어이고, View → Language에서 한국어를 고르면 다음 실행부터 쓴다 (ui/Language).
+# 소스의 tr() 글을 translations/dbaro_ko.ts 로 다시 뽑기: cmake --build <빌드 폴더> --target update_translations
+# 빌드할 때 .qm으로 만들어 :/i18n/ 에 넣는다. Qt 기본 창·메뉴 번역(qtbase_ko.qm)도 함께 넣는다.
+find_package(Qt6 6.8 REQUIRED COMPONENTS LinguistTools)
+qt_add_translations(TARGETS dbaro_lib
+    TS_FILES translations/dbaro_ko.ts
+    RESOURCE_PREFIX "/i18n"
+    LUPDATE_OPTIONS -locations none -no-obsolete
+)
+set(DBARO_QT_TRANSLATIONS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}")
+if(EXISTS "${DBARO_QT_TRANSLATIONS}/qtbase_ko.qm")
+    configure_file("${DBARO_QT_TRANSLATIONS}/qtbase_ko.qm" "${CMAKE_CURRENT_BINARY_DIR}/i18n/qtbase_ko.qm" COPYONLY)
+    qt_add_resources(dbaro_lib "qt_translations"
+        PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n"
+        FILES "${CMAKE_CURRENT_BINARY_DIR}/i18n/qtbase_ko.qm"
+    )
+else()
+    message(WARNING "qtbase_ko.qm was not found in ${DBARO_QT_TRANSLATIONS}: Qt's own dialogs and menus stay in English in Korean.")
+endif()
 
 target_include_directories(dbaro_lib PUBLIC src)
 
@@ -281,5 +304,21 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_bind_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_bind_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_bind_tests COMMAND dbaro_bind_tests)
+
+        # SQL 에디터: 고른 글자 대문자로·소문자로 (오른쪽 클릭 메뉴, Ctrl+Shift+U·L, 세로 선택)
+        qt_add_executable(dbaro_editor_tests
+            tests/SqlEditorCaseTest.cpp
+        )
+        target_link_libraries(dbaro_editor_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_editor_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_editor_tests COMMAND dbaro_editor_tests)
+
+        # 화면 언어: 기본 영어, 한국어 번역(DBaro·Qt 기본 창)이 리소스에서 걸리는지
+        qt_add_executable(dbaro_language_tests
+            tests/LanguageTest.cpp
+        )
+        target_link_libraries(dbaro_language_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_language_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_language_tests COMMAND dbaro_language_tests)
     endif()
 endif()

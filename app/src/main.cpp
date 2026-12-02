@@ -1,5 +1,6 @@
 #include "ui/AppController.h"
 #include "ui/Icons.h"
+#include "ui/Language.h"
 #include "ui/SingleInstance.h"
 #include "ui/Theme.h"
 #include "ui/WindowsIntegration.h"
@@ -13,6 +14,9 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName("DBaro");
     QApplication::setApplicationVersion("0.1.0");
     QApplication::setWindowIcon(Icons::get(QStringLiteral("dbaro")));
+
+    // 화면 언어 (기본 영어, View → Language). 창과 메뉴를 만들기 전에 번역을 건다.
+    Language::install(Language::saved());
 
     // 작업 표시줄이 모든 DBaro 창과 점프 목록을 한 앱으로 묶게 한다 (창을 만들기 전에).
     WindowsIntegration::setAppUserModelId();

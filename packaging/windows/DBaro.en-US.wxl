@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DBaro 설치 프로그램 화면 글 (영어). 나머지 표준 화면 글은 WixToolset.UI.wixext의 en-US를 쓴다.
+     설치 화면은 코드 페이지 1252라 한글을 쓸 수 없다 (언어 이름도 Korean). -->
+<WixLocalization Culture="en-US" Codepage="1252" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="PackageLanguage" Value="1033" />
+  <String Id="DowngradeError" Value="A newer version of DBaro is already installed." />
+  <String Id="LaunchCheckBox" Value="Launch DBaro" />
+  <String Id="ExitTextWithDesktop" Value="DBaro [ProductVersion] is installed.&#xA;&#xA;Location: [INSTALLFOLDER]&#xA;Shortcuts: desktop, Start menu" />
+  <String Id="ExitTextNoDesktop" Value="DBaro [ProductVersion] is installed.&#xA;&#xA;Location: [INSTALLFOLDER]&#xA;Shortcuts: Start menu" />
+  <String Id="LanguageDlg_Title" Value="[ProductName] Setup" />
+  <String Id="LanguageDlgTitle" Value="{\WixUI_Font_Title}Display language" />
+  <String Id="LanguageDlgDescription" Value="Choose the language of DBaro's menus, dialogs and messages." />
+  <String Id="LanguageDlgNote" Value="You can change it later in DBaro: View &gt; Language." />
+  <String Id="LanguageEnglish" Value="English" />
+  <String Id="LanguageKorean" Value="Korean" />
+</WixLocalization>

@@ -5,7 +5,8 @@
 .DESCRIPTION
     1. package-windows.ps1로 배포 폴더를 만든다 (-SkipPackage면 이미 있는 폴더를 쓴다)
     2. WiX v5로 배포 폴더를 통째로 담은 MSI를 만든다 (packaging\windows\DBaro.wxs)
-       설치 화면은 한국어(DBaro.ko-KR.wxl)이고, 화면 그림은 packaging\windows\installer-*.png 를 BMP로 바꿔 쓴다.
+       설치 화면은 영어(DBaro.en-US.wxl)이고, 중간에 DBaro 화면 언어(기본 English, Korean)를 고른다.
+       화면 그림은 packaging\windows\installer-*.png 를 BMP로 바꿔 쓴다.
 
     결과: dist\DBaro-<버전>-windows-x64.msi
 
@@ -117,8 +118,8 @@ if (Test-Path $msi) { Remove-Item $msi -Force }
 Invoke-Native $wix @('build', (Join-Path $packaging 'DBaro.wxs'),
     '-arch', 'x64',
     '-ext', 'WixToolset.UI.wixext',
-    '-culture', 'ko-KR',
-    '-loc', (Join-Path $packaging 'DBaro.ko-KR.wxl'),
+    '-culture', 'en-US',
+    '-loc', (Join-Path $packaging 'DBaro.en-US.wxl'),
     '-d', "Version=$version",
     '-d', "IconFile=$(Join-Path $repo 'app\resources\dbaro.ico')",
     '-d', "DialogBmp=$dialogBmp",
@@ -143,3 +144,4 @@ Write-Host ("MSI : {0} ({1} MB)" -f $msi, [math]::Round((Get-Item $msi).Length /
 Write-Host 'Install for the current user : double-click, or  msiexec /i <msi>'
 Write-Host 'Install for all users (admin): msiexec /i <msi> ALLUSERS=1'
 Write-Host 'Without a desktop shortcut   : msiexec /i <msi> DESKTOPSHORTCUT=0'
+Write-Host 'Korean menus and messages    : msiexec /i <msi> UILANGUAGE=ko  (default English; also on the setup screen)'

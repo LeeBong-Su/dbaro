@@ -57,10 +57,11 @@ Windows 설치 방법은 [docs/dev-setup-windows.md](docs/dev-setup-windows.md)�
 `dist\DBaro-<버전>-windows-x64.msi`가 만들어진다 (WiX v5, `packaging\windows\DBaro.wxs`).
 
 - 더블클릭하면 관리자 권한 없이 사용자별로 설치된다 (`%LOCALAPPDATA%\Programs\DBaro`). 시작 메뉴와 바탕 화면에 바로 가기를 만든다.
-- 설치 화면은 한국어이고, 완료 화면에 설치 위치와 만든 바로 가기를 보여 준다. "DBaro 실행"을 체크한 채 마치면 바로 실행한다.
+- 설치 화면은 영어이고, 중간에 DBaro 화면 언어(English 기본, Korean)를 고른다. 완료 화면에 설치 위치와 만든 바로 가기를 보여 주고, "Launch DBaro"를 체크한 채 마치면 바로 실행한다.
+- 한국어 화면으로 설치: `msiexec /i DBaro-<버전>-windows-x64.msi UILANGUAGE=ko` (설치 화면에서 Korean을 골라도 같다. 앱의 View → Language에서도 바꾼다)
 - 전체 사용자용: `msiexec /i DBaro-<버전>-windows-x64.msi ALLUSERS=1` (관리자, `Program Files`에 설치)
 - 바탕 화면 바로 가기 없이: `msiexec /i DBaro-<버전>-windows-x64.msi DESKTOPSHORTCUT=0`
-- 화면 글은 `packaging\windows\DBaro.ko-KR.wxl`, 화면 그림은 `packaging\windows\installer-*.png`(빌드할 때 BMP로 바꾼다)에 있다.
+- 화면 글은 `packaging\windows\DBaro.en-US.wxl`, 화면 그림은 `packaging\windows\installer-*.png`(빌드할 때 BMP로 바꾼다)에 있다.
 - 새 버전 MSI를 설치하면 이전 버전을 대신한다. 제거해도 사용자 데이터(연결 정보, 비밀번호, 설정)는 남는다.
 - WiX는 v5를 쓴다. v6 이상은 매출 기준 유지보수 비용과 EULA 동의 조건이 있다.
 

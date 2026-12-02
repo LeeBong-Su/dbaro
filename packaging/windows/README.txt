@@ -3,6 +3,10 @@ DBaro (디비바로) - 크로스플랫폼 DB 접속 툴
 실행
   dbaro.exe 를 실행한다. Java나 Qt를 따로 설치할 필요가 없다 (runtime\ 폴더에 Java 런타임이 들어 있다).
   MSI로 설치했다면 바탕 화면이나 시작 메뉴의 DBaro 바로 가기로 실행한다.
+
+화면 언어
+  기본은 영어다. 한국어로 보려면 DBaro의 View > Language > 한국어 를 고르고 DBaro를 다시 시작한다.
+  MSI 설치 화면의 Display language 에서 Korean 을 고르거나 msiexec /i <msi> UILANGUAGE=ko 로 설치해도 된다.
   서명되지 않은 배포본은 Windows 11 스마트 앱 제어가 켜져 있으면 실행이 막힌다
   (Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 제어 설정).
 

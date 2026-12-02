@@ -1,0 +1,5749 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ko" sourcelanguage="en">
+    <context>
+        <name>AiAgent</name>
+        <message>
+            <source>Preparing %1...</source>
+            <translation>%1 준비 중...</translation>
+        </message>
+        <message>
+            <source>Thinking...</source>
+            <translation>생각 중...</translation>
+        </message>
+        <message>
+            <source>Writing...</source>
+            <translation>답변 작성 중...</translation>
+        </message>
+        <message>
+            <source>Retrying in %1 s (%2): %3</source>
+            <translation>%1초 후 다시 시도 (%2번째): %3</translation>
+        </message>
+        <message>
+            <source>Not run: the user stopped the response.</source>
+            <translation>Not run: the user stopped the response.</translation>
+        </message>
+        <message>
+            <source>Waiting for %1...</source>
+            <translation>%1 응답 기다리는 중...</translation>
+        </message>
+        <message>
+            <source>The model declined to answer.</source>
+            <translation>모델이 답변을 거절했습니다.</translation>
+        </message>
+        <message>
+            <source>The model declined to answer (%1).</source>
+            <translation>모델이 답변을 거절했습니다 (%1).</translation>
+        </message>
+        <message>
+            <source>Not run: the assistant used too many tools in one answer.</source>
+            <translation>Not run: the assistant used too many tools in one answer.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Stopped after %n tool round(s). Ask again to continue.</source>
+            <translation>
+                <numerusform>도구를 %n번 쓴 뒤 멈췄습니다. 계속하려면 다시 질문하세요.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Not run: the response ended (%1).</source>
+            <translation>Not run: the response ended (%1).</translation>
+        </message>
+        <message>
+            <source>The answer reached the length limit and was cut off.</source>
+            <translation>답변이 길이 제한에 걸려 잘렸습니다.</translation>
+        </message>
+        <message>
+            <source>Running %1...</source>
+            <translation>%1 실행 중...</translation>
+        </message>
+        <message>
+            <source>No tools are available.</source>
+            <translation>No tools are available.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AiDbTools</name>
+        <message>
+            <source>Only one statement can be explained at a time.</source>
+            <translation>Only one statement can be explained at a time.</translation>
+        </message>
+        <message>
+            <source>Only SELECT, INSERT, UPDATE, DELETE and MERGE can be explained (got %1).</source>
+            <translation>Only SELECT, INSERT, UPDATE, DELETE and MERGE can be explained (got %1).</translation>
+        </message>
+        <message>
+            <source>an unknown statement</source>
+            <translation>an unknown statement</translation>
+        </message>
+        <message>
+            <source>The SQL is empty.</source>
+            <translation>The SQL is empty.</translation>
+        </message>
+        <message>
+            <source>Only one statement can be run at a time.</source>
+            <translation>Only one statement can be run at a time.</translation>
+        </message>
+        <message>
+            <source>Only read-only statements can be run (got %1). Use propose_sql for statements that change data or structure.</source>
+            <translation>Only read-only statements can be run (got %1). Use propose_sql for statements that change data or structure.</translation>
+        </message>
+        <message>
+            <source>Locking reads (FOR UPDATE / FOR SHARE) are not run.</source>
+            <translation>Locking reads (FOR UPDATE / FOR SHARE) are not run.</translation>
+        </message>
+        <message>
+            <source>Only read-only statements can be run (this one writes data, e.g. WITH ... DELETE or SELECT ... INTO). Use propose_sql instead.</source>
+            <translation>Only read-only statements can be run (this one writes data, e.g. WITH ... DELETE or SELECT ... INTO). Use propose_sql instead.</translation>
+        </message>
+        <message>
+            <source>EXPLAIN ANALYZE runs the statement; use explain_query for the estimated plan.</source>
+            <translation>EXPLAIN ANALYZE runs the statement; use explain_query for the estimated plan.</translation>
+        </message>
+        <message>
+            <source>Not connected.</source>
+            <translation>Not connected.</translation>
+        </message>
+        <message>
+            <source>table is required.</source>
+            <translation>table is required.</translation>
+        </message>
+        <message>
+            <source>name is required.</source>
+            <translation>name is required.</translation>
+        </message>
+        <message>
+            <source>sql is required.</source>
+            <translation>sql is required.</translation>
+        </message>
+        <message>
+            <source>Unknown tool: %1</source>
+            <translation>Unknown tool: %1</translation>
+        </message>
+        <message>
+            <source>Could not connect.</source>
+            <translation>Could not connect.</translation>
+        </message>
+        <message>
+            <source>Not connected (no password).</source>
+            <translation>Not connected (no password).</translation>
+        </message>
+        <message>
+            <source>Could not connect to the database.</source>
+            <translation>Could not connect to the database.</translation>
+        </message>
+        <message>
+            <source>The user declined to run this query.</source>
+            <translation>The user declined to run this query.</translation>
+        </message>
+        <message>
+            <source>AI Assistant</source>
+            <translation>AI 도우미</translation>
+        </message>
+        <message>
+            <source>The AI assistant wants to run this read-only query on %1%2:</source>
+            <translation>AI 도우미가 %1%2에서 이 읽기 전용 쿼리를 실행하려고 합니다:</translation>
+        </message>
+        <message>
+            <source> (PRODUCTION)</source>
+            <translation> (운영)</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>실행</translation>
+        </message>
+    </context>
+    <context>
+        <name>AiPanel</name>
+        <message>
+            <source>New Chat</source>
+            <translation>새 대화</translation>
+        </message>
+        <message>
+            <source>Start a new conversation</source>
+            <translation>새 대화 시작</translation>
+        </message>
+        <message>
+            <source>Settings...</source>
+            <translation>설정...</translation>
+        </message>
+        <message>
+            <source>Claude Code</source>
+            <translation>Claude Code</translation>
+        </message>
+        <message>
+            <source>Open Claude Code in a terminal for this connection, with your Claude login (Ctrl+Alt+C)</source>
+            <translation>Claude 로그인으로 이 연결의 Claude Code를 터미널에서 엽니다 (Ctrl+Alt+C)</translation>
+        </message>
+        <message>
+            <source>Ask about this database: "Which tables hold orders?", "Write a query for monthly sales by department", "Why is this query slow?"</source>
+            <translation>이 데이터베이스에 대해 물어보세요: "주문은 어느 테이블에 있나요?", "부서별 월 매출 쿼리를 작성해 주세요", "이 쿼리는 왜 느린가요?"</translation>
+        </message>
+        <message>
+            <source>Explain SQL</source>
+            <translation>SQL 설명</translation>
+        </message>
+        <message>
+            <source>Tune SQL</source>
+            <translation>SQL 튜닝</translation>
+        </message>
+        <message>
+            <source>Fix Error</source>
+            <translation>오류 수정</translation>
+        </message>
+        <message>
+            <source>Explain what the SQL in the editor does</source>
+            <translation>편집기의 SQL이 무슨 일을 하는지 설명합니다</translation>
+        </message>
+        <message>
+            <source>Look at the plan of the SQL in the editor and suggest how to make it faster</source>
+            <translation>편집기 SQL의 실행 계획을 보고 더 빠르게 만들 방법을 제안합니다</translation>
+        </message>
+        <message>
+            <source>Find out why the last statement of the tab failed and suggest a fix</source>
+            <translation>이 탭에서 마지막 문장이 실패한 이유를 찾고 고칠 방법을 제안합니다</translation>
+        </message>
+        <message>
+            <source>AI Assistant</source>
+            <translation>AI 도우미</translation>
+        </message>
+        <message>
+            <source>AI Assistant: answer here with your Anthropic API key.
+Claude Code: open Claude Code in a new terminal with the question, using your Claude login.</source>
+            <translation>AI 도우미: Anthropic API 키로 여기서 답합니다.
+Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 질문을 넘깁니다.</translation>
+        </message>
+        <message>
+            <source>Ask</source>
+            <translation>질문 대상</translation>
+        </message>
+        <message>
+            <source>Ask the AI assistant (Ctrl+Enter to send)</source>
+            <translation>AI 도우미에게 질문하세요 (Ctrl+Enter로 보내기)</translation>
+        </message>
+        <message>
+            <source>Include the editor's SQL</source>
+            <translation>편집기 SQL 포함</translation>
+        </message>
+        <message>
+            <source>Send the selected text (or the whole editor) with the question</source>
+            <translation>선택한 텍스트(없으면 편집기 전체)를 질문과 함께 보냅니다</translation>
+        </message>
+        <message>
+            <source>Send</source>
+            <translation>보내기</translation>
+        </message>
+        <message>
+            <source>running...</source>
+            <translation>실행 중...</translation>
+        </message>
+        <message>
+            <source>Proposed SQL</source>
+            <translation>제안된 SQL</translation>
+        </message>
+        <message>
+            <source>%1 declined part of this request; %2 continued.</source>
+            <translation>%1 모델이 요청 일부를 거절해 %2 모델이 이어서 답했습니다.</translation>
+        </message>
+        <message>
+            <source>Tokens: %1 in (%2 from cache), %3 out</source>
+            <translation>토큰: 입력 %1 (캐시 %2), 출력 %3</translation>
+        </message>
+        <message>
+            <source>&lt;b&gt;Ask: Claude Code&lt;/b&gt; - questions open Claude Code in a new terminal with this connection, using your Claude login (no API key).</source>
+            <translation>&lt;b&gt;질문 대상: Claude Code&lt;/b&gt; - 질문하면 이 연결로 새 터미널에서 Claude Code가 열립니다. Claude 로그인을 쓰며 API 키는 필요 없습니다.</translation>
+        </message>
+        <message>
+            <source>Enter an Anthropic API key in &lt;b&gt;Settings...&lt;/b&gt; to start, or set &lt;b&gt;Ask&lt;/b&gt; to &lt;b&gt;Claude Code&lt;/b&gt; to use your Claude subscription.</source>
+            <translation>시작하려면 &lt;b&gt;설정...&lt;/b&gt;에서 Anthropic API 키를 입력하세요. Claude 구독을 쓰려면 &lt;b&gt;질문 대상&lt;/b&gt;을 &lt;b&gt;Claude Code&lt;/b&gt;로 바꾸세요.</translation>
+        </message>
+        <message>
+            <source>&lt;b&gt;Production database&lt;/b&gt;: every query the assistant runs needs your approval.</source>
+            <translation>&lt;b&gt;운영 데이터베이스&lt;/b&gt;: 도우미가 쿼리를 실행할 때마다 승인을 받습니다.</translation>
+        </message>
+        <message>
+            <source>Query results are not sent to the AI (Settings).</source>
+            <translation>쿼리 결과는 AI에 보내지 않습니다 (설정).</translation>
+        </message>
+        <message>
+            <source>The AI assistant sends your questions to Anthropic's Claude API (%1), together with:
+
+• the database type and version, and the connection name
+• table, column and index definitions and comments it reads
+• the editor's SQL and error messages when you include them
+• results of the read-only queries it runs (up to %2 rows each)%3
+
+Do not use it on data you are not allowed to share. Continue?</source>
+            <translation>AI 도우미는 질문을 Anthropic의 Claude API(%1)로 보내며, 다음 내용도 함께 보냅니다:
+
+• 데이터베이스 종류와 버전, 연결 이름
+• 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
+• 포함하도록 했을 때 편집기의 SQL과 오류 메시지
+• 도우미가 실행한 읽기 전용 쿼리의 결과 (쿼리마다 최대 %2행)%3
+
+공유가 허용되지 않은 데이터에는 사용하지 마세요. 계속할까요?</translation>
+        </message>
+        <message>
+            <source> - turned off in Settings: only column names and row counts</source>
+            <translation> - 설정에서 꺼짐: 컬럼 이름과 행 수만</translation>
+        </message>
+        <message>
+            <source>No failed statement in this tab.</source>
+            <translation>이 탭에는 실패한 문장이 없습니다.</translation>
+        </message>
+        <message>
+            <source>The editor is empty: write or select SQL first.</source>
+            <translation>편집기가 비어 있습니다. 먼저 SQL을 쓰거나 선택하세요.</translation>
+        </message>
+        <message>
+            <source>Ask Claude Code: opens a new terminal with your question (Ctrl+Enter)</source>
+            <translation>Claude Code에 질문: 질문을 담아 새 터미널을 엽니다 (Ctrl+Enter)</translation>
+        </message>
+        <message>
+            <source>Sent to Claude Code in a new terminal window: %1</source>
+            <translation>새 터미널 창의 Claude Code로 보냈습니다: %1</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>중지</translation>
+        </message>
+        <message>
+            <source>You</source>
+            <translation>나</translation>
+        </message>
+        <message>
+            <source>Thinking</source>
+            <translation>생각</translation>
+        </message>
+        <message>
+            <source>Error:</source>
+            <translation>오류:</translation>
+        </message>
+        <message>
+            <source>AI SQL</source>
+            <translation>AI SQL</translation>
+        </message>
+    </context>
+    <context>
+        <name>AiSettingsDialog</name>
+        <message>
+            <source>AI Assistant Settings</source>
+            <translation>AI 도우미 설정</translation>
+        </message>
+        <message>
+            <source>Saved (type to replace)</source>
+            <translation>저장됨 (입력하면 바뀝니다)</translation>
+        </message>
+        <message>
+            <source>sk-ant-...</source>
+            <translation>sk-ant-...</translation>
+        </message>
+        <message>
+            <source>A key is saved in the login keychain.</source>
+            <translation>키가 로그인 키체인에 저장되어 있습니다.</translation>
+        </message>
+        <message>
+            <source>A key is saved in Windows Credential Manager (DBaro/connection/ai-anthropic).</source>
+            <translation>키가 Windows 자격 증명 관리자(DBaro/connection/ai-anthropic)에 저장되어 있습니다.</translation>
+        </message>
+        <message>
+            <source>Using the ANTHROPIC_API_KEY environment variable.</source>
+            <translation>ANTHROPIC_API_KEY 환경 변수를 사용합니다.</translation>
+        </message>
+        <message>
+            <source>Create a key at console.anthropic.com. It is kept in the login keychain, not in a file.</source>
+            <translation>console.anthropic.com에서 키를 만드세요. 키는 파일이 아니라 로그인 키체인에 보관됩니다.</translation>
+        </message>
+        <message>
+            <source>Create a key at console.anthropic.com. It is kept in Windows Credential Manager, not in a file.</source>
+            <translation>console.anthropic.com에서 키를 만드세요. 키는 파일이 아니라 Windows 자격 증명 관리자에 보관됩니다.</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>제거</translation>
+        </message>
+        <message>
+            <source>The saved key was removed.</source>
+            <translation>저장된 키를 제거했습니다.</translation>
+        </message>
+        <message>
+            <source>How hard the model thinks. Higher is more thorough but slower and uses more tokens.</source>
+            <translation>모델이 얼마나 깊이 생각할지 정합니다. 높을수록 꼼꼼하지만 느리고 토큰을 더 씁니다.</translation>
+        </message>
+        <message>
+            <source>Change only for an Anthropic-compatible gateway or proxy your company provides.</source>
+            <translation>회사에서 제공하는 Anthropic 호환 게이트웨이나 프록시를 쓸 때만 바꾸세요.</translation>
+        </message>
+        <message>
+            <source>Send query results to the AI (otherwise only column names and row counts)</source>
+            <translation>쿼리 결과를 AI에 보내기 (끄면 컬럼 이름과 행 수만)</translation>
+        </message>
+        <message>
+            <source>Ask before every query the AI runs (always on for production connections)</source>
+            <translation>AI가 쿼리를 실행할 때마다 묻기 (운영 연결은 항상 켜짐)</translation>
+        </message>
+        <message>
+            <source>Anthropic API key</source>
+            <translation>Anthropic API 키</translation>
+        </message>
+        <message>
+            <source>Model</source>
+            <translation>모델</translation>
+        </message>
+        <message>
+            <source>Effort</source>
+            <translation>생각 깊이</translation>
+        </message>
+        <message>
+            <source>API address</source>
+            <translation>API 주소</translation>
+        </message>
+        <message>
+            <source>Rows per query</source>
+            <translation>쿼리당 행 수</translation>
+        </message>
+        <message>
+            <source>The assistant only runs read-only queries. Statements that change data or structure are shown to you to open in a query tab. Requests are billed to the API key's account.</source>
+            <translation>도우미는 읽기 전용 쿼리만 실행합니다. 데이터나 구조를 바꾸는 문장은 SQL 탭에서 열 수 있도록 보여 줍니다. 요청 요금은 API 키의 계정으로 청구됩니다.</translation>
+        </message>
+        <message>
+            <source>Could not save the API key: %1</source>
+            <translation>API 키를 저장하지 못했습니다: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>AppController</name>
+        <message>
+            <source>DBaro</source>
+            <translation>DBaro</translation>
+        </message>
+        <message>
+            <source>That connection no longer exists.</source>
+            <translation>해당 연결이 더 이상 없습니다.</translation>
+        </message>
+        <message>
+            <source>Could not open %1: %2</source>
+            <translation>%1 파일을 열지 못했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Claude</source>
+            <translation>Claude</translation>
+        </message>
+        <message>
+            <source>Connections</source>
+            <translation>연결</translation>
+        </message>
+        <message>
+            <source>Could not save the connections.
+%1</source>
+            <translation>연결을 저장하지 못했습니다.
+%1</translation>
+        </message>
+        <message>
+            <source>Could not save the password for: %1
+%2</source>
+            <translation>비밀번호를 저장하지 못한 연결: %1
+%2</translation>
+        </message>
+        <message>
+            <source> (PRODUCTION)</source>
+            <translation> (운영)</translation>
+        </message>
+        <message>
+            <source>Connections...</source>
+            <translation>연결 선택...</translation>
+        </message>
+        <message>
+            <source>Choose a connection to open</source>
+            <translation>열 연결 선택</translation>
+        </message>
+        <message>
+            <source>New Connection...</source>
+            <translation>새 연결...</translation>
+        </message>
+        <message>
+            <source>Add a database connection</source>
+            <translation>데이터베이스 연결 추가</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>비밀번호</translation>
+        </message>
+        <message>
+            <source>Password for %1 on "%2":</source>
+            <translation>"%2"의 %1 비밀번호:</translation>
+        </message>
+    </context>
+    <context>
+        <name>BindPanel</name>
+        <message>
+            <source>Bind Variables</source>
+            <translation>바인드 변수</translation>
+        </message>
+        <message>
+            <source>Close (a run that is waiting for values is cancelled)</source>
+            <translation>닫기 (값을 기다리던 실행은 취소됩니다)</translation>
+        </message>
+        <message>
+            <source>Execute</source>
+            <translation>실행</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>취소</translation>
+        </message>
+        <message>
+            <source>The SQL changed, so it was not run. Run it again to use these values.</source>
+            <translation>SQL이 바뀌어 실행하지 않았습니다. 이 값을 쓰려면 다시 실행하세요.</translation>
+        </message>
+        <message>
+            <source>Enter the values, then press %1 (Enter). Esc cancels.</source>
+            <translation>값을 입력한 뒤 %1(Enter)을 누르세요. Esc를 누르면 취소합니다.</translation>
+        </message>
+        <message>
+            <source>Values from the last run. They are filled in again the next time.</source>
+            <translation>마지막 실행에 쓴 값입니다. 다음 실행 때 다시 채워집니다.</translation>
+        </message>
+        <message>
+            <source>Not run.</source>
+            <translation>실행하지 않았습니다.</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>Auto</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>텍스트</translation>
+        </message>
+        <message>
+            <source>Raw SQL</source>
+            <translation>Raw SQL</translation>
+        </message>
+        <message>
+            <source>NULL</source>
+            <translation>NULL</translation>
+        </message>
+        <message>
+            <source>Auto: numbers as they are, anything else as a string.
+Text: always a quoted string.
+Raw SQL: as typed (e.g. SYSDATE).
+NULL: NULL.</source>
+            <translation>Auto: 숫자는 그대로, 나머지는 문자열로.
+텍스트: 항상 따옴표로 감싼 문자열.
+Raw SQL: 입력한 그대로 (예: SYSDATE).
+NULL: NULL.</translation>
+        </message>
+        <message>
+            <source>Substitution variable: the text is inserted as typed (add quotes for strings).</source>
+            <translation>치환 변수: 입력한 텍스트가 그대로 들어갑니다 (문자열이면 따옴표를 붙이세요).</translation>
+        </message>
+    </context>
+    <context>
+        <name>BlockSelectTextView</name>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>모두 선택</translation>
+        </message>
+    </context>
+    <context>
+        <name>BusyOverlay</name>
+        <message>
+            <source>%1 s</source>
+            <translation>%1초</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>취소</translation>
+        </message>
+    </context>
+    <context>
+        <name>CapturedSql</name>
+        <message>
+            <source>child %1</source>
+            <translation>자식 커서 %1</translation>
+        </message>
+        <message>
+            <source>plan hash value %1</source>
+            <translation>계획 해시 값 %1</translation>
+        </message>
+        <message>
+            <source>parsed by %1</source>
+            <translation>파싱 스키마 %1</translation>
+        </message>
+        <message>
+            <source>Bind values (filled in the Bind Variables panel when you run the statement):</source>
+            <translation>바인드 값 (문장을 실행하면 바인드 변수 패널에 채워집니다):</translation>
+        </message>
+        <message>
+            <source>(not captured)</source>
+            <translation>(캡처 안 됨)</translation>
+        </message>
+        <message>
+            <source>   (peeked when the plan was made)</source>
+            <translation>   (실행 계획을 만들 때 피킹한 값)</translation>
+        </message>
+        <message>
+            <source>Captured %1 (V$SQL_BIND_CAPTURE)</source>
+            <translation>캡처 시각 %1 (V$SQL_BIND_CAPTURE)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ClaudeClient</name>
+        <message>
+            <source>The response stopped before it was complete (%1).</source>
+            <translation>응답이 끝나기 전에 멈췄습니다 (%1).</translation>
+        </message>
+        <message>
+            <source>The API key was not accepted (401). Check it in the AI Assistant settings.</source>
+            <translation>API 키가 거부되었습니다 (401). AI 도우미 설정에서 확인하세요.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ClaudeCodeDialog</name>
+        <message>
+            <source>Use DBaro from Claude Code</source>
+            <translation>Claude Code에서 DBaro 사용</translation>
+        </message>
+        <message>
+            <source>Claude Code and Claude Desktop can use DBaro's database tools with &lt;b&gt;your own Claude login&lt;/b&gt;, without an API key. DBaro only provides the tools and runs them on this PC: list schemas and tables, describe tables, DDL, read-only queries, estimated plans, and opening SQL in a DBaro query tab (it never runs statements that change data).</source>
+            <translation>Claude Code와 Claude Desktop은 API 키 없이 &lt;b&gt;본인의 Claude 로그인&lt;/b&gt;으로 DBaro의 데이터베이스 도구를 쓸 수 있습니다. DBaro는 도구만 제공하고 이 PC에서 실행합니다: 스키마와 테이블 목록, 테이블 구조, DDL, 읽기 전용 쿼리, 예상 실행 계획, DBaro SQL 탭에서 SQL 열기 (데이터를 바꾸는 문장은 실행하지 않습니다).</translation>
+        </message>
+        <message>
+            <source>Allow queries on production connections</source>
+            <translation>운영 연결에서 쿼리 허용</translation>
+        </message>
+        <message>
+            <source>Off: on production connections Claude can read structure and plans, but not run queries.</source>
+            <translation>끄면: 운영 연결에서 Claude는 구조와 실행 계획을 읽을 수 있지만 쿼리는 실행할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Send only column names and row counts (no values)</source>
+            <translation>컬럼 이름과 행 수만 보내기 (값 제외)</translation>
+        </message>
+        <message>
+            <source>Rows per query</source>
+            <translation>쿼리당 행 수</translation>
+        </message>
+        <message>
+            <source>Claude Code (terminal, IDE, desktop app)</source>
+            <translation>Claude Code (터미널, IDE, 데스크톱 앱)</translation>
+        </message>
+        <message>
+            <source>Add to Claude Code</source>
+            <translation>Claude Code에 추가</translation>
+        </message>
+        <message>
+            <source>The claude command was not found. Install Claude Code, or run the command yourself.</source>
+            <translation>claude 명령을 찾지 못했습니다. Claude Code를 설치하거나 명령을 직접 실행하세요.</translation>
+        </message>
+        <message>
+            <source>Runs the command above with %1</source>
+            <translation>위 명령을 실행합니다 (%1 사용)</translation>
+        </message>
+        <message>
+            <source>Run it once in a terminal. Then ask Claude Code, for example: "Which tables in my dev connection hold orders? Write a query for last month's totals."</source>
+            <translation>터미널에서 한 번 실행하세요. 그런 다음 Claude Code에 이렇게 물어보세요: "내 dev 연결에서 주문은 어느 테이블에 있어? 지난달 합계 쿼리를 써 줘."</translation>
+        </message>
+        <message>
+            <source>Claude Desktop</source>
+            <translation>Claude Desktop</translation>
+        </message>
+        <message>
+            <source>Settings → Developer → Edit Config opens %1. Add the "dbaro" entry under "mcpServers", then quit and restart Claude Desktop.</source>
+            <translation>Settings → Developer → Edit Config에서 %1 파일이 열립니다. "mcpServers" 아래에 "dbaro" 항목을 추가하고 Claude Desktop을 종료했다가 다시 시작하세요.</translation>
+        </message>
+        <message>
+            <source>• Connections need a saved password (Edit Connection → Save password); the tools cannot ask for one.
+• Claude asks you before it uses a tool, unless you allowed it. Queries run in a separate read-only session with a 60-second limit.
+• What the tools return (structure, comments, query results) goes to Claude under your Claude account's terms. Do not use it on data you are not allowed to share.</source>
+            <translation>• 연결에 비밀번호가 저장되어 있어야 합니다 (연결 편집 → 비밀번호 저장). 도구는 비밀번호를 물을 수 없습니다.
+• Claude는 도구를 쓰기 전에 먼저 묻습니다 (허용해 둔 경우는 제외). 쿼리는 60초 제한이 있는 별도의 읽기 전용 세션에서 실행됩니다.
+• 도구가 돌려주는 내용(구조, 코멘트, 쿼리 결과)은 Claude 계정의 약관에 따라 Claude로 전송됩니다. 공유가 허용되지 않은 데이터에는 사용하지 마세요.</translation>
+        </message>
+        <message>
+            <source>Adding...</source>
+            <translation>추가 중...</translation>
+        </message>
+        <message>
+            <source>Added. Start a new Claude Code session to use it (/mcp shows it).</source>
+            <translation>추가했습니다. 새 Claude Code 세션을 시작하면 쓸 수 있습니다 (/mcp로 확인).</translation>
+        </message>
+        <message>
+            <source>Could not add it: %1</source>
+            <translation>추가하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Claude Code already has an MCP server named "dbaro". Replace it with these settings?</source>
+            <translation>Claude Code에 이미 "dbaro"라는 MCP 서버가 있습니다. 이 설정으로 바꿀까요?</translation>
+        </message>
+        <message>
+            <source>Kept the existing "dbaro" server.</source>
+            <translation>기존 "dbaro" 서버를 그대로 두었습니다.</translation>
+        </message>
+        <message>
+            <source>Replaced. Start a new Claude Code session to use it.</source>
+            <translation>바꿨습니다. 새 Claude Code 세션을 시작하면 쓸 수 있습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>CliApp</name>
+        <message>
+            <source>Unknown format: %1 (use table, csv, tsv or json)
+</source>
+            <translation>알 수 없는 형식: %1 (table, csv, tsv, json 중 하나)
+</translation>
+        </message>
+        <message>
+            <source>--max-rows needs a number (0 = all rows)
+</source>
+            <translation>--max-rows에는 숫자를 지정하세요 (0 = 모든 행)
+</translation>
+        </message>
+        <message>
+            <source>--max-width needs a number (0 = never shorten)
+</source>
+            <translation>--max-width에는 숫자를 지정하세요 (0 = 줄이지 않음)
+</translation>
+        </message>
+        <message>
+            <source>Could not read the connections (%1): %2
+</source>
+            <translation>연결 목록을 읽지 못했습니다 (%1): %2
+</translation>
+        </message>
+        <message>
+            <source>Choose a connection with -c &lt;name&gt;. Saved connections:
+</source>
+            <translation>-c &lt;name&gt;으로 연결을 고르세요. 저장된 연결:
+</translation>
+        </message>
+        <message>
+            <source>Could not open %1: %2
+</source>
+            <translation>%1 파일을 열지 못했습니다: %2
+</translation>
+        </message>
+        <message>
+            <source>Could not read %1: %2
+</source>
+            <translation>%1 파일을 읽지 못했습니다: %2
+</translation>
+        </message>
+        <message>
+            <source>Could not write %1: %2
+</source>
+            <translation>%1 파일에 쓰지 못했습니다: %2
+</translation>
+        </message>
+        <message>
+            <source> [y/N] </source>
+            <translation> [y/N] </translation>
+        </message>
+        <message>
+            <source>Connecting to %1 ...
+</source>
+            <translation>%1에 연결하는 중...
+</translation>
+        </message>
+        <message>
+            <source>"%1" matches several connections: %2</source>
+            <translation>"%1"에 해당하는 연결이 여러 개입니다: %2</translation>
+        </message>
+        <message>
+            <source>No saved connection named "%1". Use -l to list them.</source>
+            <translation>이름이 "%1"인 저장된 연결이 없습니다. 목록은 -l로 보세요.</translation>
+        </message>
+        <message>
+            <source>No saved password for "%1". Save it in DBaro or set DBARO_PASSWORD.
+</source>
+            <translation>"%1" 연결에 저장된 비밀번호가 없습니다. DBaro에서 저장하거나 DBARO_PASSWORD를 설정하세요.
+</translation>
+        </message>
+        <message>
+            <source>Password for %1 on "%2": </source>
+            <translation>"%2"의 %1 비밀번호: </translation>
+        </message>
+        <message>
+            <source>Connected to %1 (%2), auto-commit %3.
+End statements with ';' (PL/SQL blocks with a '/' line). \help lists the commands.
+</source>
+            <translation>%1에 연결했습니다 (%2), 자동 커밋 %3.
+문장은 ';'로 끝내세요 (PL/SQL 블록은 '/'만 있는 줄로). 명령 목록은 \help로 볼 수 있습니다.
+</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>켜짐</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>꺼짐</translation>
+        </message>
+        <message>
+            <source>The engine is not available.</source>
+            <translation>엔진을 사용할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Connection failed: %1
+</source>
+            <translation>연결하지 못했습니다: %1
+</translation>
+        </message>
+        <message>
+            <source>Could not switch to schema %1: %2
+</source>
+            <translation>%1 스키마로 바꾸지 못했습니다: %2
+</translation>
+        </message>
+        <message>
+            <source>Cancelling...
+</source>
+            <translation>취소하는 중...
+</translation>
+        </message>
+        <message>
+            <source>Blocked on a read-only connection: %1
+</source>
+            <translation>읽기 전용 연결이라 막았습니다: %1
+</translation>
+        </message>
+        <message>
+            <source>This statement changes every row in the table:
+%1
+Run it anyway?</source>
+            <translation>이 문장은 테이블의 모든 행을 바꿉니다:
+%1
+그래도 실행하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>You are about to run this on the PRODUCTION connection "%1":
+%2
+Run it anyway?</source>
+            <translation>운영 연결 "%1"에서 다음 문장을 실행하려고 합니다:
+%2
+그래도 실행하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>Cancelled.
+</source>
+            <translation>취소했습니다.
+</translation>
+        </message>
+        <message>
+            <source> (line %1)</source>
+            <translation> (%1번째 줄)</translation>
+        </message>
+        <message>
+            <source> at %1</source>
+            <translation> (%1)</translation>
+        </message>
+        <message>
+            <source>ERROR%1: %2
+</source>
+            <translation>오류%1: %2
+</translation>
+        </message>
+        <message>
+            <source>Warning: %1
+</source>
+            <translation>경고: %1
+</translation>
+        </message>
+        <message>
+            <source>%1 affected (%2)
+</source>
+            <translation>%1 영향 받음 (%2)
+</translation>
+        </message>
+        <message>
+            <source>Done (%1)
+</source>
+            <translation>완료 (%1)
+</translation>
+        </message>
+        <message>
+            <source>ERROR while fetching rows: %1
+</source>
+            <translation>행을 가져오는 중 오류: %1
+</translation>
+        </message>
+        <message>
+            <source> (cancelled)</source>
+            <translation> (취소됨)</translation>
+        </message>
+        <message>
+            <source> (more rows not fetched; --max-rows 0 for all)</source>
+            <translation> (나머지 행은 가져오지 않음, 모두 가져오려면 --max-rows 0)</translation>
+        </message>
+        <message>
+            <source>No saved connections. Add one in DBaro (Database &gt; New Connection).
+</source>
+            <translation>저장된 연결이 없습니다. DBaro에서 추가하세요 (데이터베이스 &gt; 새 연결).
+</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>종류</translation>
+        </message>
+        <message>
+            <source>URL</source>
+            <translation>URL</translation>
+        </message>
+        <message>
+            <source>User</source>
+            <translation>사용자</translation>
+        </message>
+        <message>
+            <source>Environment</source>
+            <translation>환경</translation>
+        </message>
+        <message>
+            <source>Id</source>
+            <translation>ID</translation>
+        </message>
+        <message>
+            <source>Could not start %1
+</source>
+            <translation>%1을(를) 실행하지 못했습니다
+</translation>
+        </message>
+        <message>
+            <source>Opening "%1" in DBaro.
+</source>
+            <translation>DBaro에서 "%1" 연결을 엽니다.
+</translation>
+        </message>
+        <message>
+            <source>Not connected.
+</source>
+            <translation>연결되어 있지 않습니다.
+</translation>
+        </message>
+        <message>
+            <source>Usage: @file [arguments]  (\scripts lists the files)
+</source>
+            <translation>사용법: @file [arguments]  (파일 목록은 \scripts)
+</translation>
+        </message>
+        <message>
+            <source>Scripts are nested too deeply: %1
+</source>
+            <translation>스크립트 중첩이 너무 깊습니다: %1
+</translation>
+        </message>
+        <message>
+            <source>Script not found: %1 (looked in %2)%3
+</source>
+            <translation>스크립트를 찾을 수 없습니다: %1 (찾아본 폴더: %2)%3
+</translation>
+        </message>
+        <message>
+            <source>. Set the %1 script folder with \scripts &lt;folder&gt;</source>
+            <translation>. \scripts &lt;folder&gt;로 %1 스크립트 폴더를 지정하세요</translation>
+        </message>
+        <message>
+            <source>@%1: %2, %3 failed (%4)
+</source>
+            <translation>@%1: %2, %3개 실패 (%4)
+</translation>
+        </message>
+        <message>
+            <source>@%1: %2 (%3)
+</source>
+            <translation>@%1: %2 (%3)
+</translation>
+        </message>
+        <message>
+            <source>Usage: DELIMITER &lt;text&gt;
+</source>
+            <translation>사용법: DELIMITER &lt;text&gt;
+</translation>
+        </message>
+        <message>
+            <source>Symbol %1 is UNDEFINED
+</source>
+            <translation>정의되지 않은 치환 변수: %1
+</translation>
+        </message>
+        <message>
+            <source>SQL*Plus command not supported here, skipped: %1
+</source>
+            <translation>여기서 지원하지 않는 SQL*Plus 명령이라 건너뜁니다: %1
+</translation>
+        </message>
+        <message>
+            <source>Enter value for %1: </source>
+            <translation>%1의 값을 입력하세요: </translation>
+        </message>
+        <message>
+            <source>Substitution variable &amp;%1 is not defined (DEFINE %1 = value, or SET DEFINE OFF)
+</source>
+            <translation>정의되지 않은 치환 변수: &amp;%1 (DEFINE %1 = value 또는 SET DEFINE OFF)
+</translation>
+        </message>
+        <message>
+            <source>Usage: ACCEPT variable [DEFAULT value] [PROMPT text] [HIDE]
+</source>
+            <translation>사용법: ACCEPT variable [DEFAULT value] [PROMPT text] [HIDE]
+</translation>
+        </message>
+        <message>
+            <source>ACCEPT %1: no way to ask for a value here (use DEFINE %1 = value)
+</source>
+            <translation>ACCEPT %1: 여기서는 값을 물어볼 수 없습니다 (DEFINE %1 = value를 쓰세요)
+</translation>
+        </message>
+        <message>
+            <source>No bind variables declared.
+</source>
+            <translation>선언된 바인드 변수가 없습니다.
+</translation>
+        </message>
+        <message>
+            <source>Bind variable "%1" not declared.
+</source>
+            <translation>선언되지 않은 바인드 변수: "%1"
+</translation>
+        </message>
+        <message>
+            <source>VARIABLE %1: type %2 is not supported here (NUMBER, VARCHAR2, CHAR, CLOB)
+</source>
+            <translation>VARIABLE %1: %2 자료형은 지원하지 않습니다 (NUMBER, VARCHAR2, CHAR, CLOB)
+</translation>
+        </message>
+        <message>
+            <source>Bind variable "%1" not declared. (VARIABLE %1 VARCHAR2(4000))
+</source>
+            <translation>선언되지 않은 바인드 변수: "%1" (VARIABLE %1 VARCHAR2(4000))
+</translation>
+        </message>
+        <message>
+            <source>Commands:
+  \q                     quit (also exit, quit)
+  \format [table|csv|tsv|json]  show or change the output format
+  \max [n]               rows to fetch per result (0 = all)
+  \width [n]             widest table cell in columns (0 = never shorten)
+  \schema [name]         show or change the current schema
+  \schemas               list schemas
+  \autocommit [on|off]   show or change auto-commit
+  \commit, \rollback     end the transaction
+  \gui                   open this connection in DBaro
+  \scripts [folder]      show or set the script folder of this DBMS, list its .sql files
+  @file [args]          run a SQL file from the script folder (.sql may be left out; &amp;1, &amp;2 = args)
+  @@file                run a file next to the calling script
+  statement\G           show the result vertically, one row at a time
+Oracle/Tibero scripts may use PROMPT, REM, SET ECHO/DEFINE/FEEDBACK/HEADING, ACCEPT, DEFINE, UNDEFINE,
+VARIABLE, PRINT, EXEC, :bind variables, &amp;substitution variables and WHENEVER SQLERROR EXIT|CONTINUE
+(scripts go on after an error unless WHENEVER SQLERROR EXIT). MySQL/MariaDB scripts may use DELIMITER.
+End SQL statements with ';'. Oracle PL/SQL blocks end with a line holding only '/'.
+Ctrl+C cancels the running statement or the statement being typed.
+</source>
+            <translation>명령:
+  \q                     종료 (exit, quit도 됩니다)
+  \format [table|csv|tsv|json]  출력 형식 보기 또는 바꾸기
+  \max [n]               결과마다 가져올 최대 행 수 (0 = 모두)
+  \width [n]             표 셀의 최대 너비, 글자 수 (0 = 줄이지 않음)
+  \schema [name]         현재 스키마 보기 또는 바꾸기
+  \schemas               스키마 목록
+  \autocommit [on|off]   자동 커밋 보기 또는 바꾸기
+  \commit, \rollback     트랜잭션 끝내기
+  \gui                   이 연결을 DBaro에서 열기
+  \scripts [folder]      이 DBMS의 스크립트 폴더 보기 또는 지정, .sql 파일 목록
+  @file [args]           스크립트 폴더의 SQL 파일 실행 (.sql 생략 가능, &amp;1, &amp;2 = args)
+  @@file                 호출한 스크립트와 같은 폴더의 파일 실행
+  statement\G            결과를 세로로 한 행씩 표시
+Oracle/Tibero 스크립트에서는 PROMPT, REM, SET ECHO/DEFINE/FEEDBACK/HEADING, ACCEPT, DEFINE, UNDEFINE,
+VARIABLE, PRINT, EXEC, :name 바인드 변수, &amp;name 치환 변수, WHENEVER SQLERROR EXIT|CONTINUE를 쓸 수 있습니다
+(WHENEVER SQLERROR EXIT가 없으면 오류가 나도 스크립트를 계속 실행합니다). MySQL/MariaDB 스크립트에서는 DELIMITER를 쓸 수 있습니다.
+SQL 문장은 ';'로 끝내세요. Oracle PL/SQL 블록은 '/'만 있는 줄로 끝납니다.
+Ctrl+C는 실행 중인 문장이나 입력 중인 문장을 취소합니다.
+</translation>
+        </message>
+        <message>
+            <source>Unknown format: %1
+</source>
+            <translation>알 수 없는 형식: %1
+</translation>
+        </message>
+        <message>
+            <source>Format: %1
+</source>
+            <translation>형식: %1
+</translation>
+        </message>
+        <message>
+            <source>\max needs a number (0 = all rows)
+</source>
+            <translation>\max에는 숫자를 지정하세요 (0 = 모든 행)
+</translation>
+        </message>
+        <message>
+            <source>Fetching all rows
+</source>
+            <translation>모든 행을 가져옵니다
+</translation>
+        </message>
+        <message>
+            <source>Fetching up to %1 rows
+</source>
+            <translation>최대 %1행까지 가져옵니다
+</translation>
+        </message>
+        <message>
+            <source>Not a folder: %1
+</source>
+            <translation>폴더가 아닙니다: %1
+</translation>
+        </message>
+        <message>
+            <source>No %1 script folder yet. Set it with \scripts &lt;folder&gt;.
+</source>
+            <translation>%1 스크립트 폴더가 아직 없습니다. \scripts &lt;folder&gt;로 지정하세요.
+</translation>
+        </message>
+        <message>
+            <source>%1 scripts: %2 (%3)
+</source>
+            <translation>%1 스크립트: %2 (%3)
+</translation>
+        </message>
+        <message>
+            <source>\width needs a number (0 = never shorten)
+</source>
+            <translation>\width에는 숫자를 지정하세요 (0 = 줄이지 않음)
+</translation>
+        </message>
+        <message>
+            <source>Table cells are never shortened
+</source>
+            <translation>표 셀을 줄이지 않습니다
+</translation>
+        </message>
+        <message>
+            <source>Table cells are shortened past %1 columns
+</source>
+            <translation>%1자보다 긴 표 셀은 줄여서 표시합니다
+</translation>
+        </message>
+        <message>
+            <source>This console is already in DBaro.
+</source>
+            <translation>이 콘솔은 이미 DBaro 안에 있습니다.
+</translation>
+        </message>
+        <message>
+            <source>Current schema: %1
+</source>
+            <translation>현재 스키마: %1
+</translation>
+        </message>
+        <message>
+            <source>ERROR: %1
+</source>
+            <translation>오류: %1
+</translation>
+        </message>
+        <message>
+            <source>%1
+Current schema: %2
+</source>
+            <translation>%1
+현재 스키마: %2
+</translation>
+        </message>
+        <message>
+            <source>Committed.
+</source>
+            <translation>커밋했습니다.
+</translation>
+        </message>
+        <message>
+            <source>Rolled back.
+</source>
+            <translation>롤백했습니다.
+</translation>
+        </message>
+        <message>
+            <source>Auto-commit is %1
+</source>
+            <translation>자동 커밋: %1
+</translation>
+        </message>
+        <message>
+            <source>\autocommit needs on or off
+</source>
+            <translation>\autocommit에는 on 또는 off를 지정하세요
+</translation>
+        </message>
+        <message>
+            <source>Unknown command: %1 (\help lists the commands)
+</source>
+            <translation>알 수 없는 명령: %1 (명령 목록은 \help)
+</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConnectionBar</name>
+        <message>
+            <source>Database</source>
+            <translation>데이터베이스</translation>
+        </message>
+        <message>
+            <source>READ-ONLY</source>
+            <translation>읽기 전용</translation>
+        </message>
+        <message>
+            <source>UNCOMMITTED CHANGES</source>
+            <translation>커밋하지 않은 변경</translation>
+        </message>
+        <message>
+            <source>No connection</source>
+            <translation>연결 없음</translation>
+        </message>
+        <message>
+            <source>Choose a connection in the toolbar or double-click one in Database Explorer.</source>
+            <translation>도구 모음에서 연결을 선택하거나 DB 탐색기에서 연결을 두 번 클릭하세요.</translation>
+        </message>
+        <message>
+            <source>Database of this tab. PostgreSQL cannot switch databases within a session,
+so choosing another one reconnects this tab to it.</source>
+            <translation>이 탭의 데이터베이스입니다. PostgreSQL은 세션 안에서 데이터베이스를 바꿀 수 없어서,
+다른 데이터베이스를 고르면 이 탭을 그 데이터베이스에 다시 연결합니다.</translation>
+        </message>
+        <message>
+            <source>Schema</source>
+            <translation>스키마</translation>
+        </message>
+        <message>
+            <source>Current schema of this tab (ALTER SESSION SET CURRENT_SCHEMA).
+Names without a schema, completion, DDL and DESC use it.</source>
+            <translation>이 탭의 현재 스키마입니다 (ALTER SESSION SET CURRENT_SCHEMA).
+스키마를 붙이지 않은 이름, 자동 완성, DDL, DESC에 이 스키마를 씁니다.</translation>
+        </message>
+        <message>
+            <source>Schema searched first in this tab (SET search_path).
+Names without a schema, completion, DDL and DESC use it.</source>
+            <translation>이 탭에서 먼저 찾는 스키마입니다 (SET search_path).
+스키마를 붙이지 않은 이름, 자동 완성, DDL, DESC에 이 스키마를 씁니다.</translation>
+        </message>
+        <message>
+            <source>Default database of this tab (USE).
+Names without a database, completion, DDL and DESC use it.</source>
+            <translation>이 탭의 기본 데이터베이스입니다 (USE).
+데이터베이스를 붙이지 않은 이름, 자동 완성, DDL, DESC에 이 데이터베이스를 씁니다.</translation>
+        </message>
+        <message>
+            <source>○  Not connected</source>
+            <translation>○  연결 안 됨</translation>
+        </message>
+        <message>
+            <source>◌  Connecting...</source>
+            <translation>◌  연결 중...</translation>
+        </message>
+        <message>
+            <source>●  Connected</source>
+            <translation>●  연결됨</translation>
+        </message>
+        <message>
+            <source>●  Connected · %1</source>
+            <translation>●  연결됨 · %1</translation>
+        </message>
+        <message>
+            <source>▶  Running...</source>
+            <translation>▶  실행 중...</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConnectionDialog</name>
+        <message>
+            <source>Connections</source>
+            <translation>연결 관리</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>추가</translation>
+        </message>
+        <message>
+            <source>Duplicate</source>
+            <translation>복제</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>삭제</translation>
+        </message>
+        <message>
+            <source>General</source>
+            <translation>일반</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>고급</translation>
+        </message>
+        <message>
+            <source>Test Connection</source>
+            <translation>연결 테스트</translation>
+        </message>
+        <message>
+            <source>Connect with these settings and report the server version.</source>
+            <translation>이 설정으로 연결해 서버 버전을 확인합니다.</translation>
+        </message>
+        <message>
+            <source>Port</source>
+            <translation>포트</translation>
+        </message>
+        <message>
+            <source>Service name</source>
+            <translation>서비스 이름</translation>
+        </message>
+        <message>
+            <source>SID</source>
+            <translation>SID</translation>
+        </message>
+        <message>
+            <source>Save password in the OS credential store</source>
+            <translation>OS 자격 증명 저장소에 비밀번호 저장</translation>
+        </message>
+        <message>
+            <source>Not supported on this OS yet. The password is asked when connecting.</source>
+            <translation>이 OS에서는 아직 지원하지 않습니다. 연결할 때 비밀번호를 묻습니다.</translation>
+        </message>
+        <message>
+            <source>Read-only (block statements that change data)</source>
+            <translation>읽기 전용 (데이터를 바꾸는 문장 차단)</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Database type</source>
+            <translation>DB 종류</translation>
+        </message>
+        <message>
+            <source>Host</source>
+            <translation>호스트</translation>
+        </message>
+        <message>
+            <source>Connect by</source>
+            <translation>연결 방식</translation>
+        </message>
+        <message>
+            <source>User</source>
+            <translation>사용자</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>비밀번호</translation>
+        </message>
+        <message>
+            <source>Environment</source>
+            <translation>환경</translation>
+        </message>
+        <message>
+            <source>JDBC URL</source>
+            <translation>JDBC URL</translation>
+        </message>
+        <message>
+            <source> s</source>
+            <translation> 초</translation>
+        </message>
+        <message>
+            <source>No limit</source>
+            <translation>제한 없음</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>찾아보기...</translation>
+        </message>
+        <message>
+            <source>Connect timeout</source>
+            <translation>연결 시간 제한</translation>
+        </message>
+        <message>
+            <source>Query timeout</source>
+            <translation>쿼리 시간 제한</translation>
+        </message>
+        <message>
+            <source>Run after connect</source>
+            <translation>연결 후 실행</translation>
+        </message>
+        <message>
+            <source>JDBC driver (.jar)</source>
+            <translation>JDBC 드라이버 (.jar)</translation>
+        </message>
+        <message>
+            <source>Select JDBC Driver</source>
+            <translation>JDBC 드라이버 선택</translation>
+        </message>
+        <message>
+            <source>JAR files (*.jar)</source>
+            <translation>JAR 파일 (*.jar)</translation>
+        </message>
+        <message>
+            <source>Password for %1:</source>
+            <translation>%1 비밀번호:</translation>
+        </message>
+        <message>
+            <source>Testing %1 ... (the JDBC driver is downloaded on first use)</source>
+            <translation>%1 테스트 중... (처음 사용할 때 JDBC 드라이버를 내려받습니다)</translation>
+        </message>
+        <message>
+            <source>Connection failed: %1</source>
+            <translation>연결 실패: %1</translation>
+        </message>
+        <message>
+            <source>Connected in %1 ms: %2 %3 (driver %4)</source>
+            <translation>연결 성공 (%1 ms): %2 %3 (드라이버 %4)</translation>
+        </message>
+        <message>
+            <source>New connection</source>
+            <translation>새 연결</translation>
+        </message>
+        <message>
+            <source>%1 (copy)</source>
+            <translation>%1 (복사본)</translation>
+        </message>
+        <message>
+            <source>Delete Connection</source>
+            <translation>연결 삭제</translation>
+        </message>
+        <message>
+            <source>Delete the connection "%1"?</source>
+            <translation>"%1" 연결을 삭제하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>No connections yet. Click Add to create one.</source>
+            <translation>아직 연결이 없습니다. 추가를 눌러 만드세요.</translation>
+        </message>
+        <message>
+            <source>Asked when connecting</source>
+            <translation>연결할 때 물어봄</translation>
+        </message>
+        <message>
+            <source>Saved. Type to change it.</source>
+            <translation>저장되어 있습니다. 바꾸려면 입력하세요.</translation>
+        </message>
+        <message>
+            <source>Not saved yet</source>
+            <translation>아직 저장하지 않음</translation>
+        </message>
+        <message>
+            <source>Required. Select tibero7-jdbc.jar from the Tibero client (client/lib/jar). The vendor driver cannot be bundled with DBaro.</source>
+            <translation>필수입니다. Tibero 클라이언트(client/lib/jar)에서 tibero7-jdbc.jar를 선택하세요. 제조사 드라이버는 DBaro에 포함할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Leave empty to download the driver automatically on first connect.</source>
+            <translation>비워 두면 처음 연결할 때 드라이버를 자동으로 내려받습니다.</translation>
+        </message>
+        <message>
+            <source>orai18n.jar (for KO16MSWIN949, KO16KSC5601 and other character sets) is downloaded too; with your own driver, put it in the same folder.</source>
+            <translation>orai18n.jar(KO16MSWIN949, KO16KSC5601 등 문자 집합용)도 함께 내려받습니다. 직접 지정한 드라이버를 쓴다면 같은 폴더에 넣으세요.</translation>
+        </message>
+        <message>
+            <source>Separate several jar files with ;.</source>
+            <translation>jar 파일이 여러 개면 ;로 구분하세요.</translation>
+        </message>
+        <message>
+            <source>(unnamed)</source>
+            <translation>(이름 없음)</translation>
+        </message>
+        <message>
+            <source>Enter a name.</source>
+            <translation>이름을 입력하세요.</translation>
+        </message>
+        <message>
+            <source>Another connection has the same name.</source>
+            <translation>같은 이름의 연결이 이미 있습니다.</translation>
+        </message>
+        <message>
+            <source>Enter a host.</source>
+            <translation>호스트를 입력하세요.</translation>
+        </message>
+        <message>
+            <source>%1 is required.</source>
+            <translation>%1 항목은 필수입니다.</translation>
+        </message>
+        <message>
+            <source>Select the Tibero JDBC driver (.jar) on the Advanced tab.</source>
+            <translation>고급 탭에서 Tibero JDBC 드라이버(.jar)를 선택하세요.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConsoleTab</name>
+        <message>
+            <source>Result format (same as \format)</source>
+            <translation>결과 형식 (\format과 같음)</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>중지</translation>
+        </message>
+        <message>
+            <source>Cancel the running statement (Ctrl+C)</source>
+            <translation>실행 중인 문장 취소 (Ctrl+C)</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>지우기</translation>
+        </message>
+        <message>
+            <source>Clear the screen (Ctrl+L)</source>
+            <translation>화면 지우기 (Ctrl+L)</translation>
+        </message>
+        <message>
+            <source>Reconnect</source>
+            <translation>다시 연결</translation>
+        </message>
+        <message>
+            <source>Scripts</source>
+            <translation>스크립트</translation>
+        </message>
+        <message>
+            <source>%1 script folder: run a .sql file with @name</source>
+            <translation>%1 스크립트 폴더: @name으로 .sql 파일 실행</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>형식</translation>
+        </message>
+        <message>
+            <source>Input</source>
+            <translation>입력</translation>
+        </message>
+        <message>
+            <source>CLI — %1</source>
+            <translation>CLI — %1</translation>
+        </message>
+        <message>
+            <source>  ·  connecting...</source>
+            <translation>  ·  연결하는 중...</translation>
+        </message>
+        <message>
+            <source>  ·  not connected</source>
+            <translation>  ·  연결 안 됨</translation>
+        </message>
+        <message>
+            <source>  ·  auto-commit %1</source>
+            <translation>  ·  자동 커밋 %1</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>켜짐</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>꺼짐</translation>
+        </message>
+        <message>
+            <source>  ·  running...</source>
+            <translation>  ·  실행 중...</translation>
+        </message>
+        <message>
+            <source>  ·  uncommitted changes</source>
+            <translation>  ·  커밋하지 않은 변경</translation>
+        </message>
+        <message>
+            <source>No %1 script folder yet</source>
+            <translation>%1 스크립트 폴더 없음</translation>
+        </message>
+        <message>
+            <source>%1: %2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>Choose Folder...</source>
+            <translation>폴더 선택...</translation>
+        </message>
+        <message>
+            <source>%1 Script Folder</source>
+            <translation>%1 스크립트 폴더</translation>
+        </message>
+        <message>
+            <source>%1 script folder: %2
+</source>
+            <translation>%1 스크립트 폴더: %2
+</translation>
+        </message>
+        <message>
+            <source>Open Folder</source>
+            <translation>폴더 열기</translation>
+        </message>
+        <message>
+            <source>Script Folders for All DBMS...</source>
+            <translation>모든 DBMS의 스크립트 폴더...</translation>
+        </message>
+        <message>
+            <source>Run (@name)</source>
+            <translation>실행 (@name)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConsoleView</name>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Paste</source>
+            <translation>붙여넣기</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>모두 선택</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>지우기</translation>
+        </message>
+    </context>
+    <context>
+        <name>EditorTabBar</name>
+        <message>
+            <source>Close (Ctrl+W)</source>
+            <translation>닫기 (Ctrl+W)</translation>
+        </message>
+    </context>
+    <context>
+        <name>EngineClient</name>
+        <message>
+            <source>Java was not found. Install JDK 21 or set JAVA_HOME.</source>
+            <translation>Java를 찾지 못했습니다. JDK 21을 설치하거나 JAVA_HOME을 설정하세요.</translation>
+        </message>
+        <message>
+            <source>The DBaro engine was not found. Build it with "gradlew installDist" in the engine folder or set DBARO_ENGINE_HOME.</source>
+            <translation>DBaro 엔진을 찾지 못했습니다. engine 폴더에서 "gradlew installDist"로 빌드하거나 DBARO_ENGINE_HOME을 설정하세요.</translation>
+        </message>
+        <message>
+            <source>Could not start the engine: %1</source>
+            <translation>엔진을 시작하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>The engine stopped (exit code %1).</source>
+            <translation>엔진이 멈췄습니다(종료 코드 %1).</translation>
+        </message>
+        <message>
+            <source>The engine was stopped.</source>
+            <translation>엔진을 중지했습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ErdView</name>
+        <message numerus="yes">
+            <source>+ %n more</source>
+            <translation>
+                <numerusform>+ %n개 더</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>About %1 rows</source>
+            <translation>약 %1개 행</translation>
+        </message>
+        <message>
+            <source>ERD of %1, made with DBaro</source>
+            <translation>DBaro로 만든 %1 ERD</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExportDialog</name>
+        <message>
+            <source>Export Results</source>
+            <translation>결과 내보내기</translation>
+        </message>
+        <message>
+            <source>All rows (the remaining rows are fetched first)</source>
+            <translation>모든 행 (남은 행을 먼저 가져옴)</translation>
+        </message>
+        <message>
+            <source>All rows</source>
+            <translation>모든 행</translation>
+        </message>
+        <message>
+            <source>Selected cells only</source>
+            <translation>선택한 셀만</translation>
+        </message>
+        <message>
+            <source>Column names in the first row</source>
+            <translation>첫 행에 컬럼 이름</translation>
+        </message>
+        <message>
+            <source>UTF-8 BOM (lets Excel read Korean and other non-ASCII text)</source>
+            <translation>UTF-8 BOM (Excel에서 한글 등 비ASCII 문자를 바로 읽음)</translation>
+        </message>
+        <message>
+            <source>empty</source>
+            <translation>빈 문자열</translation>
+        </message>
+        <message>
+            <source>Options</source>
+            <translation>옵션</translation>
+        </message>
+        <message>
+            <source>NULL as:</source>
+            <translation>NULL 표시:</translation>
+        </message>
+        <message>
+            <source>Table name:</source>
+            <translation>테이블 이름:</translation>
+        </message>
+        <message>
+            <source>File:</source>
+            <translation>파일:</translation>
+        </message>
+        <message>
+            <source>Clipboard</source>
+            <translation>클립보드</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>찾아보기...</translation>
+        </message>
+        <message>
+            <source>Export To</source>
+            <translation>내보낼 파일</translation>
+        </message>
+        <message>
+            <source>%1 files (*.%2);;All files (*)</source>
+            <translation>%1 파일 (*.%2);;모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>Rows</source>
+            <translation>행</translation>
+        </message>
+        <message>
+            <source>Destination</source>
+            <translation>대상</translation>
+        </message>
+        <message>
+            <source>Format:</source>
+            <translation>형식:</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>내보내기</translation>
+        </message>
+        <message>
+            <source>Choose a file in an existing folder.</source>
+            <translation>이미 있는 폴더의 파일을 선택하세요.</translation>
+        </message>
+        <message>
+            <source>%1 already exists. Replace it?</source>
+            <translation>%1 파일이 이미 있습니다. 덮어쓰시겠습니까?</translation>
+        </message>
+    </context>
+    <context>
+        <name>FindBar</name>
+        <message>
+            <source>Find</source>
+            <translation>찾기</translation>
+        </message>
+        <message>
+            <source>Replace</source>
+            <translation>바꾸기</translation>
+        </message>
+        <message>
+            <source>Match case</source>
+            <translation>대소문자 구분</translation>
+        </message>
+        <message>
+            <source>Words</source>
+            <translation>단어 단위</translation>
+        </message>
+        <message>
+            <source>Regular expression ($1, $2 ... in the replacement)</source>
+            <translation>정규식 (바꿀 내용에 $1, $2 ... 사용 가능)</translation>
+        </message>
+        <message>
+            <source>In selection</source>
+            <translation>선택 영역에서</translation>
+        </message>
+        <message>
+            <source>Search only in the text that was selected</source>
+            <translation>선택한 텍스트 안에서만 찾기</translation>
+        </message>
+        <message>
+            <source>Previous (Shift+Enter, Shift+F3)</source>
+            <translation>이전 (Shift+Enter, Shift+F3)</translation>
+        </message>
+        <message>
+            <source>Next (Enter, F3)</source>
+            <translation>다음 (Enter, F3)</translation>
+        </message>
+        <message>
+            <source>Close (Esc)</source>
+            <translation>닫기 (Esc)</translation>
+        </message>
+        <message>
+            <source>Replace this one and find the next (Enter)</source>
+            <translation>이것을 바꾸고 다음 찾기 (Enter)</translation>
+        </message>
+        <message>
+            <source>Replace All</source>
+            <translation>모두 바꾸기</translation>
+        </message>
+        <message>
+            <source>Replace every match (undo with Ctrl+Z)</source>
+            <translation>일치하는 항목 모두 바꾸기 (Ctrl+Z로 되돌리기)</translation>
+        </message>
+        <message>
+            <source>Bad pattern</source>
+            <translation>잘못된 패턴</translation>
+        </message>
+        <message>
+            <source>No results</source>
+            <translation>결과 없음</translation>
+        </message>
+        <message>
+            <source>%1%2 results</source>
+            <translation>결과 %1%2개</translation>
+        </message>
+        <message>
+            <source> (wrapped)</source>
+            <translation> (한 바퀴 돌아옴)</translation>
+        </message>
+        <message numerus="yes">
+            <source>Replaced %n</source>
+            <translation>
+                <numerusform>%n개 바꿈</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>HistoryDialog</name>
+        <message>
+            <source>Execution History</source>
+            <translation>실행 기록</translation>
+        </message>
+        <message>
+            <source>Search SQL (all words must match)</source>
+            <translation>SQL 검색 (모든 단어 일치)</translation>
+        </message>
+        <message>
+            <source>This connection only</source>
+            <translation>이 연결만</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>시간</translation>
+        </message>
+        <message>
+            <source>Connection</source>
+            <translation>연결</translation>
+        </message>
+        <message>
+            <source>SQL</source>
+            <translation>SQL</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>결과</translation>
+        </message>
+        <message>
+            <source>Insert</source>
+            <translation>삽입</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Clear History...</source>
+            <translation>기록 지우기...</translation>
+        </message>
+        <message>
+            <source>Clear History</source>
+            <translation>기록 지우기</translation>
+        </message>
+        <message>
+            <source>Delete the whole execution history? This cannot be undone.</source>
+            <translation>실행 기록 전체를 삭제하시겠습니까? 되돌릴 수 없습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImportDialog</name>
+        <message>
+            <source>Import Data</source>
+            <translation>데이터 가져오기</translation>
+        </message>
+        <message>
+            <source>Excel (.xlsx) or CSV / TSV file</source>
+            <translation>Excel (.xlsx) 또는 CSV / TSV 파일</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>찾아보기...</translation>
+        </message>
+        <message>
+            <source>First row has column names</source>
+            <translation>첫 행이 컬럼 이름</translation>
+        </message>
+        <message>
+            <source>Empty cells as NULL</source>
+            <translation>빈 셀을 NULL로</translation>
+        </message>
+        <message>
+            <source>Trim spaces</source>
+            <translation>앞뒤 공백 제거</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>파일</translation>
+        </message>
+        <message>
+            <source>Sheet:</source>
+            <translation>시트:</translation>
+        </message>
+        <message>
+            <source>Existing table:</source>
+            <translation>기존 테이블:</translation>
+        </message>
+        <message>
+            <source>New table:</source>
+            <translation>새 테이블:</translation>
+        </message>
+        <message>
+            <source>schema.table</source>
+            <translation>스키마.테이블</translation>
+        </message>
+        <message>
+            <source>Load Columns</source>
+            <translation>컬럼 불러오기</translation>
+        </message>
+        <message>
+            <source>name for the new table</source>
+            <translation>새 테이블 이름</translation>
+        </message>
+        <message>
+            <source>Target</source>
+            <translation>대상</translation>
+        </message>
+        <message>
+            <source>Table column</source>
+            <translation>테이블 컬럼</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>자료형</translation>
+        </message>
+        <message>
+            <source>From file column</source>
+            <translation>파일 컬럼</translation>
+        </message>
+        <message>
+            <source>Columns</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Preview (first %1 rows)</source>
+            <translation>미리 보기 (처음 %1개 행)</translation>
+        </message>
+        <message>
+            <source>Stop at the first error</source>
+            <translation>첫 오류에서 멈추기</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>가져오기</translation>
+        </message>
+        <message>
+            <source>Open as SQL</source>
+            <translation>SQL로 열기</translation>
+        </message>
+        <message>
+            <source>Put the statements in a new editor tab instead of running them</source>
+            <translation>문장을 실행하지 않고 새 SQL 탭에 넣습니다</translation>
+        </message>
+        <message>
+            <source>Import From</source>
+            <translation>가져올 파일</translation>
+        </message>
+        <message>
+            <source>Excel and text files (*.xlsx *.csv *.tsv *.txt);;All files (*)</source>
+            <translation>Excel 및 텍스트 파일 (*.xlsx *.csv *.tsv *.txt);;모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>Could not read the file: %1</source>
+            <translation>파일을 읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Type the table name as schema.table.</source>
+            <translation>테이블 이름을 스키마.테이블 형식으로 입력하세요.</translation>
+        </message>
+        <message>
+            <source>Reading the table columns...</source>
+            <translation>테이블 컬럼을 읽는 중...</translation>
+        </message>
+        <message>
+            <source>Could not read the table: %1</source>
+            <translation>테이블을 읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>(skip)</source>
+            <translation>(건너뜀)</translation>
+        </message>
+        <message>
+            <source>Choose an Excel or CSV file.</source>
+            <translation>Excel 또는 CSV 파일을 선택하세요.</translation>
+        </message>
+        <message>
+            <source>Load the columns of the target table.</source>
+            <translation>대상 테이블의 컬럼을 불러오세요.</translation>
+        </message>
+        <message>
+            <source>Type a name for the new table.</source>
+            <translation>새 테이블 이름을 입력하세요.</translation>
+        </message>
+        <message>
+            <source>Pick at least one file column.</source>
+            <translation>파일 컬럼을 하나 이상 선택하세요.</translation>
+        </message>
+        <message>
+            <source>%1 rows will be inserted into %2%3.</source>
+            <translation>%2%3에 %1개 행을 넣습니다.</translation>
+        </message>
+        <message>
+            <source> (created first)</source>
+            <translation> (먼저 만듦)</translation>
+        </message>
+    </context>
+    <context>
+        <name>LauncherWindow</name>
+        <message>
+            <source>Choose a connection. Each connection opens in its own window.</source>
+            <translation>연결을 선택하세요. 연결마다 별도 창에서 열립니다.</translation>
+        </message>
+        <message>
+            <source>Search connections</source>
+            <translation>연결 검색</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Database</source>
+            <translation>데이터베이스</translation>
+        </message>
+        <message>
+            <source>Address</source>
+            <translation>주소</translation>
+        </message>
+        <message>
+            <source>User</source>
+            <translation>사용자</translation>
+        </message>
+        <message>
+            <source>Environment</source>
+            <translation>환경</translation>
+        </message>
+        <message>
+            <source>Window</source>
+            <translation>창</translation>
+        </message>
+        <message>
+            <source>No connections yet. Click New Connection to add one.</source>
+            <translation>아직 연결이 없습니다. 새 연결을 눌러 추가하세요.</translation>
+        </message>
+        <message>
+            <source>New Connection...</source>
+            <translation>새 연결...</translation>
+        </message>
+        <message>
+            <source>Edit...</source>
+            <translation>편집...</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>열기</translation>
+        </message>
+        <message>
+            <source>Reopen the connection windows that were open when DBaro was last closed</source>
+            <translation>DBaro를 마지막으로 닫을 때 열려 있던 연결 창 다시 열기</translation>
+        </message>
+        <message>
+            <source>Click to sort, click again to reverse, a third time to go back to the recently used order.
+Drag a column to move it, drag its edge to resize it. Right-click to reset the columns.</source>
+            <translation>클릭하면 정렬, 다시 클릭하면 역순, 세 번째 클릭하면 최근 사용 순서로 돌아갑니다.
+컬럼을 끌어 옮기고, 가장자리를 끌어 크기를 바꿉니다. 오른쪽 클릭하면 컬럼을 초기화합니다.</translation>
+        </message>
+        <message>
+            <source>Reset Columns</source>
+            <translation>컬럼 초기화</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <comment>window state: this connection's window is open</comment>
+            <translation>열림</translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWindow</name>
+        <message>
+            <source>New Query Tab</source>
+            <translation>새 SQL 탭</translation>
+        </message>
+        <message>
+            <source>New query tab</source>
+            <translation>새 SQL 탭</translation>
+        </message>
+        <message>
+            <source>New CLI Tab</source>
+            <translation>새 CLI 탭</translation>
+        </message>
+        <message>
+            <source>New CLI tab: run SQL like dbaro-cli in this window</source>
+            <translation>새 CLI 탭: 이 창에서 dbaro-cli처럼 SQL 실행</translation>
+        </message>
+        <message>
+            <source>Next Tab</source>
+            <translation>다음 탭</translation>
+        </message>
+        <message>
+            <source>Previous Tab</source>
+            <translation>이전 탭</translation>
+        </message>
+        <message>
+            <source>SQL editor font: %1 pt</source>
+            <translation>SQL 편집기 글꼴: %1 pt</translation>
+        </message>
+        <message>
+            <source>CLI font: %1 pt</source>
+            <translation>CLI 글꼴: %1 pt</translation>
+        </message>
+        <message>
+            <source>Session Monitor</source>
+            <translation>세션 모니터</translation>
+        </message>
+        <message>
+            <source>Sessions and lock waits of this database</source>
+            <translation>이 데이터베이스의 세션과 락 대기</translation>
+        </message>
+        <message>
+            <source>Lock Waits</source>
+            <translation>락 대기</translation>
+        </message>
+        <message>
+            <source>Reverse Engineer (ERD, DDL)...</source>
+            <translation>리버스 엔지니어링 (ERD, DDL)...</translation>
+        </message>
+        <message>
+            <source>Draw the ERD of a schema, list its table definitions and make its DDL script</source>
+            <translation>스키마의 ERD를 그리고 테이블 정의서와 DDL 스크립트 만들기</translation>
+        </message>
+        <message>
+            <source>Top SQL</source>
+            <translation>Top SQL</translation>
+        </message>
+        <message>
+            <source>The statements that used the most time, CPU and reads, and finding a statement by its SQL ID</source>
+            <translation>시간, CPU, 읽기를 가장 많이 쓴 문장과 SQL_ID로 문장 찾기</translation>
+        </message>
+        <message>
+            <source>Space Usage</source>
+            <translation>공간 사용량</translation>
+        </message>
+        <message>
+            <source>Tablespaces, database sizes and the largest tables</source>
+            <translation>테이블스페이스, 데이터베이스 크기, 가장 큰 테이블</translation>
+        </message>
+        <message>
+            <source>Script Folders...</source>
+            <translation>스크립트 폴더...</translation>
+        </message>
+        <message>
+            <source>Folders the CLI's @name looks in, one per DBMS</source>
+            <translation>CLI의 @name이 찾는 폴더 (DBMS별로 하나)</translation>
+        </message>
+        <message>
+            <source>Close Tab</source>
+            <translation>탭 닫기</translation>
+        </message>
+        <message>
+            <source>Open File...</source>
+            <translation>파일 열기...</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>저장</translation>
+        </message>
+        <message>
+            <source>Find...</source>
+            <translation>찾기...</translation>
+        </message>
+        <message>
+            <source>Replace...</source>
+            <translation>바꾸기...</translation>
+        </message>
+        <message>
+            <source>Find Next</source>
+            <translation>다음 찾기</translation>
+        </message>
+        <message>
+            <source>Find Previous</source>
+            <translation>이전 찾기</translation>
+        </message>
+        <message>
+            <source>Format SQL</source>
+            <translation>SQL 정렬</translation>
+        </message>
+        <message>
+            <source>Line up the selected SQL (or the statement at the cursor)</source>
+            <translation>선택한 SQL(없으면 커서 위치의 문장) 정렬</translation>
+        </message>
+        <message>
+            <source>Save As...</source>
+            <translation>다른 이름으로 저장...</translation>
+        </message>
+        <message>
+            <source>Exit</source>
+            <translation>끝내기</translation>
+        </message>
+        <message>
+            <source>Close every DBaro window</source>
+            <translation>모든 DBaro 창 닫기</translation>
+        </message>
+        <message>
+            <source>Close Window</source>
+            <translation>창 닫기</translation>
+        </message>
+        <message>
+            <source>New Connection...</source>
+            <translation>새 연결...</translation>
+        </message>
+        <message>
+            <source>Add a connection and open it in a new window</source>
+            <translation>연결을 추가하고 새 창에서 열기</translation>
+        </message>
+        <message>
+            <source>Edit Connection...</source>
+            <translation>연결 편집...</translation>
+        </message>
+        <message>
+            <source>Connections...</source>
+            <translation>연결 선택...</translation>
+        </message>
+        <message>
+            <source>Choose another connection (opens in its own window)</source>
+            <translation>다른 연결 선택 (별도 창에서 열림)</translation>
+        </message>
+        <message>
+            <source>Execute</source>
+            <translation>실행</translation>
+        </message>
+        <message>
+            <source>Execute the statement at the cursor</source>
+            <translation>커서 위치의 문장 실행</translation>
+        </message>
+        <message>
+            <source>Execute Script</source>
+            <translation>스크립트 실행</translation>
+        </message>
+        <message>
+            <source>Execute the whole script</source>
+            <translation>스크립트 전체 실행</translation>
+        </message>
+        <message>
+            <source>Explain Plan</source>
+            <translation>예상 실행 계획</translation>
+        </message>
+        <message>
+            <source>Estimated execution plan of the statement at the cursor (not executed)</source>
+            <translation>커서 위치 문장의 예상 실행 계획 (실행하지 않음)</translation>
+        </message>
+        <message>
+            <source>Actual Plan</source>
+            <translation>실제 실행 계획</translation>
+        </message>
+        <message>
+            <source>Run the statement at the cursor and show its actual execution plan with real row counts and times.
+Changes made by INSERT, UPDATE, DELETE or MERGE are rolled back.</source>
+            <translation>커서 위치의 문장을 실행하고 실제 행 수와 시간이 담긴 실제 실행 계획을 보여 줍니다.
+INSERT, UPDATE, DELETE, MERGE로 바뀐 내용은 롤백됩니다.</translation>
+        </message>
+        <message>
+            <source>Execution History...</source>
+            <translation>실행 기록...</translation>
+        </message>
+        <message>
+            <source>Search the statements you ran and put one back in the editor</source>
+            <translation>실행한 문장을 찾아 편집기에 다시 넣기</translation>
+        </message>
+        <message>
+            <source>Export Results...</source>
+            <translation>결과 내보내기...</translation>
+        </message>
+        <message>
+            <source>Save the result as Excel, CSV, SQL INSERT, JSON or Markdown, or copy it</source>
+            <translation>결과를 Excel, CSV, SQL INSERT, JSON, Markdown으로 저장하거나 복사</translation>
+        </message>
+        <message>
+            <source>Show DDL</source>
+            <translation>DDL 보기</translation>
+        </message>
+        <message>
+            <source>DDL of the selected table or object, with comments, indexes, synonyms and grants</source>
+            <translation>선택한 테이블이나 객체의 DDL (코멘트, 인덱스, 시노님, 권한 포함)</translation>
+        </message>
+        <message>
+            <source>Table Details</source>
+            <translation>테이블 정보</translation>
+        </message>
+        <message>
+            <source>Columns, indexes, foreign keys and DDL of the selected table</source>
+            <translation>선택한 테이블의 컬럼, 인덱스, 외래 키, DDL</translation>
+        </message>
+        <message>
+            <source>Import Data...</source>
+            <translation>데이터 가져오기...</translation>
+        </message>
+        <message>
+            <source>Load an Excel (.xlsx) or CSV file into a table</source>
+            <translation>Excel(.xlsx)이나 CSV 파일을 테이블로 가져오기</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>취소</translation>
+        </message>
+        <message>
+            <source>Cancel the running statement</source>
+            <translation>실행 중인 문장 취소</translation>
+        </message>
+        <message>
+            <source>Commit</source>
+            <translation>커밋</translation>
+        </message>
+        <message>
+            <source>Rollback</source>
+            <translation>롤백</translation>
+        </message>
+        <message>
+            <source>Auto-commit</source>
+            <translation>자동 커밋</translation>
+        </message>
+        <message>
+            <source>Dark</source>
+            <translation>다크</translation>
+        </message>
+        <message>
+            <source>Light</source>
+            <translation>라이트</translation>
+        </message>
+        <message>
+            <source>About DBaro</source>
+            <translation>DBaro 정보</translation>
+        </message>
+        <message>
+            <source>DBaro %1
+Cross-platform database tool.</source>
+            <translation>DBaro %1
+크로스 플랫폼 데이터베이스 도구.</translation>
+        </message>
+        <message>
+            <source>Database Explorer</source>
+            <translation>DB 탐색기</translation>
+        </message>
+        <message>
+            <source>AI Assistant</source>
+            <translation>AI 도우미</translation>
+        </message>
+        <message>
+            <source>AI assistant: ask about this database, write and tune SQL</source>
+            <translation>AI 도우미: 이 데이터베이스에 대해 묻고 SQL 작성·튜닝</translation>
+        </message>
+        <message>
+            <source>Open Claude Code</source>
+            <translation>Claude Code 열기</translation>
+        </message>
+        <message>
+            <source>Open Claude Code in a terminal for this connection, with your Claude login</source>
+            <translation>이 연결로 터미널에서 Claude Code 열기 (내 Claude 로그인 사용)</translation>
+        </message>
+        <message>
+            <source>Use with Claude Code...</source>
+            <translation>Claude Code에서 사용...</translation>
+        </message>
+        <message>
+            <source>Let Claude Code or Claude Desktop use this database with your Claude login (MCP)</source>
+            <translation>Claude Code나 Claude Desktop이 내 Claude 로그인으로 이 데이터베이스를 쓰게 하기 (MCP)</translation>
+        </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>파일(&amp;F)</translation>
+        </message>
+        <message>
+            <source>&amp;Edit</source>
+            <translation>편집(&amp;E)</translation>
+        </message>
+        <message>
+            <source>&amp;Database</source>
+            <translation>데이터베이스(&amp;D)</translation>
+        </message>
+        <message>
+            <source>&amp;Query</source>
+            <translation>쿼리(&amp;Q)</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>보기(&amp;V)</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>테마</translation>
+        </message>
+        <message>
+            <source>Language</source>
+            <translation>언어(Language)</translation>
+        </message>
+        <message>
+            <source>DBaro will keep using %1.</source>
+            <translation>DBaro 화면 언어는 지금처럼 %1입니다.</translation>
+        </message>
+        <message>
+            <source>DBaro will use %1 the next time it starts. Close all DBaro windows and start it again.</source>
+            <translation>다음에 DBaro를 시작할 때부터 %1(으)로 표시됩니다. DBaro 창을 모두 닫고 다시 시작하세요.</translation>
+        </message>
+        <message>
+            <source>&amp;Help</source>
+            <translation>도움말(&amp;H)</translation>
+        </message>
+        <message>
+            <source>Main</source>
+            <translation>기본</translation>
+        </message>
+        <message>
+            <source>Transaction mode</source>
+            <translation>트랜잭션 모드</translation>
+        </message>
+        <message>
+            <source>Claude Code opened for %1.</source>
+            <translation>%1 연결로 Claude Code를 열었습니다.</translation>
+        </message>
+        <message>
+            <source>Sent to Claude Code (new terminal window) for %1.</source>
+            <translation>%1 연결로 Claude Code(새 터미널 창)에 보냈습니다.</translation>
+        </message>
+        <message>
+            <source>Tool Windows</source>
+            <translation>도구 창</translation>
+        </message>
+        <message>
+            <source>Ready</source>
+            <translation>준비</translation>
+        </message>
+        <message>
+            <source>Uncommitted Changes</source>
+            <translation>커밋하지 않은 변경</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n tab(s) have uncommitted changes. They will be rolled back if you close this window.</source>
+            <translation>
+                <numerusform>탭 %n개에 커밋하지 않은 변경이 있습니다. 이 창을 닫으면 롤백됩니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Could not save the open tabs: %1</source>
+            <translation>열린 탭을 저장하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Could not restore the open tabs: %1</source>
+            <translation>열린 탭을 복원하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Could not reopen: %1</source>
+            <translation>다시 열지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Open SQL File</source>
+            <translation>SQL 파일 열기</translation>
+        </message>
+        <message>
+            <source>SQL files (*.sql *.txt);;All files (*)</source>
+            <translation>SQL 파일 (*.sql *.txt);;모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>Open File</source>
+            <translation>파일 열기</translation>
+        </message>
+        <message>
+            <source>Could not open %1.
+%2</source>
+            <translation>%1 파일을 열지 못했습니다.
+%2</translation>
+        </message>
+        <message>
+            <source>Could not save %1.
+%2</source>
+            <translation>%1 파일을 저장하지 못했습니다.
+%2</translation>
+        </message>
+        <message>
+            <source>Some characters in this tab cannot be saved in %1.
+Save the file as UTF-8 instead?</source>
+            <translation>이 탭의 일부 문자는 %1 인코딩으로 저장할 수 없습니다.
+대신 UTF-8로 저장할까요?</translation>
+        </message>
+        <message>
+            <source>Saved %1</source>
+            <translation>%1 파일을 저장했습니다</translation>
+        </message>
+        <message>
+            <source>Save SQL File</source>
+            <translation>SQL 파일 저장</translation>
+        </message>
+        <message>
+            <source>SQL files (*.sql);;All files (*)</source>
+            <translation>SQL 파일 (*.sql);;모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>Unsaved Changes</source>
+            <translation>저장하지 않은 변경</translation>
+        </message>
+        <message>
+            <source>Save the changes to %1?</source>
+            <translation>%1의 변경 내용을 저장할까요?</translation>
+        </message>
+        <message>
+            <source>Rename %1</source>
+            <translation>%1 이름 바꾸기</translation>
+        </message>
+        <message numerus="yes">
+            <source>Rename %1 → %2: %n file(s) written</source>
+            <translation>
+                <numerusform>%1 → %2 이름 바꾸기: 파일 %n개 저장</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>, %n tab(s) changed</source>
+            <translation>
+                <numerusform>, 탭 %n개 변경</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>. Run the script to rename it in the database.</source>
+            <translation>. 데이터베이스에서 이름을 바꾸려면 스크립트를 실행하세요.</translation>
+        </message>
+        <message>
+            <source>ERD: %1</source>
+            <translation>ERD: %1</translation>
+        </message>
+        <message>
+            <source>Reverse engineering of %1 (%2)</source>
+            <translation>%1 리버스 엔지니어링 (%2)</translation>
+        </message>
+        <message>
+            <source>Values the database captured for %1. Run the statement (Ctrl+Enter) to use them.</source>
+            <translation>데이터베이스가 %1에서 수집한 값입니다. 이 값을 쓰려면 문장을 실행하세요 (Ctrl+Enter).</translation>
+        </message>
+        <message>
+            <source>Monitor</source>
+            <translation>모니터</translation>
+        </message>
+        <message>
+            <source>Sessions, lock waits, top SQL and space usage of %1</source>
+            <translation>%1의 세션, 락 대기, Top SQL, 용량</translation>
+        </message>
+        <message>
+            <source>CLI</source>
+            <translation>CLI</translation>
+        </message>
+        <message>
+            <source>CLI %1</source>
+            <translation>CLI %1</translation>
+        </message>
+        <message>
+            <source>CLI on %1 (same commands as dbaro-cli, \help)</source>
+            <translation>%1 CLI (dbaro-cli와 같은 명령, \help)</translation>
+        </message>
+        <message>
+            <source>%1: 1 occurrence</source>
+            <translation>%1: 1곳</translation>
+        </message>
+        <message>
+            <source>%1: %2 occurrences</source>
+            <translation>%1: %2곳</translation>
+        </message>
+        <message>
+            <source>Query %1</source>
+            <translation>SQL %1</translation>
+        </message>
+        <message>
+            <source>This CLI tab has uncommitted changes. They will be rolled back if you close this tab.</source>
+            <translation>이 CLI 탭에 커밋하지 않은 변경이 있습니다. 이 탭을 닫으면 롤백됩니다.</translation>
+        </message>
+        <message>
+            <source>close this tab</source>
+            <translation>이 탭을 닫으면</translation>
+        </message>
+        <message>
+            <source>The result has changes that are not applied. Discard them?</source>
+            <translation>결과에 적용하지 않은 변경이 있습니다. 버리시겠습니까?</translation>
+        </message>
+        <message>
+            <source>Nothing to execute.</source>
+            <translation>실행할 문장이 없습니다.</translation>
+        </message>
+        <message>
+            <source>Not run: this tab is still running a statement.</source>
+            <translation>실행하지 않았습니다: 이 탭은 아직 문장을 실행하고 있습니다.</translation>
+        </message>
+        <message>
+            <source>Edit Result</source>
+            <translation>결과 편집</translation>
+        </message>
+        <message>
+            <source>The result has changes that are not applied. Discard them and run?</source>
+            <translation>결과에 적용하지 않은 변경이 있습니다. 버리고 실행하시겠습니까?</translation>
+        </message>
+        <message numerus="yes">
+            <source>Running %n statement(s) ...</source>
+            <translation>
+                <numerusform>문장 %n개 실행 중 ...</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Nothing to explain.</source>
+            <translation>실행 계획을 볼 문장이 없습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Explaining the first of %n selected statement(s).</source>
+            <translation>
+                <numerusform>선택한 문장 %n개 중 첫 번째 문장의 실행 계획을 봅니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Explain</source>
+            <translation>실행 계획</translation>
+        </message>
+        <message>
+            <source>Cancelled: no values for the bind variables.</source>
+            <translation>취소됨: 바인드 변수 값이 없습니다.</translation>
+        </message>
+        <message>
+            <source>Nothing to format.</source>
+            <translation>정렬할 SQL이 없습니다.</translation>
+        </message>
+        <message>
+            <source>Already formatted.</source>
+            <translation>이미 정렬되어 있습니다.</translation>
+        </message>
+        <message>
+            <source>Only SELECT, INSERT, UPDATE, DELETE, MERGE and WITH statements are formatted.</source>
+            <translation>SELECT, INSERT, UPDATE, DELETE, MERGE, WITH 문장만 정렬합니다.</translation>
+        </message>
+        <message>
+            <source>Execution History</source>
+            <translation>실행 기록</translation>
+        </message>
+        <message>
+            <source>Could not clear the history.
+%1</source>
+            <translation>실행 기록을 지우지 못했습니다.
+%1</translation>
+        </message>
+        <message>
+            <source>Execution history cleared.</source>
+            <translation>실행 기록을 지웠습니다.</translation>
+        </message>
+        <message>
+            <source>The tab is busy. Change the database when the current statement finishes.</source>
+            <translation>탭이 실행 중입니다. 현재 문장이 끝난 뒤 데이터베이스를 바꾸세요.</translation>
+        </message>
+        <message>
+            <source>switch to database %1</source>
+            <translation>%1 데이터베이스로 전환하면</translation>
+        </message>
+        <message>
+            <source>Connected to database %1</source>
+            <translation>%1 데이터베이스에 연결했습니다</translation>
+        </message>
+        <message>
+            <source>The tab is busy. Change the schema when the current statement finishes.</source>
+            <translation>탭이 실행 중입니다. 현재 문장이 끝난 뒤 스키마를 바꾸세요.</translation>
+        </message>
+        <message>
+            <source>Current schema: %1</source>
+            <translation>현재 스키마: %1</translation>
+        </message>
+        <message>
+            <source>Select a table or object name in the editor, then press F4.</source>
+            <translation>편집기에서 테이블이나 객체 이름을 선택한 뒤 F4를 누르세요.</translation>
+        </message>
+        <message>
+            <source>Select a table name in the editor, then press Shift+F4.</source>
+            <translation>편집기에서 테이블 이름을 선택한 뒤 Shift+F4를 누르세요.</translation>
+        </message>
+        <message>
+            <source>Table details: %1</source>
+            <translation>테이블 정보: %1</translation>
+        </message>
+        <message>
+            <source>Import Data</source>
+            <translation>데이터 가져오기</translation>
+        </message>
+        <message>
+            <source>The tab is busy. Try again when the current statement finishes.</source>
+            <translation>탭이 실행 중입니다. 현재 문장이 끝난 뒤 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>Importing into %1 ...</source>
+            <translation>%1에 가져오는 중 ...</translation>
+        </message>
+        <message numerus="yes">
+            <source>Importing %n statement(s) into %1 ...</source>
+            <translation>
+                <numerusform>%1에 문장 %n개로 가져오는 중 ...</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Import into %1: %2 of %3 statement(s) ran</source>
+            <translation>%1 가져오기: 문장 %3개 중 %2개 실행</translation>
+        </message>
+        <message numerus="yes">
+            <source>, %n failed</source>
+            <translation>
+                <numerusform>, %n개 실패</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>, cancelled</source>
+            <translation>, 취소됨</translation>
+        </message>
+        <message>
+            <source>%1.
+
+Commit now? (Rollback undoes the rows inserted in this tab.)</source>
+            <translation>%1.
+
+지금 커밋할까요? (롤백하면 이 탭에서 넣은 행이 취소됩니다.)</translation>
+        </message>
+        <message>
+            <source>Generating DDL for %1 ...</source>
+            <translation>%1 DDL 생성 중 ...</translation>
+        </message>
+        <message>
+            <source>Generating DDL for %1...</source>
+            <translation>%1 DDL 생성 중...</translation>
+        </message>
+        <message>
+            <source>Could not generate the DDL of %1.</source>
+            <translation>%1의 DDL을 만들지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>DDL of %1 failed: %2</source>
+            <translation>%1 DDL 생성 실패: %2</translation>
+        </message>
+        <message>
+            <source>%1 DDL</source>
+            <translation>%1 DDL</translation>
+        </message>
+        <message>
+            <source>DDL of %1.%2 (%3)</source>
+            <translation>%1.%2 DDL (%3)</translation>
+        </message>
+        <message>
+            <source>This connection no longer exists.</source>
+            <translation>이 연결은 더 이상 없습니다.</translation>
+        </message>
+        <message>
+            <source>Blocked on a read-only connection: %1</source>
+            <translation>읽기 전용 연결이라 실행하지 않았습니다: %1</translation>
+        </message>
+        <message>
+            <source>No WHERE Clause</source>
+            <translation>WHERE 절 없음</translation>
+        </message>
+        <message>
+            <source>This statement changes every row in the table:
+
+%1
+
+Run it anyway?</source>
+            <translation>이 문장은 테이블의 모든 행을 바꿉니다:
+
+%1
+
+그래도 실행하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>Production Database</source>
+            <translation>운영 데이터베이스</translation>
+        </message>
+        <message>
+            <source>You are about to run this on the PRODUCTION connection "%1":
+
+%2
+
+Run it anyway?</source>
+            <translation>운영 연결 "%1"에서 다음 문장을 실행하려고 합니다:
+
+%2
+
+그래도 실행하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>This tab has uncommitted changes. They will be rolled back if you %1.</source>
+            <translation>이 탭에 커밋하지 않은 변경이 있습니다. %1 롤백됩니다.</translation>
+        </message>
+        <message>
+            <source>No connection</source>
+            <translation>연결 없음</translation>
+        </message>
+        <message>
+            <source>CLI, running...</source>
+            <translation>CLI, 실행 중...</translation>
+        </message>
+        <message>
+            <source>CLI, connecting...</source>
+            <translation>CLI, 연결 중...</translation>
+        </message>
+        <message>
+            <source>CLI, connected</source>
+            <translation>CLI, 연결됨</translation>
+        </message>
+        <message>
+            <source>CLI, not connected</source>
+            <translation>CLI, 연결 안 됨</translation>
+        </message>
+        <message>
+            <source> · uncommitted changes</source>
+            <translation> · 커밋하지 않은 변경</translation>
+        </message>
+        <message>
+            <source>no tab</source>
+            <translation>탭 없음</translation>
+        </message>
+        <message>
+            <source>connecting...</source>
+            <translation>연결 중...</translation>
+        </message>
+        <message>
+            <source>running...</source>
+            <translation>실행 중...</translation>
+        </message>
+        <message>
+            <source>connected</source>
+            <translation>연결됨</translation>
+        </message>
+        <message>
+            <source>not connected</source>
+            <translation>연결 안 됨</translation>
+        </message>
+        <message>
+            <source>%1: %2 (%3)</source>
+            <translation>%1: %2 (%3)</translation>
+        </message>
+        <message>
+            <source> · PRODUCTION</source>
+            <translation> · 운영</translation>
+        </message>
+        <message>
+            <source> · read-only</source>
+            <translation> · 읽기 전용</translation>
+        </message>
+        <message>
+            <source>Ln %1, Col %2</source>
+            <translation>줄 %1, 열 %2</translation>
+        </message>
+        <message>
+            <source>Manual commit</source>
+            <translation>수동 커밋</translation>
+        </message>
+    </context>
+    <context>
+        <name>McpServer</name>
+        <message>
+            <source>dbaro-cli mcp [options]
+  Serve DBaro's database tools to Claude Code or Claude Desktop (MCP over standard input/output).
+  Uses the connections saved in DBaro and their saved passwords.
+
+  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
+  --allow-production        Allow run_query on connections marked Production
+  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
+  --no-rows                 run_query returns column names and row counts only, no values
+  --connections-file &lt;path&gt; Use this connections file instead of DBaro's
+
+  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- "&lt;path&gt;\dbaro-cli.exe" mcp
+</source>
+            <translation>dbaro-cli mcp [options]
+  Serve DBaro's database tools to Claude Code or Claude Desktop (MCP over standard input/output).
+  Uses the connections saved in DBaro and their saved passwords.
+
+  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
+  --allow-production        Allow run_query on connections marked Production
+  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
+  --no-rows                 run_query returns column names and row counts only, no values
+  --connections-file &lt;path&gt; Use this connections file instead of DBaro's
+
+  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- "&lt;path&gt;\dbaro-cli.exe" mcp
+</translation>
+        </message>
+        <message>
+            <source>--max-rows needs a number from 1 to 1000
+</source>
+            <translation>--max-rows needs a number from 1 to 1000
+</translation>
+        </message>
+        <message numerus="yes">
+            <source>DBaro MCP server: %n connection(s). Waiting for the client on standard input.
+</source>
+            <translation>
+                <numerusform>DBaro MCP server: %n connection(s). Waiting for the client on standard input.
+</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Could not read the connections (%1): %2</source>
+            <translation>Could not read the connections (%1): %2</translation>
+        </message>
+        <message>
+            <source>No saved connection named "%1".</source>
+            <translation>No saved connection named "%1".</translation>
+        </message>
+        <message>
+            <source>There are no saved connections. Add one in DBaro first.</source>
+            <translation>There are no saved connections. Add one in DBaro first.</translation>
+        </message>
+        <message>
+            <source>Which connection? Pass `connection` (see list_connections).</source>
+            <translation>Which connection? Pass `connection` (see list_connections).</translation>
+        </message>
+        <message>
+            <source>`database` is for PostgreSQL. On %1 a database is a schema: pass it as `schema` (see list_schemas).</source>
+            <translation>`database` is for PostgreSQL. On %1 a database is a schema: pass it as `schema` (see list_schemas).</translation>
+        </message>
+        <message>
+            <source>`database` is for PostgreSQL. A %1 connection opens one database; use list_schemas.</source>
+            <translation>`database` is for PostgreSQL. A %1 connection opens one database; use list_schemas.</translation>
+        </message>
+        <message>
+            <source>"%1" is a production connection: run_query is turned off for it. Use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (The user can allow it by adding --allow-production to the dbaro-cli mcp command.)</source>
+            <translation>"%1" is a production connection: run_query is turned off for it. Use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (The user can allow it by adding --allow-production to the dbaro-cli mcp command.)</translation>
+        </message>
+        <message>
+            <source>On %1 a database is a schema: use list_schemas and pass it as `schema`.</source>
+            <translation>On %1 a database is a schema: use list_schemas and pass it as `schema`.</translation>
+        </message>
+        <message>
+            <source>A %1 connection opens one database (%2). Use list_schemas.</source>
+            <translation>A %1 connection opens one database (%2). Use list_schemas.</translation>
+        </message>
+        <message>
+            <source>as configured</source>
+            <translation>as configured</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n connection(s):</source>
+            <translation>
+                <numerusform>%n connection(s):</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>sql is required.</source>
+            <translation>sql is required.</translation>
+        </message>
+        <message>
+            <source>Could not write %1: %2</source>
+            <translation>Could not write %1: %2</translation>
+        </message>
+        <message>
+            <source>Opened in a new DBaro query tab on "%1" (titled "%2"). It has not been run: the user reviews and runs it.</source>
+            <translation>Opened in a new DBaro query tab on "%1" (titled "%2"). It has not been run: the user reviews and runs it.</translation>
+        </message>
+        <message>
+            <source>%1", database "%2</source>
+            <translation>%1", database "%2</translation>
+        </message>
+        <message>
+            <source>DBaro was not found next to dbaro-cli (%1).</source>
+            <translation>DBaro was not found next to dbaro-cli (%1).</translation>
+        </message>
+        <message>
+            <source>Could not start %1.</source>
+            <translation>Could not start %1.</translation>
+        </message>
+        <message>
+            <source>No connection named "%1". Connections: %2</source>
+            <translation>No connection named "%1". Connections: %2</translation>
+        </message>
+        <message>
+            <source>The password of "%1" is not saved, so these tools cannot connect. In DBaro, edit the connection, check Save password and connect once.</source>
+            <translation>The password of "%1" is not saved, so these tools cannot connect. In DBaro, edit the connection, check Save password and connect once.</translation>
+        </message>
+    </context>
+    <context>
+        <name>MetadataService</name>
+        <message>
+            <source>The engine is not available.</source>
+            <translation>엔진을 사용할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>The connection is not available.</source>
+            <translation>연결을 사용할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Connection cancelled.</source>
+            <translation>연결을 취소했습니다.</translation>
+        </message>
+        <message>
+            <source>Not connected yet.</source>
+            <translation>아직 연결되지 않았습니다.</translation>
+        </message>
+        <message>
+            <source>Connection failed: %1</source>
+            <translation>연결하지 못했습니다: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>MonitorTab</name>
+        <message>
+            <source>%1 s</source>
+            <translation>%1초</translation>
+        </message>
+        <message>
+            <source>%1 m %2 s</source>
+            <translation>%1분 %2초</translation>
+        </message>
+        <message>
+            <source>%1 h %2 m</source>
+            <translation>%1시간 %2분</translation>
+        </message>
+        <message>
+            <source>%1 d %2 h</source>
+            <translation>%1일 %2시간</translation>
+        </message>
+        <message>
+            <source> bytes</source>
+            <translation> 바이트</translation>
+        </message>
+        <message>
+            <source>%1 ms</source>
+            <translation>%1 ms</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>새로 고침</translation>
+        </message>
+        <message>
+            <source>Read the page again (F5)</source>
+            <translation>현재 페이지를 다시 읽습니다 (F5)</translation>
+        </message>
+        <message>
+            <source>Read sessions and locks again at this interval while the tab is visible</source>
+            <translation>탭이 보이는 동안 이 간격으로 세션과 락을 다시 읽습니다</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>끔</translation>
+        </message>
+        <message>
+            <source>Every %1 s</source>
+            <translation>%1초마다</translation>
+        </message>
+        <message>
+            <source>Auto refresh:</source>
+            <translation>자동 새로 고침:</translation>
+        </message>
+        <message>
+            <source>Sessions</source>
+            <translation>세션</translation>
+        </message>
+        <message>
+            <source>Locks</source>
+            <translation>락</translation>
+        </message>
+        <message>
+            <source>Top SQL</source>
+            <translation>Top SQL</translation>
+        </message>
+        <message>
+            <source>Space</source>
+            <translation>공간</translation>
+        </message>
+        <message>
+            <source>Filter: user, program, SQL, wait ...</source>
+            <translation>필터: 사용자, 프로그램, SQL, 대기 ...</translation>
+        </message>
+        <message>
+            <source>Active only</source>
+            <translation>활성 세션만</translation>
+        </message>
+        <message>
+            <source>Hide idle sessions (blocked and blocking sessions stay)</source>
+            <translation>유휴 세션을 숨깁니다 (막힌 세션과 막고 있는 세션은 계속 보입니다)</translation>
+        </message>
+        <message>
+            <source>Background</source>
+            <translation>백그라운드</translation>
+        </message>
+        <message>
+            <source>Show the database's own background processes</source>
+            <translation>데이터베이스 자체의 백그라운드 프로세스를 보여 줍니다</translation>
+        </message>
+        <message>
+            <source>ID</source>
+            <translation>ID</translation>
+        </message>
+        <message>
+            <source>User</source>
+            <translation>사용자</translation>
+        </message>
+        <message>
+            <source>Status</source>
+            <translation>상태</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>시간</translation>
+        </message>
+        <message>
+            <source>Wait / State</source>
+            <translation>대기 / 상태</translation>
+        </message>
+        <message>
+            <source>Blocked by</source>
+            <translation>막은 세션</translation>
+        </message>
+        <message>
+            <source>Schema</source>
+            <translation>스키마</translation>
+        </message>
+        <message>
+            <source>Database</source>
+            <translation>데이터베이스</translation>
+        </message>
+        <message>
+            <source>Client</source>
+            <translation>클라이언트</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>프로그램</translation>
+        </message>
+        <message>
+            <source>SQL</source>
+            <translation>SQL</translation>
+        </message>
+        <message>
+            <source>Time in the current state: running for active sessions, idle for the others</source>
+            <translation>현재 상태로 지낸 시간: 활성 세션은 실행 시간, 나머지는 유휴 시간</translation>
+        </message>
+        <message>
+            <source>Sessions holding the lock this session waits for</source>
+            <translation>이 세션이 기다리는 락을 잡고 있는 세션</translation>
+        </message>
+        <message>
+            <source>Select a session to see its SQL.</source>
+            <translation>SQL을 보려면 세션을 선택하세요.</translation>
+        </message>
+        <message>
+            <source>Kill Session...</source>
+            <translation>세션 종료...</translation>
+        </message>
+        <message>
+            <source>Cancel Statement...</source>
+            <translation>문장 취소...</translation>
+        </message>
+        <message>
+            <source>Stop only the running statement; the session stays connected</source>
+            <translation>실행 중인 문장만 멈추고 세션은 연결을 유지합니다</translation>
+        </message>
+        <message>
+            <source>Open SQL in Query Tab</source>
+            <translation>SQL 탭에서 열기</translation>
+        </message>
+        <message>
+            <source>Copy SQL</source>
+            <translation>SQL 복사</translation>
+        </message>
+        <message>
+            <source>Copy Session ID</source>
+            <translation>세션 ID 복사</translation>
+        </message>
+        <message>
+            <source>Show SQL_ID %1 in Top SQL</source>
+            <translation>Top SQL에서 SQL_ID %1 보기</translation>
+        </message>
+        <message>
+            <source>Kill the selected session (pick the blocking session at the top of a group)</source>
+            <translation>선택한 세션을 종료합니다 (그룹 맨 위의 막고 있는 세션을 고르세요)</translation>
+        </message>
+        <message>
+            <source>Show in Sessions</source>
+            <translation>세션 탭에서 보기</translation>
+        </message>
+        <message>
+            <source>Session</source>
+            <translation>세션</translation>
+        </message>
+        <message>
+            <source>State</source>
+            <translation>상태</translation>
+        </message>
+        <message>
+            <source>Lock</source>
+            <translation>락</translation>
+        </message>
+        <message>
+            <source>Object</source>
+            <translation>객체</translation>
+        </message>
+        <message>
+            <source>Blocking session: time in its transaction (or state). Waiting session: time waiting.</source>
+            <translation>막고 있는 세션: 트랜잭션(또는 상태) 시간. 대기 중인 세션: 대기 시간.</translation>
+        </message>
+        <message>
+            <source>Mode</source>
+            <translation>모드</translation>
+        </message>
+        <message>
+            <source>Detail</source>
+            <translation>상세</translation>
+        </message>
+        <message>
+            <source>Lock waits (blocking session → waiting sessions)</source>
+            <translation>락 대기 (막고 있는 세션 → 대기 중인 세션)</translation>
+        </message>
+        <message>
+            <source>Locks held</source>
+            <translation>잡고 있는 락</translation>
+        </message>
+        <message>
+            <source>Table locks held (stronger than AccessShareLock, this database)</source>
+            <translation>잡고 있는 테이블 락 (AccessShareLock보다 강한 락, 현재 데이터베이스)</translation>
+        </message>
+        <message>
+            <source>Transactions holding locks</source>
+            <translation>락을 잡고 있는 트랜잭션</translation>
+        </message>
+        <message>
+            <source>Table locks held (InnoDB)</source>
+            <translation>잡고 있는 테이블 락 (InnoDB)</translation>
+        </message>
+        <message>
+            <source>Locked objects</source>
+            <translation>락이 걸린 객체</translation>
+        </message>
+        <message>
+            <source>InnoDB tablespaces</source>
+            <translation>InnoDB 테이블스페이스</translation>
+        </message>
+        <message>
+            <source>Tablespaces</source>
+            <translation>테이블스페이스</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>유형</translation>
+        </message>
+        <message>
+            <source>Used %</source>
+            <translation>사용률</translation>
+        </message>
+        <message>
+            <source>Used</source>
+            <translation>사용량</translation>
+        </message>
+        <message>
+            <source>Allocated</source>
+            <translation>할당</translation>
+        </message>
+        <message>
+            <source>Max</source>
+            <translation>최대</translation>
+        </message>
+        <message>
+            <source>Free</source>
+            <translation>여유</translation>
+        </message>
+        <message>
+            <source>Auto-extend</source>
+            <translation>자동 확장</translation>
+        </message>
+        <message>
+            <source>Files</source>
+            <translation>파일</translation>
+        </message>
+        <message>
+            <source>Location</source>
+            <translation>위치</translation>
+        </message>
+        <message>
+            <source>Used space of the allocated size. With auto-extend, the tooltip also shows the share of the maximum size.</source>
+            <translation>할당 크기 중 사용한 공간입니다. 자동 확장이면 툴팁에 최대 크기 대비 비율도 보여 줍니다.</translation>
+        </message>
+        <message>
+            <source>Databases</source>
+            <translation>데이터베이스</translation>
+        </message>
+        <message>
+            <source>Schemas (databases)</source>
+            <translation>스키마 (데이터베이스)</translation>
+        </message>
+        <message>
+            <source>Size</source>
+            <translation>크기</translation>
+        </message>
+        <message>
+            <source>Data</source>
+            <translation>데이터</translation>
+        </message>
+        <message>
+            <source>Index</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Tables</source>
+            <translation>테이블</translation>
+        </message>
+        <message>
+            <source>Largest segments</source>
+            <translation>가장 큰 세그먼트</translation>
+        </message>
+        <message>
+            <source>Largest tables</source>
+            <translation>가장 큰 테이블</translation>
+        </message>
+        <message>
+            <source>Rows (est.)</source>
+            <translation>행 수(추정)</translation>
+        </message>
+        <message>
+            <source>Tablespace</source>
+            <translation>테이블스페이스</translation>
+        </message>
+        <message>
+            <source>Partitions</source>
+            <translation>파티션</translation>
+        </message>
+        <message>
+            <source>Connecting...</source>
+            <translation>연결하는 중...</translation>
+        </message>
+        <message>
+            <source>Reading space usage...</source>
+            <translation>용량을 읽는 중...</translation>
+        </message>
+        <message>
+            <source>Reading the statement statistics...</source>
+            <translation>문장 통계를 읽는 중...</translation>
+        </message>
+        <message>
+            <source>Could not read: %1</source>
+            <translation>읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Could not read the statement statistics.</source>
+            <translation>문장 통계를 읽지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>Last statement (the session is not running one now)</source>
+            <translation>마지막 문장 (지금은 실행 중인 문장이 없습니다)</translation>
+        </message>
+        <message>
+            <source>This monitor's own session</source>
+            <translation>이 모니터 자신의 세션</translation>
+        </message>
+        <message>
+            <source>Blocking other sessions</source>
+            <translation>다른 세션을 막고 있음</translation>
+        </message>
+        <message>
+            <source>Waiting for a lock held by %1</source>
+            <translation>%1 세션이 잡은 락을 기다리는 중</translation>
+        </message>
+        <message numerus="yes">
+            <source>Updated %1 · %n session(s)</source>
+            <translation>
+                <numerusform>%1 갱신 · 세션 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n waiting for a lock</source>
+            <translation>
+                <numerusform> · 락 대기 세션 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> · %1 ms</source>
+            <translation> · %1 ms</translation>
+        </message>
+        <message>
+            <source>%1 of %2</source>
+            <translation>%2개 중 %1개</translation>
+        </message>
+        <message>
+            <source>Session %1</source>
+            <translation>세션 %1</translation>
+        </message>
+        <message>
+            <source>Wait: %1</source>
+            <translation>대기: %1</translation>
+        </message>
+        <message>
+            <source>blocked by %1</source>
+            <translation>%1 세션에 막힘</translation>
+        </message>
+        <message>
+            <source>transaction open for %1</source>
+            <translation>트랜잭션이 %1째 열려 있음</translation>
+        </message>
+        <message>
+            <source>Logon %1</source>
+            <translation>로그온 %1</translation>
+        </message>
+        <message>
+            <source>last statement</source>
+            <translation>마지막 문장</translation>
+        </message>
+        <message>
+            <source>Read-only connection: killing sessions is turned off.</source>
+            <translation>읽기 전용 연결: 세션을 종료할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Disconnect the session; its open transaction is rolled back</source>
+            <translation>세션 연결을 끊고 진행 중인 트랜잭션은 롤백합니다</translation>
+        </message>
+        <message>
+            <source>Only the running statement stops; the session stays connected.</source>
+            <translation>실행 중인 문장만 멈추고 세션은 연결을 유지합니다.</translation>
+        </message>
+        <message>
+            <source>The session is disconnected and its open transaction is rolled back.</source>
+            <translation>세션 연결이 끊기고 진행 중인 트랜잭션은 롤백됩니다.</translation>
+        </message>
+        <message>
+            <source>Cancel the running statement of session %1?</source>
+            <translation>%1 세션에서 실행 중인 문장을 취소하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>Kill session %1?</source>
+            <translation>%1 세션을 종료하시겠습니까?</translation>
+        </message>
+        <message>
+            <source>This is a PRODUCTION database (%1).</source>
+            <translation>운영 데이터베이스(%1)입니다.</translation>
+        </message>
+        <message>
+            <source>Cancel Statement</source>
+            <translation>문장 취소</translation>
+        </message>
+        <message>
+            <source>Kill Session</source>
+            <translation>세션 종료</translation>
+        </message>
+        <message>
+            <source>Cancelled the statement of %1: %2</source>
+            <translation>%1 세션의 문장을 취소했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Killed session %1: %2</source>
+            <translation>%1 세션을 종료했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Blocking session</source>
+            <translation>막고 있는 세션</translation>
+        </message>
+        <message>
+            <source>Waiting session</source>
+            <translation>대기 중인 세션</translation>
+        </message>
+        <message>
+            <source>No sessions are waiting for locks.</source>
+            <translation>락을 기다리는 세션이 없습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n session(s) waiting, blocked by %1 session(s). Killing a blocking session rolls back its transaction.</source>
+            <translation>
+                <numerusform>세션 %n개가 세션 %1개에 막혀 대기 중입니다. 막고 있는 세션을 종료하면 그 트랜잭션이 롤백됩니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Updated %1</source>
+            <translation>%1 갱신</translation>
+        </message>
+        <message>
+            <source>could not read: %1</source>
+            <translation>읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>%1% of the maximum size (auto-extend up to %2)</source>
+            <translation>최대 크기의 %1% (자동 확장 최대 %2)</translation>
+        </message>
+        <message>
+            <source>Yes</source>
+            <translation>예</translation>
+        </message>
+        <message>
+            <source>The database this connection uses</source>
+            <translation>이 연결이 사용하는 데이터베이스</translation>
+        </message>
+        <message>
+            <source>Database %1: %2 on disk (data files %3, temp files %4, redo logs %5)</source>
+            <translation>데이터베이스 %1: 디스크 %2 (데이터 파일 %3, 임시 파일 %4, 리두 로그 %5)</translation>
+        </message>
+        <message>
+            <source> · segments use %1</source>
+            <translation> · 세그먼트 사용 %1</translation>
+        </message>
+        <message>
+            <source>%1: %2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>all databases: %1</source>
+            <translation>전체 데이터베이스: %1</translation>
+        </message>
+        <message>
+            <source>all schemas: %1</source>
+            <translation>전체 스키마: %1</translation>
+        </message>
+        <message>
+            <source> · tables are those of this database</source>
+            <translation> · 테이블은 현재 데이터베이스 기준</translation>
+        </message>
+        <message>
+            <source> · sizes come from the table statistics</source>
+            <translation> · 크기는 테이블 통계 기준</translation>
+        </message>
+        <message>
+            <source>Space read at %1 · %2 ms</source>
+            <translation>%1에 공간 사용량 읽음 · %2 ms</translation>
+        </message>
+        <message>
+            <source>What to rank the statements by (the database's totals since each statement was first counted)</source>
+            <translation>문장 순위를 매길 기준 (각 문장이 처음 집계된 뒤로 데이터베이스가 쌓은 합계)</translation>
+        </message>
+        <message>
+            <source>Elapsed time</source>
+            <translation>경과 시간</translation>
+        </message>
+        <message>
+            <source>CPU time</source>
+            <translation>CPU 시간</translation>
+        </message>
+        <message>
+            <source>Buffer gets</source>
+            <translation>버퍼 읽기</translation>
+        </message>
+        <message>
+            <source>Shared blocks</source>
+            <translation>공유 블록</translation>
+        </message>
+        <message>
+            <source>Rows examined</source>
+            <translation>검사한 행</translation>
+        </message>
+        <message>
+            <source>Disk reads</source>
+            <translation>디스크 읽기</translation>
+        </message>
+        <message>
+            <source>Blocks read</source>
+            <translation>읽은 블록</translation>
+        </message>
+        <message>
+            <source>Executions</source>
+            <translation>실행 횟수</translation>
+        </message>
+        <message>
+            <source>Rows</source>
+            <translation>행 수</translation>
+        </message>
+        <message>
+            <source>Elapsed per execution</source>
+            <translation>실행당 경과 시간</translation>
+        </message>
+        <message>
+            <source>How many statements to show</source>
+            <translation>표시할 문장 수</translation>
+        </message>
+        <message>
+            <source>All databases</source>
+            <translation>모든 데이터베이스</translation>
+        </message>
+        <message>
+            <source>Hide system schemas</source>
+            <translation>시스템 스키마 숨기기</translation>
+        </message>
+        <message>
+            <source>Statements of every database on the server (otherwise only this database's)</source>
+            <translation>서버의 모든 데이터베이스 문장 (끄면 현재 데이터베이스만)</translation>
+        </message>
+        <message>
+            <source>Leave out SQL parsed by SYS and the other schemas the database maintains</source>
+            <translation>SYS와 데이터베이스가 관리하는 다른 스키마가 파싱한 SQL을 뺍니다</translation>
+        </message>
+        <message>
+            <source>Leave out statements run in mysql, sys, performance_schema and information_schema</source>
+            <translation>mysql, sys, performance_schema, information_schema에서 실행한 문장을 뺍니다</translation>
+        </message>
+        <message>
+            <source>SQL text contains ... (Enter)</source>
+            <translation>SQL 텍스트 포함 ... (Enter)</translation>
+        </message>
+        <message>
+            <source>Only statements whose text has these words (the first 1000 characters, case ignored)</source>
+            <translation>텍스트에 이 단어가 있는 문장만 (앞 1000자, 대소문자 무시)</translation>
+        </message>
+        <message>
+            <source>Only statements whose text has these words (case, spaces and ` ignored)</source>
+            <translation>텍스트에 이 단어가 있는 문장만 (대소문자, 공백, ` 무시)</translation>
+        </message>
+        <message>
+            <source>Only statements whose text has these words (case ignored)</source>
+            <translation>텍스트에 이 단어가 있는 문장만 (대소문자 무시)</translation>
+        </message>
+        <message>
+            <source>SQL ID</source>
+            <translation>SQL ID</translation>
+        </message>
+        <message>
+            <source>Query ID</source>
+            <translation>쿼리 ID</translation>
+        </message>
+        <message>
+            <source>Digest</source>
+            <translation>다이제스트</translation>
+        </message>
+        <message>
+            <source>Find one statement by its %1. While this is filled in, the other conditions are ignored.</source>
+            <translation>%1로 문장 하나를 찾습니다. 값을 넣으면 다른 조건은 무시합니다.</translation>
+        </message>
+        <message>
+            <source>Find</source>
+            <translation>찾기</translation>
+        </message>
+        <message>
+            <source>Order by:</source>
+            <translation>정렬 기준:</translation>
+        </message>
+        <message>
+            <source>Top:</source>
+            <translation>상위:</translation>
+        </message>
+        <message>
+            <source>Open in Query Tab</source>
+            <translation>SQL 탭에서 열기</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Child</source>
+            <translation>자식</translation>
+        </message>
+        <message>
+            <source>Elapsed</source>
+            <translation>경과 시간</translation>
+        </message>
+        <message>
+            <source>Per exec.</source>
+            <translation>실행당</translation>
+        </message>
+        <message>
+            <source>CPU</source>
+            <translation>CPU</translation>
+        </message>
+        <message>
+            <source>Share</source>
+            <translation>비중</translation>
+        </message>
+        <message>
+            <source>Plans</source>
+            <translation>계획 수</translation>
+        </message>
+        <message>
+            <source>Last active</source>
+            <translation>마지막 활동</translation>
+        </message>
+        <message>
+            <source>Click a SQL ID to open the SQL with its captured bind values in a new query tab</source>
+            <translation>SQL ID를 클릭하면 캡처된 바인드 값과 함께 새 SQL 탭에서 SQL을 엽니다</translation>
+        </message>
+        <message>
+            <source>Click to open the statement in a new query tab</source>
+            <translation>클릭하면 새 SQL 탭에서 문장을 엽니다</translation>
+        </message>
+        <message>
+            <source>Child cursor number (one row per child when you find a SQL_ID)</source>
+            <translation>자식 커서 번호 (SQL_ID로 찾으면 자식 커서마다 한 행)</translation>
+        </message>
+        <message>
+            <source>Elapsed time per execution</source>
+            <translation>실행당 경과 시간</translation>
+        </message>
+        <message>
+            <source>This statement's share of the ranked total (elapsed time, CPU, reads ...) of all statements</source>
+            <translation>순위 기준 값(경과 시간, CPU, 읽기 ...)의 전체 문장 합계 중 이 문장의 비중</translation>
+        </message>
+        <message>
+            <source>Different plans in the shared pool. More than one: the plan changed, which can explain a slowdown.</source>
+            <translation>공유 풀에 있는 서로 다른 실행 계획 수. 둘 이상이면 계획이 바뀐 것으로, 느려진 원인일 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Logical reads (blocks read from the buffer cache)</source>
+            <translation>논리적 읽기 (버퍼 캐시에서 읽은 블록)</translation>
+        </message>
+        <message>
+            <source>Physical reads (blocks read from disk)</source>
+            <translation>물리적 읽기 (디스크에서 읽은 블록)</translation>
+        </message>
+        <message>
+            <source>Shared blocks hit in the cache plus read</source>
+            <translation>캐시에서 찾은 공유 블록과 읽어 온 공유 블록의 합</translation>
+        </message>
+        <message>
+            <source>Shared blocks read (not found in PostgreSQL's cache)</source>
+            <translation>읽어 온 공유 블록 (PostgreSQL 캐시에 없던 블록)</translation>
+        </message>
+        <message>
+            <source>Rows the server looked at to answer (many more than Rows: an index may be missing)</source>
+            <translation>결과를 내려고 서버가 살펴본 행 (행 수보다 훨씬 많으면 인덱스가 없을 수 있습니다)</translation>
+        </message>
+        <message>
+            <source>Copy %1</source>
+            <translation>%1 복사</translation>
+        </message>
+        <message>
+            <source>Find This %1</source>
+            <translation>이 %1 찾기</translation>
+        </message>
+        <message>
+            <source>Select a statement to see its SQL and statistics.</source>
+            <translation>SQL과 통계를 보려면 문장을 선택하세요.</translation>
+        </message>
+        <message>
+            <source>Select a statement to see the plans of its cursors (DBMS_XPLAN.DISPLAY_CURSOR).</source>
+            <translation>커서의 실행 계획을 보려면 문장을 선택하세요 (DBMS_XPLAN.DISPLAY_CURSOR).</translation>
+        </message>
+        <message>
+            <source>Select a statement to see its plan (EXPLAIN, not run).</source>
+            <translation>실행 계획을 보려면 문장을 선택하세요 (EXPLAIN, 실행하지 않음).</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>실행 계획</translation>
+        </message>
+        <message>
+            <source>Open in Query Tab with Binds</source>
+            <translation>바인드 값과 함께 SQL 탭에서 열기</translation>
+        </message>
+        <message>
+            <source>Open the SQL in a new query tab with the bind values the database captured, in the schema that parsed it</source>
+            <translation>데이터베이스가 캡처한 바인드 값을 넣어, SQL을 파싱한 스키마로 새 SQL 탭에서 엽니다</translation>
+        </message>
+        <message>
+            <source>Open the statement in a new query tab</source>
+            <translation>새 SQL 탭에서 문장을 엽니다</translation>
+        </message>
+        <message>
+            <source>%1 plans in the shared pool: see the Plan tab</source>
+            <translation>공유 풀에 실행 계획 %1개: 실행 계획 탭을 보세요</translation>
+        </message>
+        <message>
+            <source>(statements not counted one by one: the digest table is full)</source>
+            <translation>(문장별로 집계하지 못함: 다이제스트 테이블이 가득 찼습니다)</translation>
+        </message>
+        <message>
+            <source>Statement statistics are not available on this database yet.</source>
+            <translation>이 데이터베이스에서는 아직 문장 통계를 볼 수 없습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>SQL_ID %1: %n child cursor(s) in the shared pool</source>
+            <translation>
+                <numerusform>SQL_ID %1: 공유 풀에 자식 커서 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%1: %n statement(s)</source>
+            <translation>
+                <numerusform>%1: 문장 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Top %1 by %2</source>
+            <translation>%2 기준 상위 %1개</translation>
+        </message>
+        <message>
+            <source> among statements with "%1"</source>
+            <translation> ("%1" 포함 문장 중)</translation>
+        </message>
+        <message>
+            <source>together %1% of all %2</source>
+            <translation>전체 %2의 %1%</translation>
+        </message>
+        <message numerus="yes">
+            <source>Updated %1 · %n statement(s)</source>
+            <translation>
+                <numerusform>%1 갱신 · 문장 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>child</source>
+            <translation>자식 커서</translation>
+        </message>
+        <message>
+            <source>module</source>
+            <translation>모듈</translation>
+        </message>
+        <message>
+            <source>%1 executions</source>
+            <translation>%1회 실행</translation>
+        </message>
+        <message>
+            <source>elapsed</source>
+            <translation>경과 시간</translation>
+        </message>
+        <message>
+            <source> (%1 each)</source>
+            <translation> (회당 %1)</translation>
+        </message>
+        <message>
+            <source>buffer gets</source>
+            <translation>버퍼 읽기</translation>
+        </message>
+        <message>
+            <source>disk reads</source>
+            <translation>디스크 읽기</translation>
+        </message>
+        <message>
+            <source>rows</source>
+            <translation>행 수</translation>
+        </message>
+        <message>
+            <source>user I/O</source>
+            <translation>사용자 I/O</translation>
+        </message>
+        <message>
+            <source>application (locks)</source>
+            <translation>애플리케이션 (락)</translation>
+        </message>
+        <message>
+            <source>concurrency</source>
+            <translation>동시성</translation>
+        </message>
+        <message>
+            <source>cluster</source>
+            <translation>클러스터</translation>
+        </message>
+        <message>
+            <source>waited: </source>
+            <translation>대기: </translation>
+        </message>
+        <message>
+            <source>plan hash value</source>
+            <translation>계획 해시 값</translation>
+        </message>
+        <message>
+            <source>plans</source>
+            <translation>계획 수</translation>
+        </message>
+        <message>
+            <source>child cursors</source>
+            <translation>자식 커서 수</translation>
+        </message>
+        <message>
+            <source>parse calls</source>
+            <translation>파싱 호출</translation>
+        </message>
+        <message>
+            <source>sorts</source>
+            <translation>정렬</translation>
+        </message>
+        <message>
+            <source>loaded</source>
+            <translation>최초 로드</translation>
+        </message>
+        <message>
+            <source>last active</source>
+            <translation>마지막 활동</translation>
+        </message>
+        <message>
+            <source>Query ID </source>
+            <translation>쿼리 ID </translation>
+        </message>
+        <message>
+            <source>user</source>
+            <translation>사용자</translation>
+        </message>
+        <message>
+            <source>database</source>
+            <translation>데이터베이스</translation>
+        </message>
+        <message>
+            <source>%1 calls</source>
+            <translation>%1회 호출</translation>
+        </message>
+        <message>
+            <source>slowest</source>
+            <translation>최대</translation>
+        </message>
+        <message>
+            <source>planning</source>
+            <translation>계획 수립</translation>
+        </message>
+        <message>
+            <source>shared blocks</source>
+            <translation>공유 블록</translation>
+        </message>
+        <message>
+            <source>read</source>
+            <translation>읽은 블록</translation>
+        </message>
+        <message>
+            <source>temp blocks written</source>
+            <translation>임시 블록 쓰기</translation>
+        </message>
+        <message>
+            <source>I/O time</source>
+            <translation>I/O 시간</translation>
+        </message>
+        <message>
+            <source>counted since</source>
+            <translation>집계 시작</translation>
+        </message>
+        <message>
+            <source>$1, $2 ... stand for the values (pg_stat_statements keeps one text for every value).</source>
+            <translation>$1, $2 ...는 값 자리입니다 (pg_stat_statements는 값이 달라도 텍스트를 하나만 남깁니다).</translation>
+        </message>
+        <message>
+            <source>Statements the digest table had no room for (performance_schema_digests_size)</source>
+            <translation>다이제스트 테이블에 자리가 없어 따로 집계하지 못한 문장 (performance_schema_digests_size)</translation>
+        </message>
+        <message>
+            <source>Digest </source>
+            <translation>다이제스트 </translation>
+        </message>
+        <message>
+            <source>schema</source>
+            <translation>스키마</translation>
+        </message>
+        <message>
+            <source>lock wait</source>
+            <translation>락 대기</translation>
+        </message>
+        <message>
+            <source>rows examined</source>
+            <translation>검사한 행</translation>
+        </message>
+        <message>
+            <source>without a good index</source>
+            <translation>적절한 인덱스 없음</translation>
+        </message>
+        <message>
+            <source>temp tables on disk</source>
+            <translation>디스크 임시 테이블</translation>
+        </message>
+        <message>
+            <source>sorted rows</source>
+            <translation>정렬한 행</translation>
+        </message>
+        <message>
+            <source>first seen</source>
+            <translation>최초 실행</translation>
+        </message>
+        <message>
+            <source>last seen</source>
+            <translation>최근 실행</translation>
+        </message>
+        <message>
+            <source>A sample with one execution's values:</source>
+            <translation>실행 한 번의 값이 들어간 샘플:</translation>
+        </message>
+        <message>
+            <source>Reading the plan...</source>
+            <translation>실행 계획을 읽는 중...</translation>
+        </message>
+        <message>
+            <source>-- Could not show the plan:
+</source>
+            <translation>-- 실행 계획을 보여 주지 못했습니다:
+</translation>
+        </message>
+        <message>
+            <source>put values in place of $1, $2 ... before running</source>
+            <translation>실행 전에 $1, $2 ... 자리에 값을 넣으세요</translation>
+        </message>
+        <message>
+            <source>Sample of digest %1 (one execution's values)</source>
+            <translation>다이제스트 %1 샘플 (실행 한 번의 값)</translation>
+        </message>
+        <message>
+            <source>Digest %1: put values in place of ? before running</source>
+            <translation>다이제스트 %1: 실행 전에 ? 자리에 값을 넣으세요</translation>
+        </message>
+        <message>
+            <source>Reading the SQL and bind values of %1...</source>
+            <translation>%1의 SQL과 바인드 값을 읽는 중...</translation>
+        </message>
+        <message>
+            <source>%1 is no longer in the shared pool</source>
+            <translation>%1이(가) 더 이상 공유 풀에 없습니다</translation>
+        </message>
+        <message>
+            <source>Opened %1 without bind values: %2</source>
+            <translation>바인드 값 없이 %1을(를) 열었습니다: %2</translation>
+        </message>
+        <message>
+            <source>Opened SQL_ID %1 in a new query tab</source>
+            <translation>새 SQL 탭에서 SQL_ID %1을(를) 열었습니다</translation>
+        </message>
+    </context>
+    <context>
+        <name>ObjectExplorer</name>
+        <message>
+            <source>Filter loaded objects</source>
+            <translation>불러온 객체 필터</translation>
+        </message>
+        <message>
+            <source>No connections yet. Add one with Database &gt; New Connection.</source>
+            <translation>아직 연결이 없습니다. 데이터베이스 &gt; 새 연결에서 추가하세요.</translation>
+        </message>
+        <message>
+            <source>Expand to connect</source>
+            <translation>펼치면 연결합니다</translation>
+        </message>
+        <message>
+            <source>Expand to load</source>
+            <translation>펼치면 불러옵니다</translation>
+        </message>
+        <message>
+            <source>current</source>
+            <translation>현재</translation>
+        </message>
+        <message>
+            <source>No schemas</source>
+            <translation>스키마 없음</translation>
+        </message>
+        <message>
+            <source>Expand to load columns</source>
+            <translation>펼치면 컬럼을 불러옵니다</translation>
+        </message>
+        <message>
+            <source>No objects</source>
+            <translation>객체 없음</translation>
+        </message>
+        <message>
+            <source>Only the first 20,000 objects are shown.</source>
+            <translation>처음 20,000개 객체만 표시합니다.</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>불러오는 중...</translation>
+        </message>
+        <message>
+            <source>The engine is not available.</source>
+            <translation>엔진을 사용할 수 없습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Copy %n Name(s)</source>
+            <translation>
+                <numerusform>이름 %n개 복사</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Insert %n Name(s) into Editor</source>
+            <translation>
+                <numerusform>이름 %n개를 편집기에 넣기</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>New Query Tab</source>
+            <translation>새 SQL 탭</translation>
+        </message>
+        <message>
+            <source>New CLI Tab</source>
+            <translation>새 CLI 탭</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>새로 고침</translation>
+        </message>
+        <message>
+            <source>Disconnect</source>
+            <translation>연결 끊기</translation>
+        </message>
+        <message>
+            <source>Edit Connection...</source>
+            <translation>연결 편집...</translation>
+        </message>
+        <message>
+            <source>Import Data into a New Table...</source>
+            <translation>새 테이블로 데이터 가져오기...</translation>
+        </message>
+        <message>
+            <source>Use This Database (USE)</source>
+            <translation>이 데이터베이스 사용 (USE)</translation>
+        </message>
+        <message>
+            <source>Set as Current Schema of the Tab</source>
+            <translation>탭의 현재 스키마로 지정</translation>
+        </message>
+        <message>
+            <source>Reverse Engineer (ERD, DDL)...</source>
+            <translation>리버스 엔지니어링 (ERD, DDL)...</translation>
+        </message>
+        <message>
+            <source>Select Rows</source>
+            <translation>행 조회</translation>
+        </message>
+        <message>
+            <source>Table Details</source>
+            <translation>테이블 상세</translation>
+        </message>
+        <message>
+            <source>Import Data...</source>
+            <translation>데이터 가져오기...</translation>
+        </message>
+        <message>
+            <source>Show DDL</source>
+            <translation>DDL 보기</translation>
+        </message>
+        <message>
+            <source>Rename Table...</source>
+            <translation>테이블 이름 바꾸기...</translation>
+        </message>
+        <message>
+            <source>Copy Name</source>
+            <translation>이름 복사</translation>
+        </message>
+        <message>
+            <source>Insert Name into Editor</source>
+            <translation>이름을 편집기에 넣기</translation>
+        </message>
+        <message>
+            <source>Rename Column...</source>
+            <translation>컬럼 이름 바꾸기...</translation>
+        </message>
+    </context>
+    <context>
+        <name>PlanObjectWindow</name>
+        <message>
+            <source>Plan Object</source>
+            <translation>실행 계획 객체</translation>
+        </message>
+        <message>
+            <source>Indexes</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Columns</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Table Statistics</source>
+            <translation>테이블 통계</translation>
+        </message>
+        <message>
+            <source>Table Details</source>
+            <translation>테이블 상세</translation>
+        </message>
+        <message>
+            <source>Open the table in a details tab (columns, indexes, foreign keys, DDL)</source>
+            <translation>테이블을 상세 탭에서 엽니다 (컬럼, 인덱스, 외래 키, DDL)</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>닫기</translation>
+        </message>
+        <message>
+            <source>Plan Object — %1</source>
+            <translation>실행 계획 객체 — %1</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>불러오는 중...</translation>
+        </message>
+        <message>
+            <source>Could not read the object: %1</source>
+            <translation>객체를 읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>  ·  index &lt;b&gt;%1&lt;/b&gt;</source>
+            <translation>  ·  인덱스 &lt;b&gt;%1&lt;/b&gt;</translation>
+        </message>
+        <message>
+            <source>%1 rows (statistics)</source>
+            <translation>%1개 행 (통계)</translation>
+        </message>
+        <message>
+            <source>analyzed %1</source>
+            <translation>분석 %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n column(s)</source>
+            <translation>
+                <numerusform>컬럼 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n index(es)</source>
+            <translation>
+                <numerusform>인덱스 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Index</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Unique</source>
+            <translation>고유</translation>
+        </message>
+        <message>
+            <source>The plan uses this index</source>
+            <translation>실행 계획이 이 인덱스를 사용합니다</translation>
+        </message>
+        <message>
+            <source>#</source>
+            <translation>#</translation>
+        </message>
+        <message>
+            <source>Column</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>자료형</translation>
+        </message>
+        <message>
+            <source>Null</source>
+            <translation>Null</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>기본값</translation>
+        </message>
+        <message>
+            <source>Key</source>
+            <translation>키</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>코멘트</translation>
+        </message>
+        <message>
+            <source>index</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>, index</source>
+            <translation>, 인덱스</translation>
+        </message>
+        <message>
+            <source>Statistic</source>
+            <translation>통계 항목</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>값</translation>
+        </message>
+        <message>
+            <source>Table Statistics (none)</source>
+            <translation>테이블 통계 (없음)</translation>
+        </message>
+    </context>
+    <context>
+        <name>PlanView</name>
+        <message>
+            <source>%1 ms</source>
+            <translation>%1 ms</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 s</translation>
+        </message>
+        <message>
+            <source>Tree</source>
+            <translation>트리</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>텍스트</translation>
+        </message>
+        <message>
+            <source>Show Object Info</source>
+            <translation>객체 정보 보기</translation>
+        </message>
+        <message>
+            <source>Press Ctrl+E for the estimated plan of the statement at the cursor, or Alt+X to run it and see the actual plan.</source>
+            <translation>Ctrl+E를 누르면 커서 위치 문장의 예상 실행 계획을, Alt+X를 누르면 실행한 뒤 실제 실행 계획을 볼 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>%1
+Double-click to see the table and index information</source>
+            <translation>%1
+더블클릭하면 테이블과 인덱스 정보를 볼 수 있습니다</translation>
+        </message>
+        <message>
+            <source>Estimated %1 rows, actual %2.
+The optimizer misjudged this step, so the plan may not suit the data. Check the statistics of the tables and indexes it reads.</source>
+            <translation>예상 %1행, 실제 %2행.
+옵티마이저가 이 단계를 잘못 예측해서 실행 계획이 데이터에 맞지 않을 수 있습니다. 이 단계가 읽는 테이블과 인덱스의 통계를 확인하세요.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Estimated plan: %n step(s)</source>
+            <translation>
+                <numerusform>예상 실행 계획: %n단계</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Estimated plan</source>
+            <translation>예상 실행 계획</translation>
+        </message>
+        <message numerus="yes">
+            <source>Actual plan: %n step(s)</source>
+            <translation>
+                <numerusform>실제 실행 계획: %n단계</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Actual plan</source>
+            <translation>실제 실행 계획</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 row(s)</source>
+            <translation>
+                <numerusform>%1개 행</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>executed in %1</source>
+            <translation>실행 시간 %1</translation>
+        </message>
+        <message>
+            <source>(planning %1)</source>
+            <translation>(계획 수립 %1)</translation>
+        </message>
+        <message>
+            <source>changes rolled back</source>
+            <translation>변경 내용 롤백됨</translation>
+        </message>
+    </context>
+    <context>
+        <name>QObject</name>
+        <message>
+            <source>inside a string (dynamic SQL?)</source>
+            <translation>문자열 안 (동적 SQL?)</translation>
+        </message>
+        <message>
+            <source>qualified by the schema</source>
+            <translation>스키마로 한정됨</translation>
+        </message>
+        <message>
+            <source>qualifies a column</source>
+            <translation>컬럼의 한정자</translation>
+        </message>
+        <message>
+            <source>qualified by %1</source>
+            <translation>한정자 %1</translation>
+        </message>
+        <message>
+            <source>qualified by %1 (another table?)</source>
+            <translation>한정자 %1 (다른 테이블?)</translation>
+        </message>
+        <message>
+            <source>not qualified</source>
+            <translation>한정자 없음</translation>
+        </message>
+        <message>
+            <source>Enter the new name.</source>
+            <translation>새 이름을 입력하세요.</translation>
+        </message>
+        <message>
+            <source>The name cannot contain quotes or control characters.</source>
+            <translation>이름에 따옴표나 제어 문자를 쓸 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>The name is too long.</source>
+            <translation>이름이 너무 깁니다.</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Copied</source>
+            <translation>복사됨</translation>
+        </message>
+        <message>
+            <source>Could not open Terminal.</source>
+            <translation>터미널을 열지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>No terminal program was found. Open a terminal in %1 and run claude.</source>
+            <translation>터미널 프로그램을 찾지 못했습니다. %1에서 터미널을 열고 claude를 실행하세요.</translation>
+        </message>
+        <message>
+            <source>Open Claude Code</source>
+            <translation>Claude Code 열기</translation>
+        </message>
+        <message>
+            <source>Claude Code is not installed: the claude command was not found.
+
+Install it (https://claude.com/claude-code), sign in once in a terminal, then try again.</source>
+            <translation>Claude Code가 설치되어 있지 않습니다: claude 명령을 찾지 못했습니다.
+
+Claude Code를 설치하고(https://claude.com/claude-code) 터미널에서 한 번 로그인한 다음 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>Could not write the MCP settings: %1</source>
+            <translation>MCP 설정을 저장하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>The dbaro tools were added for this session only. Database → Use with Claude Code... adds them to every Claude Code session.</source>
+            <translation>dbaro 도구를 이번 세션에만 추가했습니다. 데이터베이스 → Claude Code에서 사용...을 쓰면 모든 Claude Code 세션에 추가됩니다.</translation>
+        </message>
+        <message>
+            <source>The question was too long to pass, so it was copied: paste it into Claude Code (Ctrl+V).</source>
+            <translation>질문이 너무 길어 넘길 수 없어서 복사해 두었습니다. Claude Code에 붙여넣으세요 (Ctrl+V).</translation>
+        </message>
+        <message>
+            <source>Claude Code was installed with npm, so DBaro could not pass the current connection; tell Claude which connection to use.</source>
+            <translation>Claude Code가 npm으로 설치되어 있어 DBaro가 현재 연결을 넘기지 못했습니다. 쓸 연결을 Claude에게 알려 주세요.</translation>
+        </message>
+        <message>
+            <source>Claude Code was installed with npm, so the question was copied: paste it into Claude Code (Ctrl+V) and say which connection to use.</source>
+            <translation>Claude Code가 npm으로 설치되어 있어 질문을 복사해 두었습니다. Claude Code에 붙여넣고(Ctrl+V) 쓸 연결을 알려 주세요.</translation>
+        </message>
+        <message>
+            <source>Could not start %1: %2</source>
+            <translation>%1을(를) 실행하지 못했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>오류</translation>
+        </message>
+        <message>
+            <source>%1 row(s)</source>
+            <translation>%1개 행</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>완료</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>숨기기</translation>
+        </message>
+        <message>
+            <source>Row %1: %2</source>
+            <translation>%1행: %2</translation>
+        </message>
+        <message>
+            <source>No columns</source>
+            <translation>컬럼 없음</translation>
+        </message>
+    </context>
+    <context>
+        <name>QuerySession</name>
+        <message numerus="yes">
+            <source>(statement shortened: %n characters shown)</source>
+            <translation>
+                <numerusform>(문장이 길어 %n자만 표시)</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>(%n more line(s) not shown)</source>
+            <translation>
+                <numerusform>(나머지 %n줄은 표시 안 함)</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Connecting to %1 ...</source>
+            <translation>%1에 연결하는 중...</translation>
+        </message>
+        <message>
+            <source>Connection failed: %1</source>
+            <translation>연결하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Connected: %1 (driver %2)</source>
+            <translation>연결됨: %1 (드라이버 %2)</translation>
+        </message>
+        <message>
+            <source>Could not switch to schema %1: %2</source>
+            <translation>%1 스키마로 바꾸지 못했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Switching the schema to %1</source>
+            <translation>%1 스키마로 바꾸는 중</translation>
+        </message>
+        <message>
+            <source>Current schema: %1</source>
+            <translation>현재 스키마: %1</translation>
+        </message>
+        <message>
+            <source>%1
+Current schema: %2</source>
+            <translation>%1
+현재 스키마: %2</translation>
+        </message>
+        <message>
+            <source>Not connected.</source>
+            <translation>연결되어 있지 않습니다.</translation>
+        </message>
+        <message>
+            <source>Disconnected.</source>
+            <translation>연결을 끊었습니다.</translation>
+        </message>
+        <message>
+            <source>Running statement 1 of %1</source>
+            <translation>문장 1/%1 실행 중</translation>
+        </message>
+        <message>
+            <source>Running the query</source>
+            <translation>쿼리 실행 중</translation>
+        </message>
+        <message>
+            <source>Running statement %1 of %2</source>
+            <translation>문장 %1/%2 실행 중</translation>
+        </message>
+        <message>
+            <source>%1 Error: %2</source>
+            <translation>%1 오류: %2</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 %n row(s) fetched in %2 ms%3</source>
+            <translation>
+                <numerusform>%1 %n개 행 조회, %2 ms%3</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> (scroll to load more)</source>
+            <translation> (스크롤하면 더 불러옵니다)</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n row(s) affected</source>
+            <translation>
+                <numerusform>%n개 행이 영향을 받음</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>완료</translation>
+        </message>
+        <message>
+            <source>%1 %2 in %3 ms</source>
+            <translation>%1 %2, %3 ms</translation>
+        </message>
+        <message>
+            <source>Could not load more rows: %1</source>
+            <translation>행을 더 불러오지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Cancel requested.</source>
+            <translation>취소를 요청했습니다.</translation>
+        </message>
+        <message>
+            <source>Commit failed: %1</source>
+            <translation>커밋하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Committed.</source>
+            <translation>커밋했습니다.</translation>
+        </message>
+        <message>
+            <source>Rollback failed: %1</source>
+            <translation>롤백하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Rolled back.</source>
+            <translation>롤백했습니다.</translation>
+        </message>
+        <message>
+            <source>Could not change the commit mode: %1</source>
+            <translation>커밋 모드를 바꾸지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Pending changes were committed (auto-commit on).</source>
+            <translation>커밋하지 않은 변경을 커밋했습니다 (자동 커밋 켜짐).</translation>
+        </message>
+        <message>
+            <source>The tab is not connected or is busy.</source>
+            <translation>탭이 연결되어 있지 않거나 실행 중입니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Running %n statement(s)</source>
+            <translation>
+                <numerusform>문장 %n개 실행 중</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Running the statement for its actual plan</source>
+            <translation>실제 실행 계획을 얻으려고 문장을 실행하는 중</translation>
+        </message>
+        <message>
+            <source>Getting the estimated plan</source>
+            <translation>예상 실행 계획을 가져오는 중</translation>
+        </message>
+        <message>
+            <source>Explain failed: %1</source>
+            <translation>실행 계획을 가져오지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Estimated plan in %1 ms</source>
+            <translation>예상 실행 계획 (%1 ms)</translation>
+        </message>
+        <message>
+            <source>Actual plan in %1 ms. The statement ran and its changes were rolled back.</source>
+            <translation>실제 실행 계획 (%1 ms). 문장을 실행했고 변경은 롤백했습니다.</translation>
+        </message>
+        <message>
+            <source>Actual plan in %1 ms. The statement ran.</source>
+            <translation>실제 실행 계획 (%1 ms). 문장이 실행되었습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>QueryTab</name>
+        <message>
+            <source>Write SQL here. Ctrl+Enter runs the current statement, F5 runs the script, Ctrl+E shows its estimated plan, Alt+X its actual plan.</source>
+            <translation>여기에 SQL을 작성하세요. Ctrl+Enter는 현재 문장 실행, F5는 스크립트 실행, Ctrl+E는 예상 실행 계획, Alt+X는 실제 실행 계획입니다.</translation>
+        </message>
+        <message>
+            <source>Only the result of a single-table query can be edited:
+SELECT ... FROM one table [WHERE ...] [ORDER BY ...], without joins, GROUP BY, DISTINCT or UNION.</source>
+            <translation>테이블 하나를 조회한 결과만 편집할 수 있습니다:
+SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·DISTINCT·UNION 없이.</translation>
+        </message>
+        <message>
+            <source>This tab has no connection.</source>
+            <translation>이 탭에는 연결이 없습니다.</translation>
+        </message>
+        <message>
+            <source>Could not read the table: %1</source>
+            <translation>테이블을 읽지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>%1 has no primary key, so the changed rows cannot be found safely.</source>
+            <translation>%1에 기본 키가 없어 바뀐 행을 안전하게 찾을 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>Add the primary key column %1 to the SELECT list to edit this result.</source>
+            <translation>이 결과를 편집하려면 SELECT 목록에 기본 키 컬럼(%1)을 추가하세요.</translation>
+        </message>
+        <message>
+            <source>Apply Changes</source>
+            <translation>변경 적용</translation>
+        </message>
+        <message>
+            <source>The tab is busy or not connected. Try again in a moment.</source>
+            <translation>탭이 실행 중이거나 연결되어 있지 않습니다. 잠시 후 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>SQL&gt; %1</source>
+            <translation>SQL&gt; %1</translation>
+        </message>
+        <message>
+            <source>Changes were not applied: %1</source>
+            <translation>변경을 적용하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>A statement failed, so the changes stay in the grid.
+%1</source>
+            <translation>실패한 문장이 있어 변경 내용이 그리드에 그대로 남아 있습니다.
+%1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n statement(s) applied, %1 row(s) affected.</source>
+            <translation>
+                <numerusform>문장 %n개를 적용했고 %1개 행이 바뀌었습니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Some rows were not found (changed by someone else?).</source>
+            <translation>일부 행을 찾지 못했습니다 (다른 사용자가 바꿨을 수 있습니다).</translation>
+        </message>
+        <message>
+            <source>Not committed yet: commit to keep the changes.</source>
+            <translation>아직 커밋하지 않았습니다: 변경을 유지하려면 커밋하세요.</translation>
+        </message>
+    </context>
+    <context>
+        <name>RenameDialog</name>
+        <message>
+            <source>Rename Table</source>
+            <translation>테이블 이름 바꾸기</translation>
+        </message>
+        <message>
+            <source>Rename Column</source>
+            <translation>컬럼 이름 바꾸기</translation>
+        </message>
+        <message>
+            <source>Rename table &lt;b&gt;%1.%2&lt;/b&gt;</source>
+            <translation>테이블 &lt;b&gt;%1.%2&lt;/b&gt; 이름 바꾸기</translation>
+        </message>
+        <message>
+            <source>Rename column &lt;b&gt;%1&lt;/b&gt; of %2.%3</source>
+            <translation>%2.%3의 컬럼 &lt;b&gt;%1&lt;/b&gt; 이름 바꾸기</translation>
+        </message>
+        <message>
+            <source>Find References</source>
+            <translation>참조 찾기</translation>
+        </message>
+        <message>
+            <source>Rename it in the database too (the script starts with the rename statement)</source>
+            <translation>데이터베이스에서도 이름 바꾸기 (스크립트가 이름 바꾸기 문장으로 시작)</translation>
+        </message>
+        <message>
+            <source>Database objects (views, routines, triggers, synonyms)</source>
+            <translation>DB 객체 (뷰, 루틴, 트리거, 시노님)</translation>
+        </message>
+        <message>
+            <source>SQL files in</source>
+            <translation>다음 폴더의 SQL 파일</translation>
+        </message>
+        <message>
+            <source>Add Folder...</source>
+            <translation>폴더 추가...</translation>
+        </message>
+        <message numerus="yes">
+            <source>Open query tabs (%n)</source>
+            <translation>
+                <numerusform>열린 SQL 탭 (%n)</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Where</source>
+            <translation>위치</translation>
+        </message>
+        <message>
+            <source>Note</source>
+            <translation>비고</translation>
+        </message>
+        <message>
+            <source>Select a place to see the line before and after.</source>
+            <translation>위치를 선택하면 앞뒤 줄을 볼 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Enter the new name and press Find References.</source>
+            <translation>새 이름을 입력하고 참조 찾기를 누르세요.</translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>적용</translation>
+        </message>
+        <message>
+            <source>Write the checked changes to the files and tabs, and open the database script in a new query tab</source>
+            <translation>선택한 변경을 파일과 탭에 쓰고, 데이터베이스 스크립트를 새 SQL 탭에 엽니다</translation>
+        </message>
+        <message>
+            <source>New name</source>
+            <translation>새 이름</translation>
+        </message>
+        <message>
+            <source>(no script folder for this DBMS: Database → Script Folders...)</source>
+            <translation>(이 DBMS의 스크립트 폴더가 없습니다: 데이터베이스 → 스크립트 폴더...)</translation>
+        </message>
+        <message>
+            <source>Search SQL Files In</source>
+            <translation>SQL 파일을 검색할 폴더</translation>
+        </message>
+        <message>
+            <source>Database objects</source>
+            <translation>DB 객체</translation>
+        </message>
+        <message>
+            <source>SQL files</source>
+            <translation>SQL 파일</translation>
+        </message>
+        <message>
+            <source>Open query tabs</source>
+            <translation>열린 SQL 탭</translation>
+        </message>
+        <message>
+            <source>The new name is the same as the old one.</source>
+            <translation>새 이름이 기존 이름과 같습니다.</translation>
+        </message>
+        <message>
+            <source>Searching...</source>
+            <translation>검색 중...</translation>
+        </message>
+        <message>
+            <source>Searching files... %1</source>
+            <translation>파일 검색 중... %1</translation>
+        </message>
+        <message>
+            <source>Only the first %1 files were searched.</source>
+            <translation>처음 %1개 파일만 검색했습니다.</translation>
+        </message>
+        <message>
+            <source>Could not search the database: %1</source>
+            <translation>데이터베이스를 검색하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>No reference found in its text (it may use the table through another object).</source>
+            <translation>본문에서 참조를 찾지 못했습니다 (다른 객체를 거쳐 테이블을 쓰고 있을 수 있습니다).</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n place(s)</source>
+            <translation>
+                <numerusform>%n곳</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Line %1: %2</source>
+            <translation>줄 %1: %2</translation>
+        </message>
+        <message numerus="yes">
+            <source>Searching the database... (%n place(s) found so far)</source>
+            <translation>
+                <numerusform>데이터베이스 검색 중... (지금까지 %n곳 찾음)</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 → %2: %n place(s) checked in %3 database object(s), %4 file(s), %5 tab(s)</source>
+            <translation>
+                <numerusform>%1 → %2: DB 객체 %3개, 파일 %4개, 탭 %5개에서 %n곳 선택</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>-- Rename %1 to %2 (made by DBaro). Review it before running.</source>
+            <translation>-- %1 → %2 이름 바꾸기 (DBaro가 만듦). 실행하기 전에 검토하세요.</translation>
+        </message>
+        <message>
+            <source>-- %1: updated by the database itself</source>
+            <translation>-- %1: 데이터베이스가 직접 반영함</translation>
+        </message>
+        <message>
+            <source>-- Original definition (to restore it if the CREATE below fails):
+</source>
+            <translation>-- 원래 정의 (아래 CREATE가 실패하면 되살릴 때 사용):
+</translation>
+        </message>
+        <message numerus="yes">
+            <source>• %n SQL file(s) are written now.</source>
+            <translation>
+                <numerusform>• SQL 파일 %n개를 지금 저장합니다.</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>• %n open tab(s) are changed (Ctrl+Z undoes it in each tab).</source>
+            <translation>
+                <numerusform>• 열린 탭 %n개를 바꿉니다 (각 탭에서 Ctrl+Z로 되돌릴 수 있습니다).</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>• A script opens in a new query tab: the rename statement and %n database object(s). The database changes only when you run it.</source>
+            <translation>
+                <numerusform>• 새 SQL 탭에 스크립트가 열립니다: 이름 바꾸기 문장과 DB 객체 %n개. 데이터베이스는 스크립트를 실행해야 바뀝니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Rename %1 to %2?
+
+%3</source>
+            <translation>이름을 바꿀까요? %1 → %2
+
+%3</translation>
+        </message>
+        <message>
+            <source> (changed since the search)</source>
+            <translation> (검색 후 바뀜)</translation>
+        </message>
+        <message>
+            <source>These files were not changed:
+%1</source>
+            <translation>다음 파일은 바꾸지 못했습니다:
+%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>ResultPanel</name>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Copy with Header</source>
+            <translation>헤더 포함 복사</translation>
+        </message>
+        <message>
+            <source>Filter by This Value</source>
+            <translation>이 값으로 필터</translation>
+        </message>
+        <message>
+            <source>Clear Filters</source>
+            <translation>필터 지우기</translation>
+        </message>
+        <message>
+            <source>Export...</source>
+            <translation>내보내기...</translation>
+        </message>
+        <message>
+            <source>Execution log will appear here.</source>
+            <translation>실행 로그가 여기에 표시됩니다.</translation>
+        </message>
+        <message>
+            <source>Server output (DBMS_OUTPUT, RAISE NOTICE, warnings) will appear here.</source>
+            <translation>서버 출력(DBMS_OUTPUT, RAISE NOTICE, 경고)이 여기에 표시됩니다.</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>지우기</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>결과</translation>
+        </message>
+        <message>
+            <source>Log</source>
+            <translation>로그</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>출력</translation>
+        </message>
+        <message>
+            <source>Cancelling...</source>
+            <translation>취소하는 중...</translation>
+        </message>
+        <message>
+            <source>Filter rows</source>
+            <translation>행 필터</translation>
+        </message>
+        <message>
+            <source>Show only rows that contain every word (in the rows loaded so far)</source>
+            <translation>모든 단어가 들어 있는 행만 표시합니다 (지금까지 불러온 행에서)</translation>
+        </message>
+        <message>
+            <source>Fetch All</source>
+            <translation>모두 가져오기</translation>
+        </message>
+        <message>
+            <source>Load every remaining row (filtering and sorting use the loaded rows)</source>
+            <translation>남은 행을 모두 불러옵니다 (필터와 정렬은 불러온 행에만 적용)</translation>
+        </message>
+        <message>
+            <source>Record</source>
+            <translation>레코드</translation>
+        </message>
+        <message>
+            <source>Show the current row as a list and the whole value of the current cell</source>
+            <translation>현재 행을 목록으로, 현재 셀의 값을 전부 보여 줍니다</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>편집</translation>
+        </message>
+        <message>
+            <source>Edit a single-table result and save the changes as UPDATE, INSERT and DELETE</source>
+            <translation>단일 테이블 결과를 편집하고 변경 내용을 UPDATE, INSERT, DELETE로 저장합니다</translation>
+        </message>
+        <message>
+            <source>+ Row</source>
+            <translation>+ 행</translation>
+        </message>
+        <message>
+            <source>Add a row</source>
+            <translation>행 추가</translation>
+        </message>
+        <message>
+            <source>Delete Rows</source>
+            <translation>행 삭제</translation>
+        </message>
+        <message>
+            <source>Mark the selected rows for deletion (again to undo)</source>
+            <translation>선택한 행을 삭제 대상으로 표시합니다 (다시 누르면 취소)</translation>
+        </message>
+        <message>
+            <source>Set NULL</source>
+            <translation>NULL로 설정</translation>
+        </message>
+        <message>
+            <source>Revert</source>
+            <translation>되돌리기</translation>
+        </message>
+        <message>
+            <source>Undo every change that is not applied yet</source>
+            <translation>아직 적용하지 않은 변경을 모두 되돌립니다</translation>
+        </message>
+        <message>
+            <source>Apply...</source>
+            <translation>적용...</translation>
+        </message>
+        <message>
+            <source>Review the UPDATE, INSERT and DELETE statements and run them</source>
+            <translation>UPDATE, INSERT, DELETE 문장을 확인하고 실행합니다</translation>
+        </message>
+        <message>
+            <source>Save the result as Excel (.xlsx), CSV, SQL INSERT, JSON or Markdown, or copy it</source>
+            <translation>결과를 Excel (.xlsx), CSV, SQL INSERT, JSON, Markdown으로 저장하거나 복사합니다</translation>
+        </message>
+        <message>
+            <source>Column</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>값</translation>
+        </message>
+        <message>
+            <source>Checking the table...</source>
+            <translation>테이블 확인 중...</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n change(s) not applied</source>
+            <translation>
+                <numerusform>적용하지 않은 변경 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>%1 of %2%3 rows</source>
+            <translation>%2%3개 행 중 %1개</translation>
+        </message>
+        <message>
+            <source>Editing %1. Click again to stop editing</source>
+            <translation>%1 편집 중. 다시 누르면 편집을 마칩니다</translation>
+        </message>
+        <message>
+            <source>Fetching all rows: %1 ...</source>
+            <translation>모든 행 가져오는 중: %1 ...</translation>
+        </message>
+        <message>
+            <source>Edit Result</source>
+            <translation>결과 편집</translation>
+        </message>
+        <message numerus="yes">
+            <source>Discard %n change(s) that are not applied?</source>
+            <translation>
+                <numerusform>적용하지 않은 변경 %n개를 버리시겠습니까?</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Apply Changes</source>
+            <translation>변경 적용</translation>
+        </message>
+        <message numerus="yes">
+            <source>These %n statement(s) will run in this tab's session. With manual commit they stay uncommitted until you commit.</source>
+            <translation>
+                <numerusform>이 문장 %n개를 이 탭의 세션에서 실행합니다. 수동 커밋이면 커밋하기 전까지 커밋되지 않은 상태로 남습니다.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>적용</translation>
+        </message>
+        <message>
+            <source>%1 ms</source>
+            <translation>%1 ms</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1초</translation>
+        </message>
+        <message>
+            <source>%1 min %2 s</source>
+            <translation>%1분 %2초</translation>
+        </message>
+        <message>
+            <source>%1 h %2 min</source>
+            <translation>%1시간 %2분</translation>
+        </message>
+        <message>
+            <source>Running...</source>
+            <translation>실행 중...</translation>
+        </message>
+        <message>
+            <source>Elapsed: %1</source>
+            <translation>경과 시간: %1</translation>
+        </message>
+        <message>
+            <source>Running...  %1</source>
+            <translation>실행 중...  %1</translation>
+        </message>
+        <message>
+            <source>Rows: %1%2</source>
+            <translation>행 수: %1%2</translation>
+        </message>
+        <message>
+            <source>Execution: %1, fetching: %2</source>
+            <translation>실행: %1, 가져오기: %2</translation>
+        </message>
+        <message>
+            <source>%1 rows loaded so far. Scroll down to load more.</source>
+            <translation>지금까지 %1개 행을 불러왔습니다. 더 불러오려면 아래로 스크롤하세요.</translation>
+        </message>
+        <message>
+            <source>Affected rows: %1</source>
+            <translation>영향받은 행: %1</translation>
+        </message>
+        <message>
+            <source>Actual plan</source>
+            <translation>실제 실행 계획</translation>
+        </message>
+        <message>
+            <source>Estimated plan</source>
+            <translation>예상 실행 계획</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>실행 계획</translation>
+        </message>
+        <message>
+            <source>Export cancelled: a new result replaced the one being exported.</source>
+            <translation>내보내기 취소: 내보내던 결과가 새 결과로 바뀌었습니다.</translation>
+        </message>
+        <message>
+            <source>Fetching rows for export: %1 ...</source>
+            <translation>내보낼 행 가져오는 중: %1 ...</translation>
+        </message>
+        <message>
+            <source>There is no result to export. Run a query first.</source>
+            <translation>내보낼 결과가 없습니다. 먼저 쿼리를 실행하세요.</translation>
+        </message>
+        <message>
+            <source>There is no result to export.</source>
+            <translation>내보낼 결과가 없습니다.</translation>
+        </message>
+        <message>
+            <source>%1 can only be exported to a file.</source>
+            <translation>%1 형식은 파일로만 내보낼 수 있습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n row(s)</source>
+            <translation>
+                <numerusform>%n개 행</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Copied %1 as %2 to the clipboard.</source>
+            <translation>%1을 %2 형식으로 클립보드에 복사했습니다.</translation>
+        </message>
+        <message>
+            <source>Exported %1 as %2 to %3</source>
+            <translation>%1을 %2 형식으로 내보냈습니다: %3</translation>
+        </message>
+        <message>
+            <source>Could not export to %1: %2</source>
+            <translation>%1 파일로 내보내지 못했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Export cancelled: %1</source>
+            <translation>내보내기 취소: %1</translation>
+        </message>
+        <message>
+            <source>Output (%1)</source>
+            <translation>출력 (%1)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReverseDialog</name>
+        <message>
+            <source>Reverse Engineer</source>
+            <translation>리버스 엔지니어링</translation>
+        </message>
+        <message>
+            <source>Filter tables</source>
+            <translation>테이블 필터</translation>
+        </message>
+        <message>
+            <source>Include views</source>
+            <translation>뷰 포함</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>모두 선택</translation>
+        </message>
+        <message>
+            <source>Select None</source>
+            <translation>모두 해제</translation>
+        </message>
+        <message>
+            <source>Schema</source>
+            <translation>스키마</translation>
+        </message>
+        <message>
+            <source>Reads the tables, columns, keys, foreign keys and indexes, then draws the ERD. The DDL script is made when you open its page.</source>
+            <translation>테이블, 컬럼, 키, 외래 키, 인덱스를 읽어 ERD를 그립니다. DDL 스크립트는 해당 페이지를 열 때 만듭니다.</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>불러오는 중...</translation>
+        </message>
+        <message>
+            <source>%1 of %2 selected</source>
+            <translation>%2개 중 %1개 선택</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReverseTab</name>
+        <message>
+            <source>Schema %1</source>
+            <translation>스키마 %1</translation>
+        </message>
+        <message>
+            <source>Reading...</source>
+            <translation>읽는 중...</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>새로 고침</translation>
+        </message>
+        <message>
+            <source>Read the schema again</source>
+            <translation>스키마를 다시 읽습니다</translation>
+        </message>
+        <message>
+            <source>ERD</source>
+            <translation>ERD</translation>
+        </message>
+        <message>
+            <source>Tables</source>
+            <translation>테이블</translation>
+        </message>
+        <message>
+            <source>DDL</source>
+            <translation>DDL</translation>
+        </message>
+        <message>
+            <source>Find a table (Enter)</source>
+            <translation>테이블 찾기 (Enter)</translation>
+        </message>
+        <message>
+            <source>No table named %1 in the diagram.</source>
+            <translation>다이어그램에 %1 테이블이 없습니다.</translation>
+        </message>
+        <message>
+            <source>All columns</source>
+            <translation>모든 컬럼</translation>
+        </message>
+        <message>
+            <source>Keys only</source>
+            <translation>키만</translation>
+        </message>
+        <message>
+            <source>Table names only</source>
+            <translation>테이블 이름만</translation>
+        </message>
+        <message>
+            <source>What each table box shows. Each view keeps its own placement.</source>
+            <translation>테이블 상자에 표시할 내용입니다. 보기 방식마다 배치를 따로 저장합니다.</translation>
+        </message>
+        <message>
+            <source>Arrange</source>
+            <translation>자동 배치</translation>
+        </message>
+        <message>
+            <source>Place the tables automatically again (referenced tables on the left, unrelated tables below) and forget the placement you saved by moving tables</source>
+            <translation>테이블을 다시 자동으로 배치하고(참조되는 테이블은 왼쪽, 관계없는 테이블은 아래), 테이블을 옮겨 저장한 배치를 지웁니다</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>화면에 맞춤</translation>
+        </message>
+        <message>
+            <source>Show the whole diagram</source>
+            <translation>다이어그램 전체를 보여 줍니다</translation>
+        </message>
+        <message>
+            <source>Zoom out (Ctrl+wheel)</source>
+            <translation>축소 (Ctrl+휠)</translation>
+        </message>
+        <message>
+            <source>Zoom in (Ctrl+wheel)</source>
+            <translation>확대 (Ctrl+휠)</translation>
+        </message>
+        <message>
+            <source>Export Image...</source>
+            <translation>이미지 내보내기...</translation>
+        </message>
+        <message>
+            <source>Save the diagram as PNG or SVG (white background)</source>
+            <translation>다이어그램을 PNG 또는 SVG로 저장합니다 (흰 배경)</translation>
+        </message>
+        <message>
+            <source>Could not forget the saved placement.</source>
+            <translation>저장한 배치를 지우지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>Arranged automatically.</source>
+            <translation>자동으로 배치했습니다.</translation>
+        </message>
+        <message>
+            <source>Placement saved · it comes back when you open this diagram again (Arrange to undo)</source>
+            <translation>배치 저장됨 · 이 다이어그램을 다시 열면 그대로 나옵니다 (되돌리려면 자동 배치)</translation>
+        </message>
+        <message>
+            <source>Could not save the placement.</source>
+            <translation>배치를 저장하지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>Drag tables to move them (saved) · drag the background to pan · double-click a table for its definition</source>
+            <translation>테이블을 끌어 옮기기(저장됨) · 배경을 끌어 화면 이동 · 테이블을 두 번 클릭하면 정의 보기</translation>
+        </message>
+        <message>
+            <source>Filter tables</source>
+            <translation>테이블 필터</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>유형</translation>
+        </message>
+        <message>
+            <source>Rows</source>
+            <translation>행 수</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>코멘트</translation>
+        </message>
+        <message>
+            <source>Show in ERD</source>
+            <translation>ERD에서 보기</translation>
+        </message>
+        <message>
+            <source>Export Table Definition...</source>
+            <translation>테이블 정의서 내보내기...</translation>
+        </message>
+        <message>
+            <source>All tables' columns in one sheet: Excel, CSV or Markdown</source>
+            <translation>모든 테이블의 컬럼을 한 시트로: Excel, CSV 또는 Markdown</translation>
+        </message>
+        <message>
+            <source>No</source>
+            <translation>번호</translation>
+        </message>
+        <message>
+            <source>Column</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Null</source>
+            <translation>NULL</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>기본값</translation>
+        </message>
+        <message>
+            <source>Key</source>
+            <translation>키</translation>
+        </message>
+        <message>
+            <source>References</source>
+            <translation>참조</translation>
+        </message>
+        <message>
+            <source>Index</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Unique</source>
+            <translation>고유</translation>
+        </message>
+        <message>
+            <source>Columns</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>Foreign key</source>
+            <translation>외래 키</translation>
+        </message>
+        <message>
+            <source>Indexes</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Foreign keys</source>
+            <translation>외래 키</translation>
+        </message>
+        <message>
+            <source>The DDL script is made when you open this page.</source>
+            <translation>이 페이지를 열 때 DDL 스크립트를 만듭니다.</translation>
+        </message>
+        <message>
+            <source>Generate Again</source>
+            <translation>다시 생성</translation>
+        </message>
+        <message>
+            <source>Save As...</source>
+            <translation>다른 이름으로 저장...</translation>
+        </message>
+        <message>
+            <source>Open in Query Tab</source>
+            <translation>SQL 탭에서 열기</translation>
+        </message>
+        <message>
+            <source>%1 DDL</source>
+            <translation>%1 DDL</translation>
+        </message>
+        <message>
+            <source>Copy</source>
+            <translation>복사</translation>
+        </message>
+        <message>
+            <source>Reading the schema</source>
+            <translation>스키마를 읽는 중</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 (%n table(s))</source>
+            <translation>
+                <numerusform>%1 (테이블 %n개)</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Could not connect.</source>
+            <translation>연결하지 못했습니다.</translation>
+        </message>
+        <message>
+            <source>Could not read the schema.</source>
+            <translation>스키마를 읽지 못했습니다.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n table(s)</source>
+            <translation>
+                <numerusform>테이블 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n view(s)</source>
+            <translation>
+                <numerusform> · 뷰 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n relationship(s)</source>
+            <translation>
+                <numerusform> · 관계 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> · only the first %1 are shown</source>
+            <translation> · 처음 %1개만 표시</translation>
+        </message>
+        <message>
+            <source>Read at %1 · %2 ms</source>
+            <translation>%1에 읽음 · %2 ms</translation>
+        </message>
+        <message>
+            <source> · your saved placement</source>
+            <translation> · 저장한 배치</translation>
+        </message>
+        <message>
+            <source>Table</source>
+            <translation>테이블</translation>
+        </message>
+        <message>
+            <source>Table Comment</source>
+            <translation>테이블 코멘트</translation>
+        </message>
+        <message>
+            <source>Excel (*.xlsx)</source>
+            <translation>Excel (*.xlsx)</translation>
+        </message>
+        <message>
+            <source>CSV (*.csv)</source>
+            <translation>CSV (*.csv)</translation>
+        </message>
+        <message>
+            <source>Markdown (*.md)</source>
+            <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Export Table Definition</source>
+            <translation>테이블 정의서 내보내기</translation>
+        </message>
+        <message>
+            <source>Could not write %1: %2</source>
+            <translation>%1에 쓰지 못했습니다: %2</translation>
+        </message>
+        <message>
+            <source>Saved the table definition to %1</source>
+            <translation>테이블 정의서를 저장했습니다: %1</translation>
+        </message>
+        <message>
+            <source>PNG image (*.png)</source>
+            <translation>PNG 이미지 (*.png)</translation>
+        </message>
+        <message>
+            <source>SVG image (*.svg)</source>
+            <translation>SVG 이미지 (*.svg)</translation>
+        </message>
+        <message>
+            <source>Export ERD</source>
+            <translation>ERD 내보내기</translation>
+        </message>
+        <message>
+            <source>Saved the ERD to %1</source>
+            <translation>ERD를 저장했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Could not save the ERD to %1</source>
+            <translation>ERD를 저장하지 못했습니다: %1</translation>
+        </message>
+        <message>
+            <source>Generating the DDL</source>
+            <translation>DDL 생성 중</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 · %n table(s) and view(s)</source>
+            <translation>
+                <numerusform>%1 · 테이블과 뷰 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Could not generate the DDL: %1</source>
+            <translation>DDL을 생성하지 못했습니다: %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n object(s)</source>
+            <translation>
+                <numerusform>객체 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n could not be generated (see the comments in the script)</source>
+            <translation>
+                <numerusform> · %n개는 생성하지 못함 (스크립트의 주석 참고)</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> · some tables refer to each other (noted at the top)</source>
+            <translation> · 서로 참조하는 테이블이 있음 (맨 위에 적어 둠)</translation>
+        </message>
+        <message>
+            <source> · stopped before the end</source>
+            <translation> · 중간에 멈춤</translation>
+        </message>
+        <message>
+            <source> · referenced tables come first · %1 ms</source>
+            <translation> · 참조되는 테이블을 먼저 둠 · %1 ms</translation>
+        </message>
+        <message>
+            <source>Save DDL</source>
+            <translation>DDL 저장</translation>
+        </message>
+        <message>
+            <source>SQL files (*.sql);;All files (*)</source>
+            <translation>SQL 파일 (*.sql);;모든 파일 (*)</translation>
+        </message>
+        <message>
+            <source>Saved the DDL to %1</source>
+            <translation>DDL을 저장했습니다: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>ScriptFoldersDialog</name>
+        <message>
+            <source>Script Folders</source>
+            <translation>스크립트 폴더</translation>
+        </message>
+        <message>
+            <source>In a CLI tab, @name runs name.sql from the folder of the connection's DBMS.
+@@name runs a file next to the script that calls it. Full paths work too.</source>
+            <translation>CLI 탭에서 @name은 연결한 DBMS 폴더의 name.sql을 실행합니다.
+@@name은 호출한 스크립트와 같은 폴더의 파일을 실행합니다. 전체 경로도 쓸 수 있습니다.</translation>
+        </message>
+        <message>
+            <source>Not set</source>
+            <translation>설정 안 됨</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>찾아보기...</translation>
+        </message>
+        <message>
+            <source>%1 Script Folder</source>
+            <translation>%1 스크립트 폴더</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>열기</translation>
+        </message>
+        <message>
+            <source>Show the folder in the file manager</source>
+            <translation>파일 관리자에서 폴더 보기</translation>
+        </message>
+        <message>
+            <source>This folder does not exist:
+%1</source>
+            <translation>이 폴더가 없습니다:
+%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SqlCompleter</name>
+        <message>
+            <source>schema</source>
+            <translation>스키마</translation>
+        </message>
+        <message>
+            <source>table</source>
+            <translation>테이블</translation>
+        </message>
+        <message>
+            <source>function</source>
+            <translation>함수</translation>
+        </message>
+        <message>
+            <source>FK %1</source>
+            <translation>FK %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SqlEditor</name>
+        <message>
+            <source>To Uppercase</source>
+            <translation>대문자로</translation>
+        </message>
+        <message>
+            <source>To Lowercase</source>
+            <translation>소문자로</translation>
+        </message>
+    </context>
+    <context>
+        <name>TableDetailTab</name>
+        <message>
+            <source>Loading...</source>
+            <translation>불러오는 중...</translation>
+        </message>
+        <message>
+            <source>Select Rows</source>
+            <translation>행 조회</translation>
+        </message>
+        <message>
+            <source>Import Data...</source>
+            <translation>데이터 가져오기...</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>새로 고침</translation>
+        </message>
+        <message>
+            <source>#</source>
+            <translation>#</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Type</source>
+            <translation>자료형</translation>
+        </message>
+        <message>
+            <source>Null?</source>
+            <translation>NULL 허용</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>기본값</translation>
+        </message>
+        <message>
+            <source>Key</source>
+            <translation>키</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>코멘트</translation>
+        </message>
+        <message>
+            <source>Unique</source>
+            <translation>고유</translation>
+        </message>
+        <message>
+            <source>Columns</source>
+            <translation>컬럼</translation>
+        </message>
+        <message>
+            <source>References</source>
+            <translation>참조</translation>
+        </message>
+        <message>
+            <source>Table</source>
+            <translation>테이블</translation>
+        </message>
+        <message>
+            <source>Refers to</source>
+            <translation>참조 대상</translation>
+        </message>
+        <message>
+            <source>Constraint</source>
+            <translation>제약 조건</translation>
+        </message>
+        <message>
+            <source>Indexes</source>
+            <translation>인덱스</translation>
+        </message>
+        <message>
+            <source>Foreign Keys</source>
+            <translation>외래 키</translation>
+        </message>
+        <message>
+            <source>Referenced By</source>
+            <translation>참조하는 테이블</translation>
+        </message>
+        <message>
+            <source>DDL</source>
+            <translation>DDL</translation>
+        </message>
+        <message>
+            <source>Reading the table</source>
+            <translation>테이블 읽는 중</translation>
+        </message>
+        <message>
+            <source>Could not read the table: %1</source>
+            <translation>테이블을 읽지 못했습니다: %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n column(s)</source>
+            <translation>
+                <numerusform>컬럼 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> · primary key (%1)</source>
+            <translation> · 기본 키 (%1)</translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n index(es)</source>
+            <translation>
+                <numerusform> · 인덱스 %n개</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source> · %n foreign key(s)</source>
+            <translation>
+                <numerusform> · 외래 키 %n개</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Indexes (%1)</source>
+            <translation>인덱스 (%1)</translation>
+        </message>
+        <message>
+            <source>Foreign Keys (%1)</source>
+            <translation>외래 키 (%1)</translation>
+        </message>
+        <message>
+            <source>Referenced By (%1)</source>
+            <translation>참조하는 테이블 (%1)</translation>
+        </message>
+        <message>
+            <source>-- Generating DDL ...</source>
+            <translation>-- DDL 생성 중...</translation>
+        </message>
+        <message>
+            <source>-- Could not generate the DDL: %1</source>
+            <translation>-- DDL을 생성하지 못했습니다: %1</translation>
+        </message>
+    </context>
+</TS>

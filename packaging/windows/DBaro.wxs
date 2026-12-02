@@ -4,8 +4,12 @@
   - 사용자별 설치가 기본이다: 더블클릭하면 관리자 권한 없이 %LOCALAPPDATA%\Programs\DBaro 에 설치된다.
     관리자는 "msiexec /i DBaro.msi ALLUSERS=1" 로 전체 사용자용(Program Files)으로 설치할 수 있다.
   - 설치 파일은 package-windows.ps1 이 만든 배포 폴더(-bindpath Stage=...)를 통째로 담는다.
-  - 화면은 시작 → 설치 준비 → 진행 → 완료 순서다. 완료 화면에 설치 위치와 만든 바로 가기를 보여 주고,
-    "DBaro 실행"을 체크한 채 마치면 바로 실행한다. 화면 글은 DBaro.ko-KR.wxl 에 있다.
+  - 화면은 영어이고 시작 → 화면 언어 → 설치 준비 → 진행 → 완료 순서다. 화면 언어에서 DBaro의 메뉴·메시지 언어를
+    고른다(기본 English, Korean). 고른 값은 앱 설정 HKMU\Software\DBaro\DBaro\ui 의 language(en, ko)에 쓰고,
+    앱의 View → Language로 나중에 바꿀 수 있다. 명령줄에서는 UILANGUAGE=ko 로 정한다.
+    다시 설치할 때는 지금 쓰는 언어(HKCU)를 기본으로 보여 준다.
+  - 완료 화면에 설치 위치와 만든 바로 가기를 보여 주고, "Launch DBaro"를 체크한 채 마치면 바로 실행한다.
+    화면 글은 DBaro.en-US.wxl 에 있다.
   - 시작 메뉴와 바탕 화면에 바로 가기를 만든다. 바탕 화면 바로 가기는 DESKTOPSHORTCUT=0 으로 뺄 수 있다.
   - UpgradeCode는 절대 바꾸지 않는다. 바꾸면 기존 설치를 업그레이드하지 못하고 따로 설치된다.
   - 사용자 데이터(%APPDATA%\DBaro, 자격 증명 관리자, HKCU\Software\DBaro\DBaro)는 제거해도 남는다.
@@ -38,6 +42,14 @@
 
     <!-- 바탕 화면 바로 가기 (기본 만듦). 명령줄 설치에서 DESKTOPSHORTCUT=0 이면 만들지 않는다. -->
     <Property Id="DESKTOPSHORTCUT" Value="1" Secure="yes" />
+
+    <!-- DBaro 화면 언어 (en, ko). 기본 영어, 이미 고른 언어가 있으면 그 값 (앱의 QSettings ui/language) -->
+    <Property Id="UILANGUAGE" Value="en" Secure="yes">
+      <RegistrySearch Id="UiLanguageSearch" Root="HKCU" Key="Software\DBaro\DBaro\ui" Name="language" Type="raw" />
+    </Property>
+    <Component Id="UiLanguage" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKMU" Key="Software\DBaro\DBaro\ui" Name="language" Type="string" Value="[UILANGUAGE]" KeyPath="yes" />
+    </Component>
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="DBaro">
@@ -95,7 +107,7 @@
     <CustomAction Id="LaunchDBaro" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[INSTALLFOLDER]dbaro.exe&quot;" Return="asyncNoWait" />
 
-    <!-- 설치 화면 순서. WixUI_Minimal에서 사용권 화면을 빼고 시작 → 설치 준비로 잇는다.
+    <!-- 설치 화면 순서. WixUI_Minimal에서 사용권 화면을 빼고 시작 → 화면 언어 → 설치 준비로 잇는다.
          다시 실행하면(이미 설치됨) 복구/제거 화면이 나온다. -->
     <UI Id="DBaroUI">
       <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
@@ -113,8 +125,30 @@
       <DialogRef Id="UserExit" />
       <DialogRef Id="WelcomeDlg" />
 
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1"
+      <!-- 화면 언어: DBaro의 메뉴·메시지 언어 (기본 English) -->
+      <Dialog Id="LanguageDlg" Width="370" Height="270" Title="!(loc.LanguageDlg_Title)">
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.LanguageDlgTitle)" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.LanguageDlgDescription)" />
+        <Control Id="Languages" Type="RadioButtonGroup" X="25" Y="64" Width="320" Height="44" Property="UILANGUAGE" />
+        <Control Id="Note" Type="Text" X="25" Y="120" Width="320" Height="30" NoPrefix="yes" Text="!(loc.LanguageDlgNote)" />
+      </Dialog>
+      <RadioButtonGroup Property="UILANGUAGE">
+        <RadioButton Value="en" X="0" Y="0" Width="300" Height="16" Text="!(loc.LanguageEnglish)" />
+        <RadioButton Value="ko" X="0" Y="22" Width="300" Height="16" Text="!(loc.LanguageKorean)" />
+      </RadioButtonGroup>
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LanguageDlg" />
+      <Publish Dialog="LanguageDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="LanguageDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="LanguageDlg" Order="1"
                Condition="NOT Installed OR PATCH" />
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2"
                Condition="Installed AND NOT PATCH" />

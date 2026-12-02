@@ -8,10 +8,12 @@
 #include "SqlHighlighter.h"
 
 #include <QClipboard>
+#include <QContextMenuEvent>
 #include <QDropEvent>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -438,6 +440,13 @@ void SqlEditor::processKey(QKeyEvent *event)
         break;
     }
 
+    // 대문자로·소문자로 (세로 선택에도 쓰므로 세로 커서 키 처리보다 먼저)
+    if (event->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)
+        && (event->key() == Qt::Key_U || event->key() == Qt::Key_L)) {
+        changeCase(event->key() == Qt::Key_U);
+        return;
+    }
+
     if (handleColumnSelectionKey(event))
         return;
     if (hasExtraCursors() && handleMultiCursorKey(event))
@@ -656,10 +665,99 @@ void SqlEditor::mousePressEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    if (event->button() == Qt::RightButton) { // 오른쪽 클릭 메뉴가 세로 선택에도 쓰이게 그대로 둔다
+        QPlainTextEdit::mousePressEvent(event);
+        return;
+    }
     if (hasExtraCursors())
         clearExtraCursors();
     m_columnRect = false;
     QPlainTextEdit::mousePressEvent(event);
+}
+
+void SqlEditor::contextMenuEvent(QContextMenuEvent *event)
+{
+    QMenu *menu = createEditorContextMenu(event->pos());
+    menu->exec(event->globalPos());
+    delete menu;
+}
+
+QMenu *SqlEditor::createEditorContextMenu(const QPoint &position)
+{
+    QMenu *menu = createStandardContextMenu(position);
+    const bool canChange = !isReadOnly() && hasSelectedText();
+    auto *upper = new QAction(tr("To Uppercase"), menu);
+    upper->setObjectName(QStringLiteral("toUppercase"));
+    upper->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U)); // 메뉴에 보이는 키 (처리는 keyPressEvent)
+    upper->setEnabled(canChange);
+    connect(upper, &QAction::triggered, this, [this] { changeCase(true); });
+    auto *lower = new QAction(tr("To Lowercase"), menu);
+    lower->setObjectName(QStringLiteral("toLowercase"));
+    lower->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
+    lower->setEnabled(canChange);
+    connect(lower, &QAction::triggered, this, [this] { changeCase(false); });
+
+    // 편집 묶음(잘라내기·복사·붙여넣기·삭제) 다음, 모두 선택 앞에 둔다
+    QAction *before = nullptr;
+    const QList<QAction *> actions = menu->actions();
+    for (int i = 0; i < actions.size(); ++i) {
+        if (actions[i]->objectName() == QStringLiteral("select-all")) {
+            before = i > 0 && actions[i - 1]->isSeparator() ? actions[i - 1] : actions[i];
+            break;
+        }
+    }
+    if (before) {
+        menu->insertSeparator(before);
+        menu->insertActions(before, {upper, lower});
+    } else {
+        menu->addSeparator();
+        menu->addActions({upper, lower});
+    }
+    return menu;
+}
+
+bool SqlEditor::hasSelectedText() const
+{
+    if (hasExtraCursors()) {
+        for (const QTextCursor &cursor : m_cursors) {
+            if (cursor.hasSelection())
+                return true;
+        }
+        return false;
+    }
+    return textCursor().hasSelection();
+}
+
+void SqlEditor::changeCase(bool upper)
+{
+    if (isReadOnly())
+        return;
+    const auto convert = [upper](QTextCursor &cursor) {
+        if (!cursor.hasSelection())
+            return;
+        const int start = cursor.selectionStart();
+        const bool anchorFirst = cursor.anchor() == start;
+        const QString text = cursor.selectedText();
+        const QString changed = upper ? text.toUpper() : text.toLower();
+        if (changed == text)
+            return;
+        cursor.insertText(changed);
+        // 바꾼 글자를 다시 고른다 (방향도 그대로). ß → SS처럼 길이가 바뀔 수 있다
+        const int end = start + int(changed.size());
+        cursor.setPosition(anchorFirst ? start : end);
+        cursor.setPosition(anchorFirst ? end : start, QTextCursor::KeepAnchor);
+    };
+    if (hasExtraCursors()) {
+        editAllCursors(convert);
+        return;
+    }
+    QTextCursor cursor = textCursor();
+    if (!cursor.hasSelection())
+        return;
+    cursor.beginEditBlock(); // 실행 취소 한 번에 되돌아간다
+    convert(cursor);
+    cursor.endEditBlock();
+    setTextCursor(cursor);
 }
 
 void SqlEditor::mouseMoveEvent(QMouseEvent *event)
