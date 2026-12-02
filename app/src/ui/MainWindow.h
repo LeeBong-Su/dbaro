@@ -111,7 +111,11 @@ private:
 
     void executeCurrent(bool wholeScript);
     // 바인드 변수가 있으면 값을 물어 문장에 넣는다. 취소하면 false.
-    bool applyBindVariables(QueryTab *tab, QList<SqlStatement> *statements);
+    // 문장의 바인드 변수 값을 탭 오른쪽 패널에서 받아 넣은 뒤 run을 부른다 (변수가 없으면 바로).
+    // 사용자가 Cancel하거나 기다리는 동안 SQL을 고치면 run을 부르지 않는다.
+    void withBindValues(QueryTab *tab, QList<SqlStatement> statements, const QString &actionText,
+                        std::function<void(const QList<SqlStatement> &)> run);
+    void runStatements(QueryTab *tab, QList<SqlStatement> statements);
     void insertSql(QueryTab *tab, const QString &sql);
     void formatCurrent(); // 선택 영역(없으면 커서가 있는 문장)을 정렬한다
     void explainCurrent(bool actual);

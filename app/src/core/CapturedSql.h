@@ -19,8 +19,8 @@ std::optional<SqlBinds::Value> oracleBindValue(const QCborMap &bind);
 QString literalText(const SqlBinds::Value &value);
 
 // 새 쿼리 탭의 글: 맨 위 주석(SQL_ID, 자식 커서, 계획 해시, 파싱한 스키마, 바인드 값과 잡은 때) + 문장.
-// binds에 그 탭이 실행할 때 묻는 창에 채울 값을 넣는다 (키는 BindVariable::key와 같은 :NAME).
-// cursor_sharing이 만든 :"SYS_B_0"은 따옴표를 떼어 바인드 창이 알아보게 한다.
+// binds에 그 탭이 실행할 때 바인드 변수 패널에 채울 값을 넣는다 (키는 BindVariable::key와 같은 :NAME).
+// cursor_sharing이 만든 :"SYS_B_0"은 따옴표를 떼어 바인드 변수 패널이 알아보게 한다.
 QString oracleTabText(const QString &sqlId, const QCborMap &result, QHash<QString, SqlBinds::Value> *binds);
 
 } // namespace CapturedSql

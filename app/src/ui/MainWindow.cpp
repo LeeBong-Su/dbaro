@@ -8,7 +8,7 @@
 #include "FontZoom.h"
 #include "cli/CliApp.h"
 #include "PlanObjectWindow.h"
-#include "BindDialog.h"
+#include "BindPanel.h"
 #include "BusyIndicator.h"
 #include "EditorTabs.h"
 #include "FindBar.h"
@@ -1234,7 +1234,17 @@ MonitorTab *MainWindow::openMonitor(int page)
             [this](const QString &sql, const QString &title, const QString &schema, const QHash<QString, SqlBinds::Value> &binds) {
                 QueryTab *tab = openSqlTab(sql, title);
                 tab->setBindValues(binds);
-                // 맨 위 주석(SQL_ID, 바인드 값) 다음의 문장에 커서를 둔다: 바로 Ctrl+Enter로 실행하면 바인드 창이 그 값으로 뜬다
+                // DB가 잡아 둔 값을 오른쪽 바인드 변수 패널에 바로 보인다
+                QList<BindVariable> variables;
+                int positional = 0;
+                SqlBinds::scan(sql, tab->dialect(), &variables, &positional);
+                if (!variables.isEmpty()) {
+                    tab->showBindPanel();
+                    tab->bindPanel()->present(variables, binds,
+                                              tr("Values the database captured for %1. Run the statement (Ctrl+Enter) to use them.")
+                                                  .arg(title));
+                }
+                // 맨 위 주석(SQL_ID, 바인드 값) 다음의 문장에 커서를 둔다: 바로 Ctrl+Enter로 실행하면 그 값이 패널에 채워진다
                 QTextCursor cursor(tab->editor()->document());
                 while (cursor.block().text().startsWith(QStringLiteral("--")) && cursor.block().next().isValid())
                     cursor.movePosition(QTextCursor::NextBlock);
@@ -1528,7 +1538,25 @@ void MainWindow::executeCurrent(bool wholeScript)
         return;
     }
 
-    if (!requireConnection(tab) || !applyBindVariables(tab, &statements) || !confirmSafeToRun(tab, statements))
+    if (!requireConnection(tab))
+        return;
+    // 바인드 변수가 있으면 탭 오른쪽 패널에서 값을 받은 뒤에 이어서 실행한다
+    QPointer<QueryTab> guard(tab);
+    withBindValues(tab, statements, tr("Execute"), [this, guard](const QList<SqlStatement> &bound) {
+        if (guard)
+            runStatements(guard, bound);
+    });
+}
+
+void MainWindow::runStatements(QueryTab *tab, QList<SqlStatement> statements)
+{
+    QuerySession *session = tab->session();
+    ResultPanel *results = tab->resultPanel();
+    if (session->isBusy()) { // 값을 넣는 사이에 다른 문장을 실행했다
+        results->appendLog(tr("Not run: this tab is still running a statement."));
+        return;
+    }
+    if (!confirmSafeToRun(tab, statements))
         return;
     // 결과를 고치던 중이면 새 결과가 덮기 전에 묻는다
     if (results->hasPendingEdits()) {
@@ -1570,26 +1598,37 @@ void MainWindow::explainCurrent(bool actual)
     if (statements.size() > 1)
         results->appendLog(tr("Explaining the first of %n selected statement(s).", nullptr, int(statements.size())));
 
-    QList<SqlStatement> first{statements.first()};
-    if (!applyBindVariables(tab, &first))
-        return;
-    const SqlStatement statement = first.first();
-    QPointer<QuerySession> guard(tab->session());
-    withConnectedSession(tab, [guard, statement, actual] {
-        if (guard)
-            guard->explain(statement, actual);
-    });
+    QPointer<QueryTab> guard(tab);
+    withBindValues(tab, {statements.first()}, tr("Explain"),
+                   [this, guard, actual](const QList<SqlStatement> &bound) {
+                       if (!guard)
+                           return;
+                       if (guard->session()->isBusy()) {
+                           guard->resultPanel()->appendLog(tr("Not run: this tab is still running a statement."));
+                           return;
+                       }
+                       const SqlStatement statement = bound.first();
+                       QPointer<QuerySession> session(guard->session());
+                       withConnectedSession(guard, [session, statement, actual] {
+                           if (session)
+                               session->explain(statement, actual);
+                       });
+                   });
 }
 
-bool MainWindow::applyBindVariables(QueryTab *tab, QList<SqlStatement> *statements)
+void MainWindow::withBindValues(QueryTab *tab, QList<SqlStatement> statements, const QString &actionText,
+                                std::function<void(const QList<SqlStatement> &)> run)
 {
     QList<BindVariable> variables;
     QList<QList<BindOccurrence>> occurrences;
     int positional = 0;
-    for (const SqlStatement &statement : std::as_const(*statements))
+    for (const SqlStatement &statement : std::as_const(statements))
         occurrences.append(SqlBinds::scan(statement.text, tab->dialect(), &variables, &positional));
-    if (variables.isEmpty())
-        return true;
+    tab->bindPanel()->stopWaiting(); // 새 실행 요청이 값을 기다리던 요청을 대신한다
+    if (variables.isEmpty()) {
+        run(statements);
+        return;
+    }
 
     // &&로 이미 정한 치환 변수는 SQL*Plus처럼 다시 묻지 않는다.
     QList<SqlBinds::Value> values(variables.size());
@@ -1601,42 +1640,53 @@ bool MainWindow::applyBindVariables(QueryTab *tab, QList<SqlStatement> *statemen
         else
             ask.append(i);
     }
-    if (!ask.isEmpty()) {
-        QList<BindVariable> asked;
-        for (int i : std::as_const(ask))
-            asked.append(variables[i]);
-        // 이 탭의 값(SQL_ID에서 연 탭의 바인드 값 등)이 앱 전체에서 마지막에 넣은 값보다 먼저
-        QHash<QString, SqlBinds::Value> remembered = m_app->bindValues();
-        for (auto it = tab->bindValues().cbegin(); it != tab->bindValues().cend(); ++it)
-            remembered.insert(it.key(), it.value());
-        BindDialog dialog(asked, remembered, this);
-        if (dialog.exec() != QDialog::Accepted) {
-            tab->resultPanel()->appendLog(tr("Cancelled: no values for the bind variables."));
-            return false;
-        }
-        const QList<SqlBinds::Value> entered = dialog.values();
-        for (int k = 0; k < ask.size(); ++k) {
+
+    QPointer<QueryTab> guard(tab);
+    auto finish = [this, guard, statements, variables, occurrences, values, ask, run](const QList<SqlBinds::Value> &entered) mutable {
+        if (!guard)
+            return;
+        for (int k = 0; k < ask.size() && k < entered.size(); ++k) {
             const BindVariable &variable = variables[ask[k]];
             values[ask[k]] = entered[k];
             m_app->bindValues().insert(variable.key(), entered[k]);
-            if (tab->bindValues().contains(variable.key()))
-                tab->setBindValue(variable.key(), entered[k]);
+            if (guard->bindValues().contains(variable.key()))
+                guard->setBindValue(variable.key(), entered[k]);
             if (variable.define)
-                tab->setDefine(variable.key(), entered[k].text);
+                guard->setDefine(variable.key(), entered[k].text);
         }
+        QStringList replacements;
+        for (int i = 0; i < variables.size(); ++i)
+            replacements.append(SqlBinds::literal(variables[i], values[i], guard->dialect()));
+        for (int k = 0; k < statements.size(); ++k) {
+            if (occurrences[k].isEmpty())
+                continue;
+            SqlStatement &statement = statements[k];
+            statement.sourceText = statement.text;
+            statement.text = SqlBinds::substitute(statement.sourceText, occurrences[k], replacements, &statement.edits);
+        }
+        run(statements);
+    };
+    if (ask.isEmpty()) {
+        finish({});
+        return;
     }
 
-    QStringList replacements;
-    for (int i = 0; i < variables.size(); ++i)
-        replacements.append(SqlBinds::literal(variables[i], values[i], tab->dialect()));
-    for (int k = 0; k < statements->size(); ++k) {
-        if (occurrences[k].isEmpty())
-            continue;
-        SqlStatement &statement = (*statements)[k];
-        statement.sourceText = statement.text;
-        statement.text = SqlBinds::substitute(statement.sourceText, occurrences[k], replacements, &statement.edits);
-    }
-    return true;
+    BindPanel::Request request;
+    for (int i : std::as_const(ask))
+        request.variables.append(variables[i]);
+    // 이 탭의 값(SQL_ID에서 연 탭의 바인드 값 등)이 앱 전체에서 마지막에 넣은 값보다 먼저
+    request.known = m_app->bindValues();
+    for (auto it = tab->bindValues().cbegin(); it != tab->bindValues().cend(); ++it)
+        request.known.insert(it.key(), it.value());
+    request.actionText = actionText;
+    request.document = tab->editor()->document();
+    request.onExecute = finish;
+    request.onCancel = [guard] {
+        if (guard)
+            guard->resultPanel()->appendLog(tr("Cancelled: no values for the bind variables."));
+    };
+    tab->showBindPanel();
+    tab->bindPanel()->ask(request);
 }
 
 void MainWindow::formatCurrent()

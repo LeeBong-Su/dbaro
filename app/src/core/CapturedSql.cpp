@@ -65,7 +65,7 @@ QString oracleTabText(const QString &sqlId, const QCborMap &result, QHash<QStrin
     QString capturedAt;
     const QCborArray list = result.value(QStringLiteral("binds")).toArray();
     if (!list.isEmpty())
-        head << tr("Bind values (the bind dialog opens with them when you run the statement):");
+        head << tr("Bind values (filled in the Bind Variables panel when you run the statement):");
     for (const QCborValue &item : list) {
         const QCborMap bind = item.toMap();
         QString name = bind.value(QStringLiteral("name")).toString().toUpper();
@@ -90,7 +90,7 @@ QString oracleTabText(const QString &sqlId, const QCborMap &result, QHash<QStrin
     for (const QCborValue &note : result.value(QStringLiteral("notes")).toArray())
         head << note.toString();
 
-    // cursor_sharing이 바꾼 :"SYS_B_0" 은 따옴표 없이 써도 같은 바인드 변수다 (바인드 창이 알아보게)
+    // cursor_sharing이 바꾼 :"SYS_B_0" 은 따옴표 없이 써도 같은 바인드 변수다 (바인드 변수 패널이 알아보게)
     static const QRegularExpression systemBind(QStringLiteral(R"re(:"(SYS_B_\d+)")re"));
     QString text = result.value(QStringLiteral("sql")).toString().trimmed();
     text.replace(systemBind, QStringLiteral(":\\1"));

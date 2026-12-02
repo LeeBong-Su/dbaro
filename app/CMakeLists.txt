@@ -78,14 +78,14 @@ qt_add_library(dbaro_lib STATIC
     src/ui/AiSettingsDialog.h
     src/ui/AppController.cpp
     src/ui/AppController.h
-    src/ui/BindDialog.cpp
+    src/ui/BindPanel.cpp
     src/ui/BlockSelectTextView.cpp
     src/ui/BlockSelectTextView.h
     src/ui/ClaudeCodeDialog.cpp
     src/ui/ClaudeCodeDialog.h
     src/ui/ClaudeCodeLauncher.cpp
     src/ui/ClaudeCodeLauncher.h
-    src/ui/BindDialog.h
+    src/ui/BindPanel.h
     src/ui/BusyIndicator.cpp
     src/ui/BusyIndicator.h
     src/ui/ConnectionBar.cpp
@@ -273,5 +273,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_topsql_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_topsql_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_topsql_tests COMMAND dbaro_topsql_tests)
+
+        # 바인드 변수 패널: 값 채우기, Execute·Cancel·Esc, 기다리는 동안 SQL을 고치면 실행하지 않기
+        qt_add_executable(dbaro_bind_tests
+            tests/BindPanelTest.cpp
+        )
+        target_link_libraries(dbaro_bind_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_bind_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_bind_tests COMMAND dbaro_bind_tests)
     endif()
 endif()

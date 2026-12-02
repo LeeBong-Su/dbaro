@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QWidget>
 
+class BindPanel;
 class BusyBadge;
 class ConnectionBar;
 class EngineClient;
@@ -21,7 +22,7 @@ class SqlEditor;
 struct EngineError;
 struct SqlStatement;
 
-// 쿼리 탭 하나. 위는 SQL 에디터, 아래는 결과 패널이다. 탭마다 DB 세션(연결)을 따로 가진다.
+// 쿼리 탭 하나. 위는 SQL 에디터(오른쪽에 바인드 변수 패널), 아래는 결과 패널이다. 탭마다 DB 세션(연결)을 따로 가진다.
 class QueryTab : public QWidget
 {
     Q_OBJECT
@@ -78,11 +79,15 @@ public:
     const QHash<QString, QString> &defines() const { return m_defines; }
     void setDefine(const QString &key, const QString &value) { m_defines.insert(key, value); }
 
-    // 이 탭의 바인드 변수 값 (키는 BindVariable::key). 실행할 때 묻는 창에 앱 전체에서 마지막에 넣은 값보다 먼저 채운다.
+    // 이 탭의 바인드 변수 값 (키는 BindVariable::key). 실행할 때 바인드 변수 패널에 앱 전체에서 마지막에 넣은 값보다 먼저 채운다.
     // 모니터의 SQL_ID에서 연 탭은 DB가 잡아 둔 바인드 값으로 시작하고, 그 탭에서 고쳐 넣은 값을 계속 기억한다.
     const QHash<QString, SqlBinds::Value> &bindValues() const { return m_bindValues; }
     void setBindValues(const QHash<QString, SqlBinds::Value> &values) { m_bindValues = values; }
     void setBindValue(const QString &key, const SqlBinds::Value &value) { m_bindValues.insert(key, value); }
+
+    // 에디터 오른쪽의 바인드 변수 패널. 실행할 때 바인드 변수가 있으면 여기서 값을 받는다 (처음에는 숨어 있다)
+    BindPanel *bindPanel() const { return m_bindPanel; }
+    void showBindPanel(); // 지난번 너비로 연다
 
     // 탭 맨 위 연결 정보 표시줄에 보여 줄 연결 (없으면 nullptr)
     void setConnectionProfile(const ConnectionProfile *profile);
@@ -125,6 +130,8 @@ private:
     FindBar *m_findBar = nullptr;
     ResultPanel *m_results = nullptr;
     QSplitter *m_splitter = nullptr;
+    QSplitter *m_editorSplitter = nullptr; // 에디터 | 바인드 변수 패널
+    BindPanel *m_bindPanel = nullptr;
     QuerySession *m_session = nullptr;
     BusyBadge *m_badge = nullptr;
 };

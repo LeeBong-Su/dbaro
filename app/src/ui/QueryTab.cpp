@@ -1,5 +1,6 @@
 #include "QueryTab.h"
 
+#include "BindPanel.h"
 #include "BusyIndicator.h"
 #include "ConnectionBar.h"
 #include "FindBar.h"
@@ -17,6 +18,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QSet>
+#include <QSettings>
 #include <QRegularExpression>
 #include <QSplitter>
 #include <QTextBlock>
@@ -45,8 +47,24 @@ QueryTab::QueryTab(EngineClient *engine, QWidget *parent)
     editorLayout->addWidget(m_findBar);
     editorLayout->addWidget(m_editor);
 
+    // 바인드 변수 패널은 에디터 오른쪽에 붙는다 (실행할 때 바인드 변수가 있으면 열린다)
+    m_bindPanel = new BindPanel(this);
+    m_bindPanel->hide();
+    m_editorSplitter = new QSplitter(Qt::Horizontal, this);
+    m_editorSplitter->addWidget(editorPane);
+    m_editorSplitter->addWidget(m_bindPanel);
+    m_editorSplitter->setStretchFactor(0, 1);
+    m_editorSplitter->setStretchFactor(1, 0);
+    m_editorSplitter->setChildrenCollapsible(false);
+    m_editorSplitter->setHandleWidth(2);
+    connect(m_editorSplitter, &QSplitter::splitterMoved, this, [this] {
+        if (m_bindPanel->isVisible())
+            QSettings().setValue(QStringLiteral("queryTab/bindPanelWidth"), m_bindPanel->width());
+    });
+    connect(m_bindPanel, &BindPanel::finished, this, [this] { m_editor->setFocus(); });
+
     m_splitter = new QSplitter(Qt::Vertical, this);
-    m_splitter->addWidget(editorPane);
+    m_splitter->addWidget(m_editorSplitter);
     m_splitter->addWidget(m_results);
     m_splitter->setStretchFactor(0, 3);
     m_splitter->setStretchFactor(1, 2);
@@ -96,6 +114,16 @@ QueryTab::QueryTab(EngineClient *engine, QWidget *parent)
     connect(m_session, &QuerySession::schemaChanged, this, &QueryTab::onSchemaChanged);
     connect(m_connectionBar, &ConnectionBar::schemaChosen, this, &QueryTab::schemaSwitchRequested);
     connect(m_connectionBar, &ConnectionBar::databaseChosen, this, &QueryTab::databaseSwitchRequested);
+}
+
+void QueryTab::showBindPanel()
+{
+    if (m_bindPanel->isVisible())
+        return;
+    const int width = qBound(200, QSettings().value(QStringLiteral("queryTab/bindPanelWidth"), 340).toInt(), 900);
+    m_bindPanel->show();
+    const int total = m_editorSplitter->width() > 0 ? m_editorSplitter->width() : this->width();
+    m_editorSplitter->setSizes({qMax(200, total - width - m_editorSplitter->handleWidth()), width});
 }
 
 int QueryTab::beginActivity(const QString &text)

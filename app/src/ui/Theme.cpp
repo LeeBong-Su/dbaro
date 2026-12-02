@@ -186,6 +186,16 @@ QWidget#findBar QToolButton:checked { background: @selection@; color: @selection
 QLabel#findStatus { color: @textDim@; }
 QLabel#findStatus[error="true"] { color: #e06c6c; }
 
+QWidget#bindPanel { background: @panel@; }
+QLabel#bindPanelTitle { font-weight: 600; }
+QLabel#bindStatus { color: @textDim@; }
+QLabel#bindStatus[waiting="true"] { color: @accent@; }
+QScrollArea#bindScroll, QWidget#bindRows { background: transparent; }
+QWidget#bindPanel QLineEdit { background: @editor@; border: 1px solid @border@; border-radius: 4px; padding: 2px 6px; }
+QWidget#bindPanel QLineEdit:focus { border: 1px solid @accent@; }
+QWidget#bindPanel QLineEdit:disabled { color: @disabled@; }
+QToolButton#bindPanelClose { padding: 2px; border-radius: 3px; }
+
 QTableView#historyList { background: @editor@; }
 
 QToolBar#resultToolbar { background: @panel@; border: none; border-bottom: 1px solid @border@; padding: 2px 4px; spacing: 2px; }
