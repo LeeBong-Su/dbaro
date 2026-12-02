@@ -17,6 +17,8 @@ services:
 
   mariadb:
     image: mariadb:11.4
+    # Top SQL(문장 통계)은 performance_schema를 읽는다. MariaDB는 기본으로 꺼져 있다
+    command: ["--performance-schema=ON"]
     ports:
       - "3306:3306"
     environment:
@@ -41,6 +43,8 @@ services:
 
   postgres:
     image: postgres:17
+    # Top SQL(문장 통계)은 pg_stat_statements를 읽는다 (확장은 seed/postgres/00-extensions.sql)
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
     ports:
       - "5432:5432"
     environment:

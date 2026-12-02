@@ -10,6 +10,7 @@ import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.ErrorInfo
 import dbaro.engine.exec.PlanObject
 import dbaro.engine.exec.Session
+import dbaro.engine.exec.TopSql
 import dbaro.engine.int
 import dbaro.engine.string
 import dbaro.engine.stringList
@@ -153,6 +154,30 @@ class Server(input: InputStream, output: OutputStream, private val drivers: Driv
             "monitorSpace" -> withSession(id, params) { it.monitorSpace() }
             "killSession" -> withSession(id, params) {
                 it.killSession(params.string("targetId"), params.bool("cancelQuery", false))
+            }
+            "monitorTopSql" -> withSession(id, params) {
+                it.monitorTopSql(
+                    TopSql.Request(
+                        orderBy = params.stringOrNull("orderBy")?.takeIf { o -> o.isNotEmpty() } ?: "elapsed",
+                        limit = params.int("limit", TopSql.DEFAULT_LIMIT),
+                        excludeSystem = params.bool("excludeSystem", true),
+                        allDatabases = params.bool("allDatabases", false),
+                        contains = params.stringOrNull("contains"),
+                        sqlId = params.stringOrNull("sqlId"),
+                    ),
+                )
+            }
+            "monitorSqlPlan" -> withSession(id, params) {
+                it.monitorSqlPlan(
+                    params.stringOrNull("sqlId")?.takeIf { s -> s.isNotEmpty() },
+                    (params["child"] as? Number)?.toLong(),
+                    params.stringOrNull("sql"),
+                    params.stringOrNull("schema")?.takeIf { s -> s.isNotEmpty() },
+                    params.stringOrNull("database")?.takeIf { s -> s.isNotEmpty() },
+                )
+            }
+            "monitorSqlBinds" -> withSession(id, params) {
+                it.monitorSqlBinds(params.string("sqlId"), (params["child"] as? Number)?.toLong())
             }
             "metaSchemas" -> withSession(id, params) { it.schemas() }
             "metaDatabases" -> withSession(id, params) { it.databases() }

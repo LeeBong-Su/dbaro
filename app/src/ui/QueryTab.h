@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ConnectionProfile.h"
+#include "core/SqlBinds.h"
 #include "core/SqlDialect.h"
 #include "core/TextFile.h"
 
@@ -77,6 +78,12 @@ public:
     const QHash<QString, QString> &defines() const { return m_defines; }
     void setDefine(const QString &key, const QString &value) { m_defines.insert(key, value); }
 
+    // 이 탭의 바인드 변수 값 (키는 BindVariable::key). 실행할 때 묻는 창에 앱 전체에서 마지막에 넣은 값보다 먼저 채운다.
+    // 모니터의 SQL_ID에서 연 탭은 DB가 잡아 둔 바인드 값으로 시작하고, 그 탭에서 고쳐 넣은 값을 계속 기억한다.
+    const QHash<QString, SqlBinds::Value> &bindValues() const { return m_bindValues; }
+    void setBindValues(const QHash<QString, SqlBinds::Value> &values) { m_bindValues = values; }
+    void setBindValue(const QString &key, const SqlBinds::Value &value) { m_bindValues.insert(key, value); }
+
     // 탭 맨 위 연결 정보 표시줄에 보여 줄 연결 (없으면 nullptr)
     void setConnectionProfile(const ConnectionProfile *profile);
     ConnectionBar *connectionBar() const { return m_connectionBar; }
@@ -106,6 +113,7 @@ private:
     bool m_canSwitchDatabase = false;
     QString m_filePath;
     QHash<QString, QString> m_defines;
+    QHash<QString, SqlBinds::Value> m_bindValues;
     TextFileFormat m_fileFormat;
     QPointer<MetadataService> m_metadata;
     QString m_preferredSchema;

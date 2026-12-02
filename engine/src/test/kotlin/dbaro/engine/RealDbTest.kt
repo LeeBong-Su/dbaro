@@ -5,6 +5,7 @@ import dbaro.engine.exec.Connector
 import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.PlanObject
 import dbaro.engine.exec.Session
+import dbaro.engine.exec.TopSql
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -663,6 +664,95 @@ abstract class RealDbTest(
             }
             val sizes = objects.map { it["bytes"] as Long }
             assertTrue(sizes.isNotEmpty() && sizes == sizes.sortedDescending(), "largest first: $sizes")
+        } finally {
+            admin.close()
+        }
+    }
+
+    @Test
+    fun topSqlFindsAStatementWithItsPlanAndBinds() {
+        // 알아볼 수 있는 문장을 바인드 변수로 몇 번 실행해 통계에 남긴다 (별칭은 MySQL 다이제스트에도 남는다)
+        val marker = "topsql_${System.nanoTime() % 100_000_000}"
+        val sql = "SELECT COUNT(*) AS $marker FROM dept WHERE dept_name <> ? AND dept_id > ?"
+        repeat(3) { session.execute(sql, 10, 0, listOf(Session.Bind("X", "VARCHAR", false), Session.Bind(0, "NUMERIC", false))) }
+        val admin = connect(autoCommit = true, admin = true)
+        try {
+            // PostgreSQL은 별칭만 다른 문장을 같은 문장으로 묶고 처음 본 글을 남긴다: 별칭 대신 조건으로 찾는다
+            val look = if (type == "postgres") "dept_name <> " else marker
+            val found = admin.monitorTopSql(TopSql.Request(orderBy = "executions", contains = look))
+            dump("monitorTopSql contains $look", found)
+            assertEquals(true, found["available"], "$found")
+            val mine = (found["statements"] as List<Map<String, Any?>>)
+                .firstOrNull { (it["sql"] as String?)?.contains(look, ignoreCase = true) == true } ?: fail("$look not found: $found")
+            assertTrue((mine["executions"] as Long) >= 3, "$mine")
+            assertTrue((mine["elapsedMs"] as Double) >= 0.0, "$mine")
+            val sqlId = mine["sqlId"] as String
+
+            // 전체 순위: 경과 시간 큰 것부터, 몫은 0..1
+            val top = admin.monitorTopSql(TopSql.Request(limit = 20))
+            dump("monitorTopSql", top)
+            val list = top["statements"] as List<Map<String, Any?>>
+            assertTrue(list.isNotEmpty() && list.size <= 20)
+            val elapsed = list.map { it["elapsedMs"] as Double }
+            assertEquals(elapsed.sortedDescending(), elapsed)
+            assertTrue(list.all { (it["share"] as Double?)?.let { s -> s in 0.0..1.0 } ?: true }, "shares")
+
+            // SQL_ID로 찾기 (Oracle은 자식 커서마다)
+            val byId = admin.monitorTopSql(TopSql.Request(sqlId = sqlId))
+            dump("monitorTopSql sqlId $sqlId", byId)
+            val rows = byId["statements"] as List<Map<String, Any?>>
+            assertTrue(rows.isNotEmpty() && rows.all { it["sqlId"] == sqlId }, "$byId")
+            if (oracle) assertNotNull(rows.first()["child"])
+
+            // 계획
+            when (type) {
+                "oracle" -> {
+                    val plan = admin.monitorSqlPlan(sqlId, null, null, null, null)
+                    dump("monitorSqlPlan", plan["text"])
+                    assertContains(plan["text"] as String, "Plan hash value")
+                    assertEquals(true, plan["found"])
+                    val gone = admin.monitorSqlPlan("0000000000000", null, null, null, null)
+                    assertEquals(false, gone["found"])
+                }
+                "postgres" -> {
+                    val plan = admin.monitorSqlPlan(null, null, mine["sql"] as String, null, mine["database"] as String)
+                    dump("monitorSqlPlan", plan["text"])
+                    assertContains(plan["text"] as String, "Generic plan")
+                    assertContains(plan["text"] as String, "dept")
+                }
+                "mysql" -> {
+                    val plan = admin.monitorSqlPlan(null, null, mine["sample"] as String, mine["schema"] as String, null)
+                    dump("monitorSqlPlan", plan["text"])
+                    assertContains(plan["text"] as String, "dept")
+                }
+                else -> assertFailsWith<IllegalArgumentException> { admin.monitorSqlPlan(null, null, null, database, null) }
+            }
+            if (!oracle) {
+                // EXPLAIN은 읽기 전용 트랜잭션에서 하고 되돌린다. 문장 둘은 받지 않는다
+                val before = scalar("SELECT COUNT(*) FROM dept")
+                val delete = admin.monitorSqlPlan(null, null, "DELETE FROM dept WHERE dept_id > 0", database, null)
+                dump("monitorSqlPlan DELETE", delete["text"])
+                assertEquals(before, scalar("SELECT COUNT(*) FROM dept"))
+                assertFailsWith<IllegalArgumentException> { admin.monitorSqlPlan(null, null, "SELECT 1; DROP TABLE dept", database, null) }
+                // PostgreSQL 표준 문자열의 \ 는 이스케이프가 아니라 ; 가 문자열 밖에 있다 (MySQL은 한 문자열이라 계획을 본다)
+                if (type == "postgres") {
+                    assertFailsWith<IllegalArgumentException> { admin.monitorSqlPlan(null, null, "SELECT 'a\\'; DROP TABLE dept; --'", database, null) }
+                }
+                assertFailsWith<IllegalArgumentException> { admin.monitorSqlPlan(null, null, "DROP TABLE dept", database, null) }
+            }
+
+            // Oracle: 그 SQL의 글과 바인드 값 (쿼리 탭에 넣는다)
+            if (oracle) {
+                val binds = admin.monitorSqlBinds(sqlId, null)
+                dump("monitorSqlBinds", binds)
+                assertEquals(true, binds["found"])
+                assertContains(binds["sql"] as String, ":1")
+                assertEquals(schema, binds["schema"])
+                val values = binds["binds"] as List<Map<String, Any?>>
+                assertEquals(listOf(":1", ":2"), values.map { it["name"] })
+                assertEquals(listOf("X", "0"), values.map { it["value"] })
+                assertTrue(values.all { it["known"] == true }, "$values")
+            }
         } finally {
             admin.close()
         }

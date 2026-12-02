@@ -2,6 +2,7 @@
 
 #include "core/ConnectSpec.h"
 #include "core/ConnectionProfile.h"
+#include "core/SqlBinds.h"
 
 #include <QCborMap>
 #include <QHash>
@@ -23,16 +24,17 @@ class QTreeWidget;
 class QuerySession;
 struct EngineError;
 
-// 모니터 탭: 세션, 락 대기, 용량(테이블스페이스·DB·큰 객체).
+// 모니터 탭: 세션, 락 대기, Top SQL(많이 쓴 SQL, SQL_ID로 찾기), 용량(테이블스페이스·DB·큰 객체).
 // 자기 DB 세션을 따로 열어(자동 커밋) 쿼리 탭이 실행 중이어도 본다. 세션·락은 정한 간격마다 다시 읽고
-// (탭이 보일 때만), 용량은 열 때와 Refresh를 누를 때 읽는다.
+// (탭이 보일 때만), Top SQL과 용량은 처음 볼 때와 Refresh를 누를 때 읽는다.
+// Top SQL의 SQL ID를 누르면 그 SQL을 새 쿼리 탭에 연다 (Oracle은 DB가 잡아 둔 바인드 값과 파싱한 스키마까지).
 // 세션 종료·문장 취소는 확인을 받고 하며, 읽기 전용 연결에서는 막는다 (엔진 Monitor: protocol/README.md).
 class MonitorTab : public QWidget
 {
     Q_OBJECT
 
 public:
-    enum class Page { Sessions, Locks, Space };
+    enum class Page { Sessions, Locks, TopSql, Space };
 
     MonitorTab(EngineClient *engine, const ConnectionProfile &profile, QWidget *parent = nullptr);
     ~MonitorTab() override;
@@ -54,8 +56,24 @@ public:
     QString selectedSessionId() const;
     void selectSession(const QString &id);
 
+    // Top SQL
+    QTableWidget *topSqlTable() const { return m_topSql; }
+    QPlainTextEdit *topSqlText() const { return m_topSqlText; }
+    QPlainTextEdit *topSqlPlan() const { return m_topSqlPlan; }
+    QTabWidget *topSqlDetail() const { return m_topDetail; }
+    QWidget *topSqlSetup() const { return m_topSetup; }
+    QString topSqlSummary() const;
+    QString selectedStatementId() const;
+    void selectStatement(const QString &id);
+    void findSqlId(const QString &sqlId);     // Top SQL 페이지에서 SQL ID(Oracle SQL_ID, PostgreSQL queryid, MySQL digest)로 찾는다
+    void openStatement(const QString &id);    // 새 쿼리 탭에 (SQL ID를 누른 것과 같다)
+
 signals:
     void openSqlRequested(const QString &sql); // 고른 세션의 SQL을 새 쿼리 탭에
+    // Oracle SQL_ID의 글(맨 위에 SQL_ID·바인드 값 주석)을 새 쿼리 탭에. binds는 그 탭이 실행할 때 묻는 창에 채울 값,
+    // schema는 그 SQL을 파싱한 스키마
+    void openSqlWithBindsRequested(const QString &sql, const QString &title, const QString &schema,
+                                   const QHash<QString, SqlBinds::Value> &binds);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -64,6 +82,12 @@ private:
     QWidget *buildSessionsPage();
     QWidget *buildLocksPage();
     QWidget *buildSpacePage();
+    QWidget *buildTopSqlPage();
+    QCborMap topSqlParams() const;
+    void showTopSql(const QCborMap &result);
+    void updateTopSqlDetails();
+    void loadTopSqlPlan();
+    void updateTopSqlColumns(const QCborMap &result);
     void connectThen(std::function<void()> work, std::function<void()> failed = {});
     void load(Page page);
     void showSessions(const QCborMap &result);
@@ -82,8 +106,9 @@ private:
     ConnectionProfile m_profile;
     ConnectSpec m_spec;
     bool m_started = false;
-    bool m_loading[3] = {false, false, false};
+    bool m_loading[4] = {false, false, false, false};
     bool m_spaceLoaded = false;
+    bool m_topSqlLoaded = false;
     QHash<QString, QCborMap> m_sessionData; // 세션 id → 엔진이 준 값
 
     QPushButton *m_refresh = nullptr;
@@ -119,4 +144,25 @@ private:
     QTableWidget *m_tablespaces = nullptr;
     QTableWidget *m_databases = nullptr;
     QTableWidget *m_objects = nullptr;
+
+    // Top SQL
+    QComboBox *m_topOrder = nullptr;
+    QComboBox *m_topLimit = nullptr;
+    QCheckBox *m_topScope = nullptr; // Oracle·MySQL: 시스템 스키마 빼기, PostgreSQL: 모든 DB
+    QLineEdit *m_topContains = nullptr;
+    QLineEdit *m_topSqlId = nullptr;
+    QLabel *m_topSummary = nullptr;
+    QLabel *m_topNotes = nullptr;
+    QWidget *m_topSetup = nullptr;
+    QLabel *m_topSetupText = nullptr;
+    QPlainTextEdit *m_topSetupSql = nullptr;
+    QPushButton *m_topSetupOpen = nullptr;
+    QTableWidget *m_topSql = nullptr;
+    QTabWidget *m_topDetail = nullptr;
+    QPlainTextEdit *m_topSqlText = nullptr;
+    QPlainTextEdit *m_topSqlPlan = nullptr;
+    QPushButton *m_topOpen = nullptr;
+    QHash<QString, QCborMap> m_topData;  // 문장 id → 엔진이 준 값
+    QHash<QString, QString> m_planCache; // 문장 id → 계획 글
+    QString m_planRequested;             // 읽는 중인 계획의 문장 id
 };

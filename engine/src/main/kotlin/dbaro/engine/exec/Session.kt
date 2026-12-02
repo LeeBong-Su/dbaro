@@ -256,6 +256,12 @@ class Session(val id: String, private val type: String, private val connection: 
     fun monitorSpace(): Map<String, Any?> = timed { Monitor.space(type, connection) }
     fun killSession(sessionId: String, cancelQuery: Boolean): Map<String, Any?> = Monitor.kill(type, connection, sessionId, cancelQuery)
 
+    /** Top SQL ([TopSql]): 많이 쓴 SQL, SQL_ID로 찾기, 그 SQL의 계획과 바인드 값 */
+    fun monitorTopSql(request: TopSql.Request): Map<String, Any?> = timed { TopSql.list(type, connection, request) }
+    fun monitorSqlPlan(sqlId: String?, child: Long?, sql: String?, schema: String?, database: String?): Map<String, Any?> =
+        timed { TopSql.plan(type, connection, sqlId, child, sql, schema, database) }
+    fun monitorSqlBinds(sqlId: String, child: Long?): Map<String, Any?> = timed { TopSql.binds(type, connection, sqlId, child) }
+
     private fun timed(work: () -> Map<String, Any?>): Map<String, Any?> {
         val start = System.nanoTime()
         return work() + ("elapsedMs" to (System.nanoTime() - start) / 1_000_000)

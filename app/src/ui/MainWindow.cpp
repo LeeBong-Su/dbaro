@@ -316,6 +316,9 @@ void MainWindow::createActions()
     m_reverseAction = new QAction(tr("Reverse Engineer (ERD, DDL)..."), this);
     m_reverseAction->setToolTip(tr("Draw the ERD of a schema, list its table definitions and make its DDL script"));
     connect(m_reverseAction, &QAction::triggered, this, [this] { openReverseEngineering(activeMetadataId(), {}); });
+    m_topSqlAction = new QAction(tr("Top SQL"), this);
+    m_topSqlAction->setToolTip(tr("The statements that used the most time, CPU and reads, and finding a statement by its SQL ID"));
+    connect(m_topSqlAction, &QAction::triggered, this, [this] { openMonitor(int(MonitorTab::Page::TopSql)); });
     m_spaceUsageAction = new QAction(tr("Space Usage"), this);
     m_spaceUsageAction->setToolTip(tr("Tablespaces, database sizes and the largest tables"));
     connect(m_spaceUsageAction, &QAction::triggered, this, [this] { openMonitor(int(MonitorTab::Page::Space)); });
@@ -657,6 +660,7 @@ void MainWindow::createMenus()
     databaseMenu->addSeparator();
     databaseMenu->addAction(m_sessionMonitorAction);
     databaseMenu->addAction(m_lockMonitorAction);
+    databaseMenu->addAction(m_topSqlAction);
     databaseMenu->addAction(m_spaceUsageAction);
     databaseMenu->addSeparator();
     databaseMenu->addAction(m_reverseAction);
@@ -759,7 +763,7 @@ void MainWindow::openClaudeCode(const QString &prompt)
     statusBar()->showMessage(note, 8000);
 }
 
-void MainWindow::openSqlTab(const QString &sql, const QString &title, const QString &database)
+QueryTab *MainWindow::openSqlTab(const QString &sql, const QString &title, const QString &database)
 {
     // PostgreSQL: 그 DB로 접속할 탭 (접속 설정의 DB면 기본). 다른 DBMS는 DB를 바꿀 수 없어 무시한다
     const ConnectionProfile *p = profile();
@@ -771,6 +775,7 @@ void MainWindow::openSqlTab(const QString &sql, const QString &title, const QStr
     tab->editor()->setPlainText(sql);
     tab->editor()->moveCursor(QTextCursor::Start);
     tab->editor()->setFocus();
+    return tab;
 }
 
 void MainWindow::createToolWindowStripe()
@@ -1225,8 +1230,24 @@ MonitorTab *MainWindow::openMonitor(int page)
         tab->editor()->setPlainText(sql.trimmed().endsWith(u';') ? sql.trimmed() : sql.trimmed() + u';');
         tab->editor()->moveCursor(QTextCursor::Start);
     });
+    connect(monitor, &MonitorTab::openSqlWithBindsRequested, this,
+            [this](const QString &sql, const QString &title, const QString &schema, const QHash<QString, SqlBinds::Value> &binds) {
+                QueryTab *tab = openSqlTab(sql, title);
+                tab->setBindValues(binds);
+                // 맨 위 주석(SQL_ID, 바인드 값) 다음의 문장에 커서를 둔다: 바로 Ctrl+Enter로 실행하면 바인드 창이 그 값으로 뜬다
+                QTextCursor cursor(tab->editor()->document());
+                while (cursor.block().text().startsWith(QStringLiteral("--")) && cursor.block().next().isValid())
+                    cursor.movePosition(QTextCursor::NextBlock);
+                tab->editor()->setTextCursor(cursor);
+                // 그 SQL을 파싱한 스키마로 (테이블 이름에 스키마가 없어도 같은 객체를 보게)
+                const ConnectionProfile *p = this->profile();
+                if (!schema.isEmpty() && p && schema.compare(p->user, Qt::CaseInsensitive) != 0) {
+                    tab->setPreferredSchema(schema);
+                    switchSchema(tab, schema);
+                }
+            });
     const int index = m_tabs->addTab(monitor, Icons::get(QStringLiteral("monitor")), tr("Monitor"));
-    m_tabs->setTabToolTip(index, tr("Sessions, lock waits and space usage of %1").arg(profile->name));
+    m_tabs->setTabToolTip(index, tr("Sessions, lock waits, top SQL and space usage of %1").arg(profile->name));
     m_tabs->setCurrentIndex(index);
     monitor->showPage(MonitorTab::Page(page));
     monitor->start(spec);
@@ -1584,7 +1605,11 @@ bool MainWindow::applyBindVariables(QueryTab *tab, QList<SqlStatement> *statemen
         QList<BindVariable> asked;
         for (int i : std::as_const(ask))
             asked.append(variables[i]);
-        BindDialog dialog(asked, m_app->bindValues(), this);
+        // 이 탭의 값(SQL_ID에서 연 탭의 바인드 값 등)이 앱 전체에서 마지막에 넣은 값보다 먼저
+        QHash<QString, SqlBinds::Value> remembered = m_app->bindValues();
+        for (auto it = tab->bindValues().cbegin(); it != tab->bindValues().cend(); ++it)
+            remembered.insert(it.key(), it.value());
+        BindDialog dialog(asked, remembered, this);
         if (dialog.exec() != QDialog::Accepted) {
             tab->resultPanel()->appendLog(tr("Cancelled: no values for the bind variables."));
             return false;
@@ -1594,6 +1619,8 @@ bool MainWindow::applyBindVariables(QueryTab *tab, QList<SqlStatement> *statemen
             const BindVariable &variable = variables[ask[k]];
             values[ask[k]] = entered[k];
             m_app->bindValues().insert(variable.key(), entered[k]);
+            if (tab->bindValues().contains(variable.key()))
+                tab->setBindValue(variable.key(), entered[k]);
             if (variable.define)
                 tab->setDefine(variable.key(), entered[k].text);
         }

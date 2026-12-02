@@ -29,6 +29,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/DataImport.h
     src/core/ErdLayoutStore.cpp
     src/core/ErdLayoutStore.h
+    src/core/CapturedSql.cpp
+    src/core/CapturedSql.h
     src/core/QueryHistory.cpp
     src/core/QueryHistory.h
     src/core/ResultEdits.cpp
@@ -263,5 +265,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_erd_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_erd_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_erd_tests COMMAND dbaro_erd_tests)
+
+        # Top SQL: Oracle SQL_ID를 쿼리 탭으로 열 때의 글과 바인드 값
+        qt_add_executable(dbaro_topsql_tests
+            tests/CapturedSqlTest.cpp
+        )
+        target_link_libraries(dbaro_topsql_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_topsql_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_topsql_tests COMMAND dbaro_topsql_tests)
     endif()
 endif()

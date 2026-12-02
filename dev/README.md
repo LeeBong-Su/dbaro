@@ -59,6 +59,11 @@ DBaro에서는 위 값으로 연결을 만들고 환경을 Development로 두면
 
 Oracle 앱 사용자는 실제 실행 계획에 필요한 V$ 뷰를 읽도록 `SELECT_CATALOG_ROLE`을 받는다.
 
+Top SQL(문장 통계)을 보려고 PostgreSQL은 `pg_stat_statements`를 올리고(`shared_preload_libraries`, 확장은 `seed/postgres/00-extensions.sql`),
+MariaDB는 `performance_schema`를 켠다(`docker-compose.yml`의 `command`). 그 전에 띄운 컨테이너에는 PostgreSQL은
+`ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'` 후 재시작하고 `CREATE EXTENSION pg_stat_statements`,
+MariaDB는 설정 파일에 `performance_schema = ON`을 넣고 재시작한다. MySQL은 앱 사용자가 `performance_schema`를 읽지 못하므로 root로 본다.
+
 ## 엔진 통합 테스트
 
 `dev/.env`가 있고 위 DB가 떠 있으면 엔진 테스트가 실제 DB로도 돈다 (`engine/src/test/kotlin/dbaro/engine/RealDbTest.kt`).

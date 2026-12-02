@@ -752,7 +752,7 @@ object Monitor {
         }
 
     /** 권한이 없어서 난 오류에 무엇이 필요한지 덧붙인다. */
-    private fun explain(type: String, e: SQLException): SQLException {
+    internal fun explain(type: String, e: SQLException): SQLException {
         val message = e.message ?: return e
         val hint = when {
             oracleFamily(type) && (message.contains("ORA-00942") || message.contains("ORA-01031") || message.contains("TBR-8033")) ->
@@ -766,11 +766,13 @@ object Monitor {
         return SQLException("$message\n$hint", e.sqlState, e.errorCode, e)
     }
 
-    private fun rows(c: Connection, sql: String): List<Map<String, Any?>> =
-        c.createStatement().use { st ->
+    /** 시스템 뷰 조회 (Top SQL도 쓴다). binds는 문장의 ? 자리에 차례로 */
+    internal fun rows(c: Connection, sql: String, vararg binds: Any?): List<Map<String, Any?>> =
+        c.prepareStatement(sql.trimIndent()).use { st ->
             st.queryTimeout = QUERY_TIMEOUT_SEC
             st.maxRows = MAX_ROWS
-            st.executeQuery(sql.trimIndent()).use { rs ->
+            binds.forEachIndexed { i, value -> st.setObject(i + 1, value) }
+            st.executeQuery().use { rs ->
                 val meta = rs.metaData
                 val labels = (1..meta.columnCount).map { meta.getColumnLabel(it).lowercase() }
                 val types = IntArray(meta.columnCount) { meta.getColumnType(it + 1) }
@@ -784,7 +786,7 @@ object Monitor {
             }
         }
 
-    private fun scalar(c: Connection, sql: String): String? =
+    internal fun scalar(c: Connection, sql: String): String? =
         c.createStatement().use { st -> st.executeQuery(sql).use { rs -> if (rs.next()) rs.getString(1) else null } }
 
     private fun value(rs: ResultSet, i: Int, type: Int): Any? = try {

@@ -61,7 +61,7 @@ public:
     // 연결 설정이 바뀌었을 때 (이름, 환경 색, DB 종류)
     void refreshConnection();
     // SQL을 새 쿼리 탭에 연다 (실행하지 않는다). AI 도우미의 제안, Claude Code의 open_in_dbaro
-    void openSqlTab(const QString &sql, const QString &title, const QString &database = {}); // database: PostgreSQL에서 쓸 DB (비면 지금 고른 DB)
+    QueryTab *openSqlTab(const QString &sql, const QString &title, const QString &database = {}); // database: PostgreSQL에서 쓸 DB (비면 지금 고른 DB)
 
 signals:
     void windowClosed();
@@ -179,6 +179,7 @@ private:
     QAction *m_sessionMonitorAction = nullptr;
     QAction *m_lockMonitorAction = nullptr;
     QAction *m_spaceUsageAction = nullptr;
+    QAction *m_topSqlAction = nullptr;
     QAction *m_reverseAction = nullptr;
     QAction *m_aiAction = nullptr;
     QAction *m_claudeCodeAction = nullptr;
