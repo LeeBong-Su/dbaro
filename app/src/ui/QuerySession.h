@@ -41,6 +41,8 @@ public:
     bool autoCommit() const { return m_autoCommit; }
     bool hasPendingTransaction() const { return m_pendingTransaction; }
     QString profileId() const { return m_profileId; }
+    // 엔진의 세션 id (접속 전엔 빈 값). 두 세션을 쓰는 엔진 메서드(schemaCompare)에 넘긴다
+    QString sessionId() const { return m_sessionId; }
     QString serverInfo() const { return m_serverInfo; }
     // 이 세션의 지금 스키마 (MySQL·MariaDB는 데이터베이스). 모르면 빈 값
     QString currentSchema() const { return m_currentSchema; }

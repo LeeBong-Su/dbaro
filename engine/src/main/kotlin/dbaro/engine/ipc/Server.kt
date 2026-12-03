@@ -9,6 +9,7 @@ import dbaro.engine.exec.Connector
 import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.ErrorInfo
 import dbaro.engine.exec.PlanObject
+import dbaro.engine.exec.SchemaCompare
 import dbaro.engine.exec.Session
 import dbaro.engine.exec.TopSql
 import dbaro.engine.int
@@ -145,6 +146,12 @@ class Server(input: InputStream, output: OutputStream, private val drivers: Driv
             }
             "reverseModel" -> withSession(id, params) {
                 it.reverseModel(params.string("schema"), only(params), params.bool("includeViews", true))
+            }
+            "schemaCompare" -> {
+                val source = sessions[params.string("sessionId")]
+                val target = sessions[params.string("targetSessionId")]
+                if (source == null || target == null) replyError(id, ErrorInfo.of("The session is not connected."))
+                else workers.execute { respond(id) { SchemaCompare.run(source, target, params) } }
             }
             "schemaDdl" -> withSession(id, params) {
                 it.schemaDdl(params.string("schema"), only(params), params.bool("includeViews", true), params.bool("includeRoutines", true))

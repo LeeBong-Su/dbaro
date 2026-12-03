@@ -8,7 +8,9 @@ import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.Statement
 import java.sql.Types
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * 연결 하나. 앱의 쿼리 탭 하나와 짝을 이룬다.
@@ -45,6 +47,17 @@ class Session(val id: String, private val type: String, private val connection: 
     fun submit(task: () -> Unit) {
         executor.execute { task() }
     }
+
+    // 스키마 비교 ([SchemaCompare]): 두 세션 스레드에서 함께 읽는다
+    internal val dbType: String get() = type
+    internal val cancelled: Boolean get() = cancelRequested
+    internal fun resetCancel() {
+        cancelRequested = false
+    }
+    internal fun track(statement: Statement?) {
+        running = statement
+    }
+    internal fun <T> call(work: (Connection) -> T): Future<T> = executor.submit(Callable { work(connection) })
 
     fun info(): Map<String, Any?> {
         val meta = connection.metaData

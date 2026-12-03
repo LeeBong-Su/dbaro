@@ -4,6 +4,7 @@ import dbaro.engine.driver.DriverRegistry
 import dbaro.engine.exec.Connector
 import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.PlanObject
+import dbaro.engine.exec.SchemaCompare
 import dbaro.engine.exec.Session
 import dbaro.engine.exec.TopSql
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -781,6 +782,139 @@ abstract class RealDbTest(
                 assertTrue(values.all { it["known"] == true }, "$values")
             }
         } finally {
+            admin.close()
+        }
+    }
+
+    /** dev/seed/compare 의 스크립트를 문장으로 나눈다 (Oracle은 / 줄, PostgreSQL은 $$ 본문, MySQL은 DELIMITER) */
+    private fun splitScript(text: String): List<String> {
+        val out = ArrayList<String>()
+        val current = StringBuilder()
+        var delimiter = ";"
+        var plsql = false
+        val plsqlStart = Regex("^(CREATE\\s+(OR\\s+REPLACE\\s+)?(PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\\b|BEGIN\\b|DECLARE\\b)", RegexOption.IGNORE_CASE)
+        for (raw in text.lines()) {
+            val line = raw.trimEnd()
+            val trimmed = line.trim()
+            if (current.isEmpty() && (trimmed.isEmpty() || trimmed.startsWith("--"))) continue
+            if (catalogs && trimmed.startsWith("DELIMITER ", ignoreCase = true)) {
+                delimiter = trimmed.substring(10).trim()
+                continue
+            }
+            if (oracle && trimmed == "/") {
+                if (current.isNotBlank()) out.add(current.toString().trim())
+                current.clear()
+                plsql = false
+                continue
+            }
+            if (oracle && current.isEmpty() && plsqlStart.containsMatchIn(trimmed)) plsql = true
+            current.append(line).append('\n')
+            val inDollar = type == "postgres" && Regex("\\$\\$").findAll(current).count() % 2 == 1
+            if (!plsql && !inDollar && line.endsWith(delimiter)) {
+                out.add(current.toString().trim().removeSuffix(delimiter).trim())
+                current.clear()
+            }
+        }
+        if (current.isNotBlank()) out.add(current.toString().trim())
+        return out
+    }
+
+    /** 맞추는 스크립트의 문장 하나를 JDBC로 실행할 글로 (DELIMITER·/ 를 떼고, 주석만 있으면 null) */
+    private fun executable(sql: String): String? {
+        val text = sql.trim()
+        if (text.lines().all { it.isBlank() || it.trim().startsWith("--") }) return null
+        return when {
+            text.startsWith("DELIMITER \$\$") -> text.removePrefix("DELIMITER \$\$").substringBeforeLast("\$\$\nDELIMITER ;").trim()
+            text.endsWith("\n/") -> text.removeSuffix("/").trimEnd()
+            else -> text.removeSuffix(";")
+        }
+    }
+
+    @Test
+    fun schemaCompareRoundTrip() {
+        val repo = generateSequence(Paths.get(System.getProperty("user.dir")).toAbsolutePath()) { it.parent }
+            .first { Files.isDirectory(it.resolve("dev").resolve("seed")) }
+        val family = if (catalogs) "mysql" else type
+        val admin = connect(autoCommit = true, admin = true)
+        val source = connect(autoCommit = true, admin = true)
+        val target = connect(autoCommit = true, admin = true)
+        try {
+            for (sql in splitScript(Files.readString(repo.resolve("dev/seed/compare/$family.sql")))) admin.execute(sql, 10, 0)
+            val params = mapOf("sessionId" to source.id, "schema" to n("dbaro_cmp_src"), "targetSchema" to n("dbaro_cmp_dst"))
+            val first = SchemaCompare.run(source, target, params)
+            val objects = first["objects"] as List<Map<String, Any?>>
+            dump("schemaCompare", objects.map { "${it["status"]} ${it["kind"]} ${it["name"]}" })
+            for (o in objects) {
+                for (c in o["changes"] as List<Map<String, Any?>>) {
+                    dump("${o["kind"]} ${o["name"]}: ${c["what"]} ${c["name"]} ${c["change"]}", (c["statements"] as List<Map<String, Any?>>).joinToString("\n") { "[${it["phase"]}] ${it["sql"]}" } + (c["warning"]?.let { "\n-- WARNING: $it" } ?: ""))
+                }
+            }
+            fun status(kind: String, name: String) = objects.singleOrNull { it["kind"] == kind && it["name"] == n(name) }?.get("status")
+
+            assertEquals("same", status("TABLE", "dept"))
+            assertEquals("different", status("TABLE", "emp"))
+            assertEquals("sourceOnly", status("TABLE", "bonus"))
+            assertEquals("targetOnly", status("TABLE", "legacy"))
+            assertEquals("same", status("VIEW", "dept_v"))
+            assertEquals("different", status("VIEW", "emp_v"))
+            assertEquals("targetOnly", status("VIEW", "old_v"))
+            assertEquals("sourceOnly", status("TRIGGER", "emp_trg"))
+            if (type == "postgres") {
+                assertEquals("different", status("FUNCTION", "emp_count(p_dept integer)"))
+                assertEquals("sourceOnly", status("PROCEDURE", "raise_sal(IN p_pct numeric)"))
+                assertEquals("sourceOnly", status("FUNCTION", "emp_touch()"))
+                assertEquals("targetOnly", status("FUNCTION", "old_fn()"))
+            } else {
+                assertEquals("different", status("FUNCTION", "emp_count"))
+                assertEquals("sourceOnly", status("PROCEDURE", "raise_sal"))
+                assertEquals("targetOnly", status("FUNCTION", "old_fn"))
+            }
+            if (!catalogs) {
+                assertEquals("sourceOnly", status("SEQUENCE", "seq_a"))
+                assertEquals("different", status("SEQUENCE", "seq_b"))
+                assertEquals("targetOnly", status("SEQUENCE", "seq_old"))
+            }
+            if (oracle) assertEquals("different", status("PACKAGE", "emp_api"))
+
+            val emp = objects.single { it["kind"] == "TABLE" && it["name"] == n("emp") }
+            val changes = (emp["changes"] as List<Map<String, Any?>>).map { "${it["what"]} ${it["name"]} ${it["change"]}" }.toSet()
+            val expected = mutableSetOf(
+                "column ${n("email")} add", "column ${n("ename")} modify", "column ${n("sal")} modify", "column ${n("old_flag")} drop",
+                "unique ${n("emp_email_uk")} add", "index ${n("emp_ename_ix")} modify",
+            )
+            if (!catalogs) expected.add("comment ${n("ename")} modify") // MySQL은 MODIFY에 코멘트가 들어 있다
+            if (type == "postgres") expected.add("dependents null modify") // emp_v가 ename을 쓴다
+            assertEquals(expected, changes)
+
+            // 모든 변경(DROP 포함)을 대상에 실행하고 다시 비교하면 모두 같아야 한다
+            val statements = objects.flatMapIndexed { index, o ->
+                (o["changes"] as List<Map<String, Any?>>).flatMap { c ->
+                    (c["statements"] as List<Map<String, Any?>>).map { Triple(it["phase"] as Int, index, it["sql"] as String) }
+                }
+            }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
+            val script = first["prologue"] as List<String> + statements + first["epilogue"] as List<String>
+            dump("sync script", script.joinToString("\n\n"))
+            for (sql in script) {
+                val text = executable(sql) ?: continue
+                try {
+                    target.execute(text, 10, 0)
+                } catch (e: Exception) {
+                    fail("$type: $text\n→ ${e.message}")
+                }
+            }
+            val again = SchemaCompare.run(source, target, params)
+            val left = (again["objects"] as List<Map<String, Any?>>).filter { it["status"] != "same" }
+            dump("schemaCompare after sync", left.map { o ->
+                "${o["status"]} ${o["kind"]} ${o["name"]}\n" + (o["changes"] as List<Map<String, Any?>>).joinToString("\n") { c ->
+                    "  ${c["what"]} ${c["name"]} ${c["change"]}: ${c["source"]} / ${c["target"]}"
+                } + "\n--- source\n${o["sourceDdl"]}\n--- target\n${o["targetDdl"]}"
+            })
+            assertTrue(left.isEmpty(), "$type: " + left.joinToString("; ") { o ->
+                "${o["kind"]} ${o["name"]} ${o["status"]} " + (o["changes"] as List<Map<String, Any?>>).map { "${it["what"]} ${it["name"]} ${it["change"]}" }
+            })
+        } finally {
+            target.close()
+            source.close()
             admin.close()
         }
     }

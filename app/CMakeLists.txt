@@ -52,12 +52,16 @@ qt_add_library(dbaro_lib STATIC
     src/core/SqlFormatter.h
     src/core/SqlIdentifiers.cpp
     src/core/SqlIdentifiers.h
+    src/core/SchemaSync.cpp
+    src/core/SchemaSync.h
     src/core/SqlRename.cpp
     src/core/SqlRename.h
     src/core/SqlSafety.cpp
     src/core/SqlSafety.h
     src/core/SqlSplitter.cpp
     src/core/SqlSplitter.h
+    src/core/TextDiff.cpp
+    src/core/TextDiff.h
     src/core/TextFile.cpp
     src/core/TextFile.h
     src/core/TextTable.cpp
@@ -128,6 +132,12 @@ qt_add_library(dbaro_lib STATIC
     src/ui/ReverseDialog.h
     src/ui/ReverseTab.cpp
     src/ui/ReverseTab.h
+    src/ui/DdlDiffView.cpp
+    src/ui/DdlDiffView.h
+    src/ui/SchemaCompareDialog.cpp
+    src/ui/SchemaCompareDialog.h
+    src/ui/SchemaCompareTab.cpp
+    src/ui/SchemaCompareTab.h
     src/ui/ObjectExplorer.cpp
     src/ui/ObjectExplorer.h
     src/ui/PlanView.cpp
@@ -338,5 +348,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_launch_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_launch_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_launch_tests COMMAND dbaro_launch_tests)
+
+        # 스키마 비교: 줄 맞춤 diff, 고른 변경으로 스크립트, 비교 탭 (엔진 없이 결과를 넣어서)
+        qt_add_executable(dbaro_schema_compare_tests
+            tests/SchemaCompareTest.cpp
+        )
+        target_link_libraries(dbaro_schema_compare_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_schema_compare_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_schema_compare_tests COMMAND dbaro_schema_compare_tests)
     endif()
 endif()

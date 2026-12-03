@@ -25,6 +25,7 @@ class ConsoleTab;
 class MonitorTab;
 class AiPanel;
 class ReverseTab;
+class SchemaCompareTab;
 class ObjectExplorer;
 class PlanObjectWindow;
 class QueryTab;
@@ -101,6 +102,9 @@ private:
     // 리버스 엔지니어링 (ERD·테이블 정의·DDL). 대상(스키마·테이블)을 묻고 새 탭을 연다.
     // schema가 비면 지금 쿼리 탭의 스키마에서 시작한다.
     ReverseTab *openReverseEngineering(const QString &metadataId, const QString &schema);
+    // 스키마 비교: 원본(이 연결·스키마)과 대상을 묻고 비교 탭을 이 창에 연다.
+    // 맞추는 스크립트는 대상 연결 창의 새 쿼리 탭에 열린다 (실행하지 않는다).
+    SchemaCompareTab *openSchemaCompare(const QString &metadataId, const QString &schema);
     // 이름 바꾸기 리팩토링 (column이 비면 테이블). 파일·열린 탭은 바로 고치고, DB는 스크립트를 새 쿼리 탭에 연다.
     void openRename(const QString &metadataId, const QString &schema, const QString &table, const QString &column);
     // 이 연결·스키마로 사용자의 Claude Code를 새 터미널에서 연다 (ClaudeCodeLauncher)
@@ -185,6 +189,7 @@ private:
     QAction *m_spaceUsageAction = nullptr;
     QAction *m_topSqlAction = nullptr;
     QAction *m_reverseAction = nullptr;
+    QAction *m_schemaCompareAction = nullptr;
     QAction *m_aiAction = nullptr;
     QAction *m_claudeCodeAction = nullptr;
     QAction *m_openClaudeAction = nullptr;

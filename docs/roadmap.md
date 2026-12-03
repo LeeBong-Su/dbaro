@@ -85,13 +85,14 @@
   Claude 구독으로 쓰기: Database → Use with Claude Code... 로 `dbaro-cli mcp`(MCP 서버)를 사용자의 Claude Code·Claude Desktop에 등록하면 API 키 없이 같은 도구를 쓴다(연결 고르기, 운영 연결은 조회 막음, 바꾸는 SQL은 `open_in_dbaro`로 DBaro 새 쿼리 탭에). PostgreSQL은 `list_databases`와 도구마다 `database` 인자로 같은 서버의 다른 DB를 읽는다(그 DB로 따로 접속, `open_in_dbaro`도 그 DB의 탭으로). `describe_table`·`get_ddl`은 `스키마.이름`으로 줘도 된다. 프로토콜·도구 단위 테스트, 표준 입출력으로 Oracle·PostgreSQL(다른 DB 포함)·MySQL 도구 확인.
   Open Claude Code(Ctrl+Alt+C, AI 도우미의 Claude Code 버튼): 지금 연결·스키마를 알려 준 채로 사용자의 Claude Code를 새 터미널에서 연다(작업 폴더는 스크립트 폴더). AI 도우미의 Ask를 Claude Code로 두면 Explain·Tune·Fix Error와 입력란의 질문이 그 터미널의 첫 질문으로 열린다(API 키 없이). 써 보고 부족하면 DBaro 안의 범용 터미널 탭(ConPTY + VT 에뮬레이터)을 검토한다.
 - [x] 실제 실행 계획 (실행해서 얻은 계획과 통계), 단축키 Alt+X: Oracle `V$SQL_PLAN_STATISTICS_ALL`·`DISPLAY_CURSOR ADVANCED ALLSTATS LAST`, PostgreSQL `EXPLAIN ANALYZE`, MySQL `EXPLAIN ANALYZE`, MariaDB `ANALYZE`. DML은 실행 후 되돌림, 예상과 크게 다른 행 수는 칠함, Oracle은 ADVANCED ALLSTATS LAST 글을 먼저 보임. Tibero는 아직
+- [x] 스키마 비교 (개발 ↔ 운영 DDL 차이)
+  Database → Schema Compare, 탐색기 스키마 오른쪽 클릭. 두 연결(같은 연결의 두 스키마, PostgreSQL은 다른 DB도)을 골라 테이블·컬럼(타입·길이·NULL·기본값)·PK·UK·FK·CHECK·인덱스·뷰·시퀀스·루틴(프로시저·함수·패키지)·트리거·코멘트를 비교해 원본에만·대상에만·다름·같음으로 나누고, 객체마다 변경 목록과 DDL 나란히 보기(바뀐 줄 칠하기, 이전·다음 차이, DB가 만든 DDL로 바꿔 보기). 체크한 변경으로 대상을 원본에 맞추는 CREATE·ALTER·DROP 스크립트를 대상 연결 창의 새 쿼리 탭에 연다(실행하지 않음, DROP은 처음에 꺼 둠, 실패할 수 있거나 다시 만드는 변경은 `-- WARNING:`, 지우지 않은 객체는 끝에 목록). 시스템이 지은 제약·인덱스 이름은 정의로 짝짓고, PostgreSQL에서 뷰가 쓰는 컬럼의 타입을 바꾸면 그 뷰를 지웠다 다시 만들고, MariaDB는 MODIFY가 지우는 컬럼 CHECK를 다시 붙인다. 엔진 `schemaCompare`(두 세션에서 동시에 읽음, Cancel 가능). Oracle 23·PostgreSQL 17·MySQL 8.4·MariaDB 11.4에서 일부러 다르게 만든 스키마(`dev/seed/compare`)로 비교 → 스크립트 실행 → 다시 비교하면 모두 같음을 확인. Tibero는 Oracle 규칙을 따르며 검증하지 않았다. 같은 종류 DB끼리만 비교하고, 컬럼 이름 바꿈 알아보기·권한·시노님·DB 링크·잡·파티션 목록·데이터 비교·보고서 내보내기는 아직이다.
 
 - [x] 실제 DB(Oracle Free, PostgreSQL, MySQL, MariaDB 컨테이너)로 확인하는 환경
   `dev/docker-compose.yml`을 띄우면 샘플 스키마(`dev/seed`: FK·두 컬럼 FK·자기 참조, 10만 행, 파티션, 여러 자료형, 뷰·루틴·트리거, 다른 스키마)가 들어가고, `dev/.env`가 있으면 엔진 테스트가 네 DB로도 돈다(`RealDbTest`). 확인하며 고친 것: Oracle 실제 계획 OMem·1Mem·Used-Mem이 1024배로 나오던 것(바이트였음), MySQL·MariaDB 계획의 테이블이 별칭으로 나와 객체 정보가 안 열리던 것, BIGINT UNSIGNED 최댓값·BIT(n)·YEAR 값, PostgreSQL 분할 테이블 DDL(PARTITION BY·파티션)과 프로시저 종류, Oracle DDL에 제약 인덱스가 따로 나와 다시 실행하면 오류 나던 것, PostgreSQL 자동완성에 인덱스가 테이블처럼 나오던 것, PostgreSQL 분할 테이블의 인덱스가 탐색기 객체 목록에 테이블로 나오던 것(JDBC가 relkind 'I'에 종류를 주지 않음). 오래 띄운 Oracle 컨테이너는 밤마다 도는 자동 통계 작업이 히스토그램을 만들어 실제 계획 테스트의 '빗나간 예상'이 사라졌다 → 시드가 스키마 통계 설정을 `SIZE 1`로 두고, 테스트도 히스토그램이 생겼으면 다시 모은다. 앱 화면(자동완성 FK JOIN, 실행 중 표시·취소, Alt+X, 결과 편집)도 네 DB에서 확인했다.
 
 ## 그 밖의 후보
 
-- 스키마 비교 (개발 ↔ 운영 DDL 차이)
 - MSI 다시 빌드해서 설치 확인 (작업 표시줄 고정 아이콘·점프 목록)
 - 코드 서명 인증서 마련 (스크립트는 `DBARO_SIGN_ARGS`로 서명할 준비가 돼 있다. 스마트 앱 제어가 켜진 PC는 서명이 없으면 실행을 막는다)
 - macOS·Linux 빌드

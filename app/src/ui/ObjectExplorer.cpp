@@ -622,6 +622,9 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Reverse Engineer (ERD, DDL)..."), this, [this, connectionId, item] {
             emit reverseEngineerRequested(connectionId, item->data(SchemaRole).toString());
         });
+        menu.addAction(tr("Compare Schema..."), this, [this, connectionId, item] {
+            emit compareSchemaRequested(connectionId, item->data(SchemaRole).toString());
+        });
         menu.addSeparator();
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
         menu.addAction(tr("Refresh"), this, [this, item] { reload(item); });

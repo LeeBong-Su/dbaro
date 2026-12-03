@@ -23,6 +23,8 @@
 #include "ReverseDialog.h"
 #include "core/ScriptFolders.h"
 #include "ReverseTab.h"
+#include "SchemaCompareDialog.h"
+#include "SchemaCompareTab.h"
 #include "TableDetailTab.h"
 #include "Icons.h"
 #include "Language.h"
@@ -317,6 +319,9 @@ void MainWindow::createActions()
     m_reverseAction = new QAction(tr("Reverse Engineer (ERD, DDL)..."), this);
     m_reverseAction->setToolTip(tr("Draw the ERD of a schema, list its table definitions and make its DDL script"));
     connect(m_reverseAction, &QAction::triggered, this, [this] { openReverseEngineering(activeMetadataId(), {}); });
+    m_schemaCompareAction = new QAction(tr("Schema Compare..."), this);
+    m_schemaCompareAction->setToolTip(tr("Compare two schemas and make a script that changes the target to match the source"));
+    connect(m_schemaCompareAction, &QAction::triggered, this, [this] { openSchemaCompare(activeMetadataId(), {}); });
     m_topSqlAction = new QAction(tr("Top SQL"), this);
     m_topSqlAction->setToolTip(tr("The statements that used the most time, CPU and reads, and finding a statement by its SQL ID"));
     connect(m_topSqlAction, &QAction::triggered, this, [this] { openMonitor(int(MonitorTab::Page::TopSql)); });
@@ -536,6 +541,8 @@ void MainWindow::createDocks()
             [this](const QString &id, const QString &schema, const QString &name) { importData(id, schema, name); });
     connect(m_explorer, &ObjectExplorer::reverseEngineerRequested, this,
             [this](const QString &id, const QString &schema) { openReverseEngineering(id, schema); });
+    connect(m_explorer, &ObjectExplorer::compareSchemaRequested, this,
+            [this](const QString &id, const QString &schema) { openSchemaCompare(id, schema); });
     connect(m_explorer, &ObjectExplorer::renameRequested, this, &MainWindow::openRename);
     connect(m_explorer, &ObjectExplorer::insertTextRequested, this, [this](const QString &text) {
         if (QueryTab *tab = currentQueryTab()) {
@@ -672,6 +679,7 @@ void MainWindow::createMenus()
     databaseMenu->addAction(m_spaceUsageAction);
     databaseMenu->addSeparator();
     databaseMenu->addAction(m_reverseAction);
+    databaseMenu->addAction(m_schemaCompareAction);
     databaseMenu->addAction(m_aiAction);
     databaseMenu->addAction(m_openClaudeAction);
     databaseMenu->addAction(m_claudeCodeAction);
@@ -1236,6 +1244,61 @@ ReverseTab *MainWindow::openReverseEngineering(const QString &metadataId, const 
     m_tabs->setTabToolTip(index, tr("Reverse engineering of %1 (%2)").arg(dialog.schema(), profile->name));
     m_tabs->setCurrentIndex(index);
     tab->start(spec);
+    return tab;
+}
+
+SchemaCompareTab *MainWindow::openSchemaCompare(const QString &metadataId, const QString &schema)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile || Db::baseProfileId(metadataId) != m_connectionId)
+        return nullptr;
+    QString start = schema;
+    if (start.isEmpty()) {
+        if (QueryTab *tab = currentQueryTab())
+            start = tab->currentSchema();
+    }
+    SchemaCompareDialog dialog(m_app->store().profiles(), m_app->metadata(), metadataId, start, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return nullptr;
+
+    // 두 쪽의 접속 설정 (비밀번호를 물을 수 있다)
+    auto sideOf = [this](const SchemaCompareDialog::Side &chosen, SchemaCompareSide *out) {
+        const ConnectionProfile *saved = m_app->profile(chosen.connectionId);
+        if (!saved)
+            return false;
+        QString password;
+        if (!m_app->passwordFor(*saved, &password, true, this))
+            return false;
+        out->profile = *saved;
+        if (!chosen.database.isEmpty() && Db::canSwitchDatabase(saved->type))
+            out->profile.database = chosen.database;
+        out->connectionId = saved->id;
+        out->database = chosen.database;
+        out->schema = chosen.schema;
+        out->spec = m_app->connectSpec(out->profile, password, true);
+        return true;
+    };
+    SchemaCompareSide source;
+    SchemaCompareSide target;
+    if (!sideOf(dialog.source(), &source) || !sideOf(dialog.target(), &target))
+        return nullptr;
+
+    auto *tab = new SchemaCompareTab(m_app->engine(), source, target, dialog.kinds(), dialog.options(), dialog.exclude(), m_tabs);
+    connect(tab, &SchemaCompareTab::openSqlRequested, this,
+            [this](const QString &sql, const QString &title, const QString &connectionId, const QString &database) {
+                // 대상 연결의 창에 (없으면 연다). DB는 고른 DB, 비면 접속 설정의 DB
+                MainWindow *window = connectionId == m_connectionId ? this : m_app->openConnection(connectionId);
+                if (!window)
+                    return;
+                const ConnectionProfile *p = window->profile();
+                window->openSqlTab(sql, title, database.isEmpty() && p ? p->database : database);
+                window->raise();
+                window->activateWindow();
+            });
+    const int index = m_tabs->addTab(tab, Icons::get(QStringLiteral("schema")), tr("Compare: %1").arg(source.schema));
+    m_tabs->setTabToolTip(index, tr("Schema compare: %1 → %2").arg(source.label(), target.label()));
+    m_tabs->setCurrentIndex(index);
+    tab->start();
     return tab;
 }
 

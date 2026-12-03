@@ -77,6 +77,14 @@ cd engine
 
 결과(계획, DDL 등)는 `engine/build/real-db/<종류>.txt`에도 남는다. `DBARO_REAL_DB=off`면 항상 건너뛴다.
 
+스키마 비교 테스트(`schemaCompareRoundTrip`)는 시작할 때 `seed/compare/<oracle|postgres|mysql>.sql`로 일부러 다른 두 스키마
+(Oracle `DBARO_CMP_SRC`·`DBARO_CMP_DST`, PostgreSQL·MySQL·MariaDB `dbaro_cmp_src`·`dbaro_cmp_dst`)를 다시 만들고, 비교 → 맞추는 스크립트를 대상에
+실행 → 다시 비교해 모두 같은지 본다. 그래서 테스트가 끝나면 대상이 원본과 같아져 있다. 앱에서 차이를 보려면 그 스크립트를 다시 넣는다
+(Oracle은 SYSTEM, MySQL·MariaDB는 root, PostgreSQL은 앱 사용자). 이 폴더는 컨테이너 초기화 폴더에 넣지 않는다.
+
+앱 테스트 `dbaro_schema_compare_tests`의 `realPostgres`는 `DBARO_TEST_PG_USER`·`DBARO_TEST_PG_PASSWORD`가 있으면 엔진을 띄워
+이 PostgreSQL 스키마로 비교 탭을 끝까지 돌린다(`DBARO_TEST_SHOT`에 PNG 경로를 주면 탭과 비교 창 화면을 남긴다). 없으면 건너뛴다.
+
 ## Tibero
 
 공식 Docker 이미지가 없어서 TmaxTibero 테크넷에서 데모 라이선스를 받아 VM이나 별도 서버에 설치한다.

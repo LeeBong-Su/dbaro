@@ -61,6 +61,7 @@ signals:
     void tableDetailsRequested(const QString &connectionId, const QString &schema, const QString &name);
     void importRequested(const QString &connectionId, const QString &schema, const QString &name); // 이름이 비면 새 테이블
     void reverseEngineerRequested(const QString &connectionId, const QString &schema); // ERD·DDL
+    void compareSchemaRequested(const QString &connectionId, const QString &schema);   // 스키마 비교
     // 이름 바꾸기 리팩토링. column이 비면 테이블
     void renameRequested(const QString &connectionId, const QString &schema, const QString &table, const QString &column);
     void insertTextRequested(const QString &text);
