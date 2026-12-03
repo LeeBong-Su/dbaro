@@ -302,7 +302,12 @@ void QuerySession::onExecuted(const SqlStatement &statement, const QCborMap &res
         const bool dml = SqlSafety::isDml(statement.text);
         const QString what = dml && count >= 0 ? tr("%n row(s) affected", nullptr, int(count)) : tr("Done");
         emit message(tr("%1 %2 in %3 ms").arg(progress(), what).arg(elapsed), false);
-        if (dml && !m_autoCommit)
+        // Oracle은 PL/SQL 블록·DDL·COMMIT 뒤에 엔진이 DB에 물어본 값을 준다 (inTransaction).
+        // 그 값이 있으면 그대로 따르고(DDL은 커밋하므로 꺼진다), 없으면 DML이면 켠다.
+        const QCborValue open = result.value(QStringLiteral("inTransaction"));
+        if (!m_autoCommit && open.isBool())
+            setPendingTransaction(open.toBool());
+        else if (dml && !m_autoCommit)
             setPendingTransaction(true);
         m_info.kind = dml && count >= 0 ? ExecutionInfo::Kind::Update : ExecutionInfo::Kind::Other;
         m_info.rows = qMax<qint64>(0, count);

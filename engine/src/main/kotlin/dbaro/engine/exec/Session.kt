@@ -20,6 +20,7 @@ import java.util.concurrent.Future
 class Session(val id: String, private val type: String, private val connection: Connection) : AutoCloseable {
     companion object {
         private const val MAX_OBJECTS = 20_000
+        private val DML_KEYWORDS = setOf("INSERT", "UPDATE", "DELETE", "MERGE")
     }
 
     private class Cursor(val statement: Statement, val resultSet: ResultSet, val types: IntArray) {
@@ -143,10 +144,33 @@ class Session(val id: String, private val type: String, private val connection: 
             result["executeMs"] = (executedAt - start) / 1_000_000 // 나머지는 첫 페이지를 읽은 시간
             result["warnings"] = warnings(statement)
             result["output"] = readServerOutput()
+            if (result["kind"] == "update") openTransaction(sql)?.let { result["inTransaction"] = it }
             return result
         } finally {
             if (!keepOpen) runCatching { statement.close() }
         }
+    }
+
+    /**
+     * 수동 커밋에서 이 문장 뒤에 트랜잭션이 열려 있는지 DB에 묻는다 (Oracle). 묻지 않았으면 null.
+     * 앱(쿼리 탭·CLI)은 이 값이 있으면 문장 글로 짐작하지 않고 이 값으로 "커밋 안 된 변경"을 표시한다.
+     * - PL/SQL 블록(EXEC 포함)은 바인드 변수에 값만 넣었을 수도, 데이터를 바꿨을 수도 있다
+     * - DDL은 Oracle이 앞뒤로 커밋하므로 그 전의 변경까지 커밋된다
+     * INSERT·UPDATE·DELETE·MERGE는 묻지 않는다: 바꾼 행이 있으면 열려 있고,
+     * 스크립트의 DML마다 한 번 더 주고받지 않게 한다.
+     */
+    private fun openTransaction(sql: String): Boolean? {
+        if (type != "oracle" || connection.autoCommit) return null
+        val keyword = SqlText.tokens(sql, SqlText.Family.ORACLE)
+            .firstOrNull { it.kind == SqlText.Kind.WORD }?.text?.uppercase()
+        if (keyword in DML_KEYWORDS) return null
+        return runCatching {
+            connection.createStatement().use { st ->
+                st.executeQuery("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM DUAL").use { rs ->
+                    rs.next() && rs.getString(1) != null
+                }
+            }
+        }.onFailure { Log.error("Could not check the open transaction", it) }.getOrNull()
     }
 
     private fun jdbcType(type: String): Int = when (type.uppercase()) {

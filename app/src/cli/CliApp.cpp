@@ -781,9 +781,14 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                              : tr("Done (%1)\n").arg(elapsedText(run->timer.elapsed())));
                 for (const QString &line : std::as_const(run->serverOutput))
                     info(line + u'\n');
-                // 수동 커밋: 바꾼 문장이 있으면 커밋할 때까지 표시 (COMMIT·ROLLBACK을 직접 실행하면 지운다)
+                // 수동 커밋: 바꾼 문장이 있으면 커밋할 때까지 표시 (COMMIT·ROLLBACK을 직접 실행하면 지운다).
+                // Oracle은 PL/SQL 블록(EXEC)·DDL 뒤에 엔진이 DB에 물어본 값(inTransaction)을 준다:
+                // 바인드 변수에 값만 넣은 EXEC는 표시를 켜지 않고, DDL은 커밋하므로 끈다.
                 const QString keyword = SqlSafety::leadingKeyword(run->statement.text);
-                if (keyword == u"COMMIT" || keyword == u"ROLLBACK")
+                const QCborValue open = result.value(QStringLiteral("inTransaction"));
+                if (!m_autoCommit && open.isBool())
+                    m_pendingTransaction = open.toBool();
+                else if (keyword == u"COMMIT" || keyword == u"ROLLBACK")
                     m_pendingTransaction = false;
                 else if (!m_autoCommit && SqlSafety::mayModify(run->statement.text))
                     m_pendingTransaction = true;

@@ -66,7 +66,7 @@ CBOR는 JSON처럼 다루기 쉬운 바이너리 형식이다. Qt에 기본으�
 실행 결과:
 
 - 결과 집합: `kind: "resultSet"`, `columns: [{name, typeName, numeric}]`, `rows: [[값...]]`, `hasMore`, `cursorId`(남은 행이 있을 때)
-- 그 밖: `kind: "update"`, `updateCount`
+- 그 밖: `kind: "update"`, `updateCount`, `inTransaction`?(Oracle 수동 커밋에서 INSERT·UPDATE·DELETE·MERGE가 아닌 문장 뒤에 DB에 물은 값: 트랜잭션이 열려 있으면 true. 앱은 이 값이 있으면 문장 글로 짐작하지 않고 "커밋 안 된 변경"을 이 값으로 표시한다)
 - 공통: `elapsedMs`(전체), `executeMs`(문장 실행까지. 나머지는 첫 페이지를 읽은 시간), `warnings`(SQLWarning, PostgreSQL NOTICE 등), `output`(Oracle·Tibero의 DBMS_OUTPUT)
 
 DESC (`execute`의 `sql`이 `DESC[RIBE] [schema.]object`일 때): SQL*Plus·psql의 클라이언트 명령이라 Oracle·Tibero·PostgreSQL 서버는 모른다. 엔진이 서버로 보내지 않고 딕셔너리를 조회해 결과 집합(`hasMore: false`, 커서 없음)으로 돌려준다. MySQL·MariaDB의 DESC는 서버 SQL이라 그대로 보낸다.

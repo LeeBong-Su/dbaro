@@ -687,6 +687,32 @@ abstract class RealDbTest(
     }
 
     @Test
+    fun tellsWhetherATransactionIsOpenAfterPlSqlAndCommit() {
+        val s = connect(autoCommit = false)
+        try {
+            fun open(sql: String, binds: List<Session.Bind> = emptyList()) = s.execute(sql, 10, 0, binds)["inTransaction"]
+            if (!oracle) {
+                // Oracle만 DB에 묻는다. 다른 DB는 앱이 전처럼 문장 글로 짐작한다
+                assertEquals(null, s.execute("UPDATE dept SET dept_name = dept_name WHERE dept_id = 10", 10, 0)["inTransaction"])
+                return
+            }
+            // 바인드 변수에 값만 넣는 PL/SQL (CLI의 VARIABLE + EXEC :v := ...): 트랜잭션이 열리지 않는다
+            assertEquals(false, open("BEGIN NULL; END;"))
+            assertEquals(false, open("BEGIN ? := UPPER(TRIM('20261202')); END;", listOf(Session.Bind(null, "VARCHAR", out = true))))
+            // DML은 묻지 않는다 (앱이 켠다). 그 뒤의 PL/SQL은 열린 트랜잭션을 본다
+            assertEquals(null, open("UPDATE dept SET dept_name = dept_name WHERE dept_id = 10"))
+            assertEquals(true, open("BEGIN NULL; END;"))
+            assertEquals(false, open("ROLLBACK"))
+            // PL/SQL 안에서 바꾸면 열린다. COMMIT 문장은 닫는다
+            assertEquals(true, open("BEGIN UPDATE dept SET dept_name = dept_name WHERE dept_id = 10; END;"))
+            assertEquals(false, open("COMMIT"))
+        } finally {
+            runCatching { s.rollback() }
+            s.close()
+        }
+    }
+
+    @Test
     fun monitorsAsTheAppUser() {
         // 권한이 적은 사용자도 오류 없이 볼 수 있는 만큼 본다 (MySQL은 자기 세션만, 안내 글)
         val result = session.monitorSessions()
