@@ -7,6 +7,7 @@
 #include "WindowsIntegration.h"
 #include "core/ConnectSpec.h"
 #include "core/ErdLayoutStore.h"
+#include "core/LaunchRequest.h"
 #include "core/SecretStore.h"
 #include "ipc/EngineClient.h"
 
@@ -76,6 +77,10 @@ void AppController::start(const QStringList &arguments)
 
 void AppController::handleArguments(const QStringList &arguments)
 {
+    if (LaunchRequest::isConnect(arguments)) {
+        connectFromArguments(arguments);
+        return;
+    }
     bool handled = false;
     // --open-sql <파일> [--title <제목>] [--database <DB>]: --connection으로 연 창의 새 쿼리 탭에 SQL을 넣는다
     // (dbaro-cli mcp의 open_in_dbaro). --database는 PostgreSQL에서 그 탭이 쓸 DB
@@ -365,15 +370,16 @@ void AppController::updateJumpList()
 
 bool AppController::passwordFor(const ConnectionProfile &profile, QString *password, bool interactive, QWidget *parent)
 {
+    // 이번 실행에서 받은 비밀번호가 먼저: --connect로 넘어온 비밀번호가 저장한 (예전) 비밀번호보다 새것이다
+    if (m_sessionPasswords.contains(profile.id)) {
+        *password = m_sessionPasswords.value(profile.id);
+        return true;
+    }
     if (profile.savePassword) {
         if (const std::optional<QString> saved = SecretStore::loadPassword(profile.id)) {
             *password = *saved;
             return true;
         }
-    }
-    if (m_sessionPasswords.contains(profile.id)) {
-        *password = m_sessionPasswords.value(profile.id);
-        return true;
     }
     if (!interactive)
         return false; // 자동완성처럼 사용자가 요청하지 않은 조회는 비밀번호를 묻지 않는다
@@ -387,6 +393,73 @@ bool AppController::passwordFor(const ConnectionProfile &profile, QString *passw
     m_sessionPasswords.insert(profile.id, entered);
     *password = entered;
     return true;
+}
+
+void AppController::connectFromArguments(const QStringList &arguments)
+{
+    const LaunchRequest::Request request = LaunchRequest::parse(arguments);
+    QWidget *parent = m_windows.isEmpty() ? nullptr : static_cast<QWidget *>(windows().constFirst());
+    const auto fail = [this, &parent](const QString &message) {
+        if (m_windows.isEmpty())
+            showLauncher();
+        QMessageBox::warning(m_windows.isEmpty() ? static_cast<QWidget *>(m_launcher.data()) : parent, tr("DBaro"), message);
+    };
+    static const QStringList unsupported = {QStringLiteral("mongo"), QStringLiteral("mssql"), QStringLiteral("sql server"),
+                                            QStringLiteral("sqlserver"), QStringLiteral("db2"), QStringLiteral("informix"),
+                                            QStringLiteral("sybase"), QStringLiteral("altibase"), QStringLiteral("cubrid"),
+                                            QStringLiteral("redis"), QStringLiteral("hana"), QStringLiteral("teradata")};
+    if (!request.type) {
+        for (const QString &name : unsupported) {
+            if (request.typeText.contains(name, Qt::CaseInsensitive)) {
+                fail(tr("DBaro does not support %1 databases.").arg(request.typeText));
+                return;
+            }
+        }
+    }
+    if (request.host.isEmpty() || request.port <= 0) {
+        fail(tr("The connection request has no host or port. Pass them as --host=<address> --port=<port>."));
+        return;
+    }
+
+    QString id = LaunchRequest::findProfile(m_store.profiles(), request, recentConnections());
+    if (id.isEmpty()) {
+        const ConnectionProfile created = LaunchRequest::newProfile(request, m_store.profiles());
+        QList<ConnectionProfile> profiles = m_store.profiles();
+        profiles.append(created);
+        m_store.setProfiles(profiles);
+        QString error;
+        if (!m_store.save(&error))
+            QMessageBox::warning(parent, tr("Connections"), tr("Could not save the connections.\n%1").arg(error));
+        applyConnections({});
+        id = created.id;
+        if (LaunchRequest::needsDetails(request)) {
+            // 종류나 서비스 이름처럼 접속에 꼭 필요한 값이 없다: 연결 편집 창에서 채운다. 취소하면 만든 연결을 지운다
+            if (m_windows.isEmpty())
+                showLauncher();
+            QString selected;
+            if (!editConnections(m_windows.isEmpty() ? static_cast<QWidget *>(m_launcher.data()) : parent, false, id, &selected)
+                || !profile(id)) {
+                if (profile(id)) {
+                    QList<ConnectionProfile> kept;
+                    for (const ConnectionProfile &p : m_store.profiles()) {
+                        if (p.id != id)
+                            kept.append(p);
+                    }
+                    m_store.setProfiles(kept);
+                    m_store.save();
+                    applyConnections({id});
+                }
+                return;
+            }
+        }
+    }
+    if (!request.password.isEmpty())
+        m_sessionPasswords.insert(id, request.password);
+    MainWindow *window = openConnection(id);
+    if (window && (request.role == u"sysdba" || request.role == u"sysoper")) {
+        QMessageBox::information(window, tr("DBaro"),
+                                 tr("DBaro does not connect as %1 yet. It connects as a normal session.").arg(request.role.toUpper()));
+    }
 }
 
 ConnectSpec AppController::connectSpec(const ConnectionProfile &profile, const QString &password, bool autoCommit) const

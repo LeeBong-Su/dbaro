@@ -473,6 +473,18 @@ Do not use it on data you are not allowed to share. Continue?</source>
             <source>Password for %1 on "%2":</source>
             <translation>"%2"의 %1 비밀번호:</translation>
         </message>
+        <message>
+            <source>DBaro does not support %1 databases.</source>
+            <translation>DBaro는 %1 데이터베이스를 지원하지 않습니다.</translation>
+        </message>
+        <message>
+            <source>The connection request has no host or port. Pass them as --host=&lt;address&gt; --port=&lt;port&gt;.</source>
+            <translation>접속 요청에 호스트나 포트가 없습니다. --host=&lt;주소&gt; --port=&lt;포트&gt;로 넘겨 주세요.</translation>
+        </message>
+        <message>
+            <source>DBaro does not connect as %1 yet. It connects as a normal session.</source>
+            <translation>DBaro는 아직 %1(으)로 접속하지 않습니다. 일반 세션으로 접속합니다.</translation>
+        </message>
     </context>
     <context>
         <name>BindPanel</name>

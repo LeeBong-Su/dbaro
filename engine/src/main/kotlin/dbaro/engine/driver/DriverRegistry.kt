@@ -47,7 +47,9 @@ class DriverRegistry(
             ),
             "tibero" to Spec("com.tmax.tibero.jdbc.TbDriver", null),
             "mariadb" to Spec("org.mariadb.jdbc.Driver", Artifact("org.mariadb.jdbc", "mariadb-java-client", "3.4.1")),
-            "mysql" to Spec("com.mysql.cj.jdbc.Driver", Artifact("com.mysql", "mysql-connector-j", "8.4.0")),
+            // 8.4.0~9.1.0은 접속할 때마다 서버 IP를 역방향 DNS로 조회한다 (MySQL Bug #115586, 9.2.0에서 고침).
+            // 역방향 조회가 응답하지 않는 사내망에서는 IP로 붙는 접속이 15초씩 걸려 시간 초과가 났다.
+            "mysql" to Spec("com.mysql.cj.jdbc.Driver", Artifact("com.mysql", "mysql-connector-j", "9.7.0")),
             "postgres" to Spec("org.postgresql.Driver", Artifact("org.postgresql", "postgresql", "42.7.4")),
         )
     }

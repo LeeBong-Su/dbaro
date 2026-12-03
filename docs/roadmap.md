@@ -64,6 +64,10 @@
   오른쪽 클릭 메뉴의 To Uppercase(Ctrl+Shift+U)·To Lowercase(Ctrl+Shift+L). 여러 줄, 세로(블록) 선택도 되고, 바꾼 글자는 고른 채로 남아 바로 반대로 바꿀 수 있다. 실행 취소 한 번에 되돌아간다. 고른 것이 없거나 읽기 전용이면 쓸 수 없다.
 - [x] 한국어 화면 (기본은 영어)
   메뉴·창·메시지·툴팁 약 1,300개 글을 한국어로(Qt Linguist `app/translations/dbaro_ko.ts`, Qt 기본 창·메뉴는 qtbase_ko). 기본은 영어이고 Windows 언어를 따르지 않는다. View → Language(English, 한국어)에서 바꾸면 다음 실행부터 쓴다. MSI 설치 화면은 영어로 바꾸고, 중간에 DBaro 화면 언어(English 기본, Korean)를 고르게 했다(`UILANGUAGE=ko`). dbaro-cli 출력, AI에게 돌려주는 도구 결과, MCP 서버 글, 엔진 오류 메시지는 영어 그대로다.
+- [x] DB 접근 제어 솔루션(Chakra Max 등)의 접속 단추로 DBaro 바로 접속 (`dbaro.exe --connect ...`)
+  넘어온 접속 정보와 같은 DB·계정의 저장된 연결이 있으면 그 연결로, 없으면 새로 저장(비밀번호는 저장하지 않음)해서 바로 접속한다. 서비스 이름처럼 꼭 필요한 값이 없으면 연결 편집 창에서 채운다. Chakra Max 실행 인자 예는 README에 있다. Oracle sysdba·sysoper 접속은 아직 없다. 게이트웨이가 SSL 없이 중계하는 MySQL 8(caching_sha2_password)은 서버 로그인 캐시가 비면 "Public Key Retrieval is not allowed"로 접속하지 못하던 것을 MySQL·MariaDB 드라이버 모두 `allowPublicKeyRetrieval`로 서버 공개 키를 받아 접속하게 했다 (엔진 테스트: FLUSH PRIVILEGES 뒤 sslMode=DISABLED 로그인).
+- [x] IP로 적은 MySQL 접속이 사내망에서 시간 초과로 실패하던 것 (MySQL 드라이버 8.4.0 → 9.7.0)
+  Connector/J 8.4.0~9.1.0은 로그인한 뒤 서버 IP를 역방향 DNS로 조회한다(MySQL Bug #115586). 역방향 조회가 응답하지 않는 망에서는 조회가 15초쯤 걸려 DBaro의 접속 제한 시간(연결 시간 제한 + 5초)을 넘었다. MariaDB 드라이버는 이 조회를 하지 않아 같은 DB에 붙었다. 9.2.0부터는 OpenTelemetry를 쓸 때만 조회한다. 역방향 조회가 15초 걸리는 주소로 붙여 8.4.0은 15.6초, 9.7.0은 0.55초. 이미 받아 둔 8.4.0 jar는 쓰지 않고 첫 MySQL 연결 때 9.7.0을 새로 받는다(폐쇄망 jar 목록도 고침).
 
 ## 2차개선
 

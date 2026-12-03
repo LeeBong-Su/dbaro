@@ -10,6 +10,14 @@ DBaro (디비바로) - 크로스플랫폼 DB 접속 툴
   서명되지 않은 배포본은 Windows 11 스마트 앱 제어가 켜져 있으면 실행이 막힌다
   (Windows 보안 > 앱 및 브라우저 컨트롤 > 스마트 앱 제어 설정).
 
+다른 프로그램에서 바로 접속
+  DB 접근 제어 솔루션의 "접속" 단추 등에서 dbaro.exe 를 실행하며 접속 정보를 넘기면 그 DB에 바로 붙는다.
+    dbaro.exe --connect --type=Oracle --host=<주소> --port=1521 --db=<서비스 이름> --user=<계정> --password=<비밀번호>
+  같은 DB·계정의 저장된 연결이 있으면 그 연결을, 없으면 새로 저장(비밀번호는 저장하지 않음)하고 바로 접속한다.
+  Chakra Max Universal Client: 데이터베이스 오른쪽 클릭 > 프로그램 설정 > 사용자 정의
+    프로그램 경로  %LOCALAPPDATA%\Programs\DBaro\dbaro.exe
+    실행 인자      --connect "--type=<%driver_name%>" "--host=<%address%>" "--port=<%port%>" "--db=<%database%>" "--user=<%account%>" "--password=<%password%>" "--role=<%mode%>"
+
 명령줄
   dbaro-cli.exe 는 DBaro에 저장한 연결로 SQL을 실행한다 (dbaro-cli --help).
     dbaro-cli -l                              저장된 연결 목록
@@ -39,14 +47,14 @@ Claude Code에서 쓰기 (API 키 없이 자기 Claude 로그인으로)
     Oracle       ojdbc11-23.4.0.24.05.jar
                  orai18n-23.4.0.24.05.jar   (한글 KO16MSWIN949·KO16KSC5601 등 문자셋 DB. 없으면 이런 DB에 접속하지 못한다)
     PostgreSQL   postgresql-42.7.4.jar
-    MySQL        mysql-connector-j-8.4.0.jar
+    MySQL        mysql-connector-j-9.7.0.jar
     MariaDB      mariadb-java-client-3.4.1.jar
 
   받는 곳 (Maven Central)
     https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc11/23.4.0.24.05/ojdbc11-23.4.0.24.05.jar
     https://repo1.maven.org/maven2/com/oracle/database/nls/orai18n/23.4.0.24.05/orai18n-23.4.0.24.05.jar
     https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
-    https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar
+    https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/9.7.0/mysql-connector-j-9.7.0.jar
     https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.4.1/mariadb-java-client-3.4.1.jar
 
   파일 이름이 한 글자라도 다르면 찾지 못하고 내려받으려다 실패한다.

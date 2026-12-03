@@ -146,6 +146,33 @@ abstract class RealDbTest(
 
     // ---------------------------------------------------------------------
 
+    /**
+     * DB 접근 제어 게이트웨이처럼 SSL 없이 중계되는 MySQL 8: caching_sha2_password 계정은 서버 캐시가 비어 있으면
+     * 비밀번호를 서버 공개 키로 보내야 한다 (allowPublicKeyRetrieval이 없으면 "Public Key Retrieval is not allowed").
+     */
+    @Test
+    fun mysqlLoginWithoutSslWhenTheServerHasNoCachedPassword() {
+        assumeTrue(type == "mysql", "MySQL 8 caching_sha2_password only")
+        val env = env!!
+        val admin = java.util.Properties().apply {
+            setProperty("user", "root")
+            setProperty("password", env["ROOT_PASSWORD"])
+        }
+        drivers.driver("mysql", null, null).connect("jdbc:mysql://localhost:$port/$database", admin).use { root ->
+            root.createStatement().use { it.execute("FLUSH PRIVILEGES") } // 로그인 캐시를 비운다
+        }
+        Connector.open(
+            drivers,
+            mapOf("type" to type, "url" to "jdbc:mysql://localhost:$port/$database?sslMode=DISABLED",
+                  "user" to env["DB_USER"], "password" to env["DB_PASSWORD"], "autoCommit" to true),
+            "real-nossl-${System.nanoTime()}",
+        ).use { plain ->
+            val result = plain.execute("SELECT 1 AS one", 10, 0)
+            dump("login without SSL", result)
+            assertEquals(listOf(listOf<Any?>(1L)), (result["rows"] as List<List<Any?>>).map { row -> row.map { (it as Number).toLong() } })
+        }
+    }
+
     @Test
     fun metadata() {
         val schemas = session.schemas()

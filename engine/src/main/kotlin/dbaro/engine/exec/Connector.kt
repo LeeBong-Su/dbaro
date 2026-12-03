@@ -106,6 +106,10 @@ object Connector {
                 properties.setProperty("connectTimeout", (timeoutSec * 1000).toString())
                 // YEAR를 날짜(2024-01-01)가 아니라 연도 숫자로
                 properties.setProperty("yearIsDateType", "false")
+                // MySQL 8의 caching_sha2_password 계정은 SSL이 없으면(DB 접근 제어 게이트웨이처럼 평문으로 중계할 때)
+                // 서버 캐시가 빈 첫 로그인에 비밀번호를 서버 공개 키로 암호화해 보낸다. 키를 받아 오지 못하면
+                // "Public Key Retrieval is not allowed"(MariaDB 드라이버는 "RSA public key is not available")로 접속하지 못한다
+                properties.setProperty("allowPublicKeyRetrieval", "true")
             }
         }
         return properties

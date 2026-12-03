@@ -32,7 +32,7 @@ public:
     explicit AppController(QObject *parent = nullptr);
     ~AppController() override;
 
-    // 처음 실행: 인자(--connection <id>, --launcher, --new-connection)를 처리하고,
+    // 처음 실행: 인자(--connection <id>, --launcher, --new-connection, --connect ...)를 처리하고,
     // 연 창이 없으면 (설정에 따라 지난번 창을 다시 열거나) 연결 선택 창을 띄운다.
     void start(const QStringList &arguments);
     // 두 번째 실행에서 넘어온 인자. 인자가 없으면 연결 선택 창을 앞으로.
@@ -59,7 +59,7 @@ public:
     WorkspaceStore &workspaceStore() { return m_workspace; }
     QHash<QString, SqlBinds::Value> &bindValues() { return m_bindValues; }
 
-    // 비밀번호: 저장한 것 → 앱이 켜져 있는 동안 입력한 것 → (interactive면) 묻기
+    // 비밀번호: 앱이 켜져 있는 동안 입력한 것(--connect로 넘어온 것 포함) → 저장한 것 → (interactive면) 묻기
     bool passwordFor(const ConnectionProfile &profile, QString *password, bool interactive, QWidget *parent = nullptr);
     // 쿼리 탭이 접속할 때 쓰는 요청. 테스트 도구는 setSpecOverride로 바꿀 수 있다 (내장 DB 등).
     ConnectSpec connectSpec(const ConnectionProfile &profile, const QString &password, bool autoCommit) const;
@@ -86,6 +86,10 @@ signals:
     void windowsChanged();
 
 private:
+    // --connect: 다른 프로그램(DB 접근 제어 솔루션의 접속 단추 등)이 넘긴 접속 정보 (core/LaunchRequest).
+    // 같은 DB·계정의 저장된 연결이 있으면 그 연결을, 없으면 새로 저장해서(비밀번호는 저장하지 않는다) 바로 연다.
+    // 넘어온 비밀번호는 이번 실행 동안만 쓴다. 서비스 이름처럼 꼭 필요한 값이 없으면 연결 편집 창에서 채우게 한다.
+    void connectFromArguments(const QStringList &arguments);
     void loadConnections();
     void applyConnections(const QStringList &removedIds);
     void onWindowClosed(const QString &connectionId);

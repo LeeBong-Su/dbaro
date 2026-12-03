@@ -20,6 +20,8 @@ qt_add_library(dbaro_lib STATIC
     src/cli/McpServer.cpp
     src/cli/McpServer.h
     src/core/ConnectSpec.cpp
+    src/core/LaunchRequest.cpp
+    src/core/LaunchRequest.h
     src/core/ConnectSpec.h
     src/core/ConnectionProfile.cpp
     src/core/ConnectionProfile.h
@@ -320,5 +322,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_language_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_language_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_language_tests COMMAND dbaro_language_tests)
+
+        # --connect: 다른 프로그램이 넘긴 접속 정보 읽기, 저장된 연결 찾기, 새 연결
+        qt_add_executable(dbaro_launch_tests
+            tests/LaunchRequestTest.cpp
+        )
+        target_link_libraries(dbaro_launch_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_launch_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_launch_tests COMMAND dbaro_launch_tests)
     endif()
 endif()

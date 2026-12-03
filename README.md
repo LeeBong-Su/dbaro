@@ -82,6 +82,27 @@ $env:DBARO_SIGN_ARGS = '/sha1 <인증서 지문>'   # Windows 인증서 저장�
 - 타임스탬프 서버 기본값은 `http://timestamp.digicert.com`이다 (서명할 때 파일 해시를 보낸다).
 - 자체 서명 인증서는 스마트 앱 제어가 받아 주지 않는다. 스크립트도 신뢰할 수 없는 서명이면 실패한다. 자세한 내용은 `scripts\sign-windows.ps1` 머리말에 있다.
 
+## 다른 프로그램에서 바로 접속 (`--connect`)
+
+DB 접근 제어 솔루션(Chakra Max 등)의 "접속" 단추나 다른 프로그램이 `dbaro.exe`를 실행하며 접속 정보를 넘기면, DBaro가 그 DB에 바로 붙는다.
+
+```text
+dbaro.exe --connect --type=Oracle --host=10.0.0.5 --port=1521 --db=ORCLPDB --user=scott --password=tiger
+```
+
+- 같은 DB·계정(종류, 호스트, 포트, 계정, 서비스 이름·DB)의 저장된 연결이 있으면 그 연결 창을 연다. 없으면 연결을 새로 저장하고 바로 접속한다.
+- 넘어온 비밀번호는 DBaro가 켜져 있는 동안만 쓰고 저장하지 않는다 (새로 저장하는 연결은 비밀번호 저장을 끈다).
+- Oracle 서비스 이름처럼 꼭 필요한 값이 없거나 DB 종류를 모르면 연결 편집 창이 열린다. 채우고 OK면 접속, 취소하면 만든 연결을 지운다.
+- 값은 늘 `--이름=값` 꼴이다: `type`(Oracle, Tibero, MySQL, MariaDB, PostgreSQL), `host`, `port`, `db`(Oracle·Tibero 서비스 이름, 그 밖의 DB 이름), `user`, `password`, `role`(Oracle default·sysdba·sysoper: 아직 default만), `name`(새로 저장할 때의 이름).
+  바뀌지 않은 템플릿 자리(`<%database%>`)는 빈 값으로 보고, 따옴표째 넘어와도 벗긴다.
+- DBaro가 이미 켜져 있으면 그 DBaro로 넘긴다. 다른 사용자 계정의 프로그램은 실행 인자(비밀번호 포함)를 볼 수 없지만, 같은 사용자의 프로그램은 볼 수 있다.
+
+Chakra Max Universal Client는 데이터베이스 목록에서 오른쪽 클릭 → 프로그램 설정 → 사용자 정의에 프로그램 경로(`%LOCALAPPDATA%\Programs\DBaro\dbaro.exe`)와 실행 인자를 이렇게 넣는다.
+
+```text
+--connect "--type=<%driver_name%>" "--host=<%address%>" "--port=<%port%>" "--db=<%database%>" "--user=<%account%>" "--password=<%password%>" "--role=<%mode%>"
+```
+
 ## 문서
 
 - [아키텍처](docs/architecture.md)

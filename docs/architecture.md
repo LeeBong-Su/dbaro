@@ -29,7 +29,7 @@ DBaro는 Qt 6(C++) 앱과 Kotlin/JVM 엔진, 두 프로세스로 동작한다.
 
 ## JDBC 드라이버 배포 정책
 
-드라이버는 앱에 넣지 않고 첫 연결 때 Maven Central에서 내려받는다. Tibero만 사용자가 jar를 지정한다.
+드라이버는 앱에 넣지 않고 첫 연결 때 Maven Central에서 내려받는다. Tibero만 사용자가 jar를 지정한다. MySQL 드라이버는 9.2.0 이상이어야 한다: 8.4.0~9.1.0은 접속할 때마다 서버 IP를 역방향 DNS로 조회해서, 그 조회가 응답하지 않는 사내망에서는 IP로 적은 접속이 시간 초과가 난다.
 폐쇄망에서는 같은 jar를 드라이버 폴더에 파일 이름 그대로 미리 넣어 두면 내려받지 않는다 (배포본 `README.txt`).
 
 | DB | 드라이버 | 라이선스 | 정책 |
@@ -91,6 +91,7 @@ Oracle 세션은 V$SESSION에서 DBaro 것으로 알아볼 수 있게 PROGRAM(`v
   - 시작하면 연결 선택 창(`LauncherWindow`): 저장된 연결을 최근에 연 순서로 보여 주고(검색, DB 종류, 주소, 환경, 열린 창 표시) 새 연결 만들기·편집도 한다. 연결을 열면 숨는다. Esc는 검색어가 있으면 지우고, 없으면 닫기 단추처럼 닫는다(연결 창이 없으면 DBaro가 끝난다)
   - 연결 창(`MainWindow`): 제목은 `연결 이름 — DBaro`, 창 테두리는 환경 색(운영은 빨강, Windows 11). 창 안의 탭과 탐색기는 모두 그 연결만 쓴다. 다른 연결은 Database → Connections...(Ctrl+Alt+O)로 새 창에 연다. 같은 연결을 다시 고르면 열린 창을 앞으로 가져온다
   - 마지막 연결 창을 닫으면 선택 창으로 돌아가고, 선택 창까지 닫으면(또는 File → Exit) 끝난다. 선택 창의 설정으로 지난번에 열려 있던 연결 창들을 시작할 때 다시 열 수 있다
+  - 다른 프로그램에서 바로 접속(`core/LaunchRequest`, `AppController::connectFromArguments`): `dbaro.exe --connect --type= --host= --port= --db= --user= --password= [--role=] [--name=]`. DB 접근 제어 솔루션의 접속 단추처럼 접속 정보를 넘기면 같은 DB·계정(종류(MySQL·MariaDB는 서로 같은 것으로), 호스트, 포트, 계정(Oracle·Tibero는 대소문자 무시), 서비스 이름·DB)의 저장된 연결을 찾아(여럿이면 최근에 연 것) 그 창을 연다. 없으면 새로 저장하고(`savePassword` 끔) 바로 접속하고, 종류를 모르거나(포트로도 짐작하지 못하면) 꼭 필요한 서비스 이름이 없으면 연결 편집 창에서 채우게 한다(취소하면 만든 연결을 지운다). 넘어온 비밀번호는 이번 실행의 비밀번호(`passwordFor`가 저장한 비밀번호보다 먼저 쓴다)로만 둔다. 값은 `--이름=값` 꼴만 받아 빈 값이 다음 인자를 먹지 않게 하고, 바뀌지 않은 템플릿 자리(`<%database%>`)와 남은 따옴표를 지운다. 지원하지 않는 DB(MongoDB, SQL Server 등)는 안내하고, Oracle sysdba·sysoper는 아직 일반 세션으로 접속한다고 알린다. MySQL·MariaDB 접속은 `allowPublicKeyRetrieval`을 켠다: 게이트웨이처럼 SSL 없이 중계되는 MySQL 8 caching_sha2_password 계정은 서버 로그인 캐시가 비면 비밀번호를 서버 공개 키로 암호화해 보내야 한다(`Connector`)
   - 프로세스는 하나다(`SingleInstance`, 사용자별 로컬 소켓). 모든 창이 Java 엔진 하나와 메타데이터·실행 기록·작업 공간 파일을 함께 쓴다. 두 번째로 실행하면 인자(`--connection <id>`, `--launcher`, `--new-connection`)를 떠 있는 DBaro에 넘기고 끝난다
   - 작업 표시줄(`WindowsIntegration`): 앱 ID `DBaro.Desktop`으로 모든 창을 한 아이콘에 묶고, 오른쪽 클릭 점프 목록에 저장된 연결(최근 순, 운영은 `(PRODUCTION)`)과 작업(Connections..., New Connection...)을 둔다. 연결 목록이 바뀌거나 연결을 열 때마다 새로 쓴다. 설치본 바로 가기에도 같은 앱 ID를 넣는다
 - 메인 툴바: 왼쪽은 연결 선택 창·새 탭, 오른쪽은 실행·중지·트랜잭션
