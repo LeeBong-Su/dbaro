@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
  * 모니터링: 세션, 락(누가 누구를 막는지), 용량(테이블스페이스·DB·큰 객체), 세션 종료.
  * DBMS마다 다른 시스템 뷰를 읽어 앱이 같은 모양으로 그릴 수 있게 맞춘다.
  *
- * - Oracle: V$SESSION, V$SQLAREA, V$LOCK, V$LOCKED_OBJECT, DBA_* (SELECT_CATALOG_ROLE 또는 SELECT ANY DICTIONARY 필요)
+ * - Oracle: V$SESSION, V$SQL, V$LOCK, V$LOCKED_OBJECT, DBA_* (SELECT_CATALOG_ROLE 또는 SELECT ANY DICTIONARY 필요)
  * - Tibero: Oracle과 같은 이름의 뷰. 컬럼이 다를 수 있어 있는 컬럼만 쓴다 (실제 DB로 확인하지 못함)
  * - PostgreSQL: pg_stat_activity, pg_blocking_pids, pg_locks, pg_database_size, pg_total_relation_size
  * - MySQL: processlist, performance_schema.data_lock_waits·data_locks, information_schema.INNODB_TRX·TABLES·FILES
@@ -50,6 +50,20 @@ object Monitor {
         return mapOf("sessions" to sessions, "notes" to notes)
     }
 
+    /**
+     * 세션(별칭 [alias])이 실행 중인 SQL, 없으면 마지막에 실행한 SQL의 글 (V$SQL의 자식 커서 하나).
+     *
+     * SQL_ID를 컬럼 그대로 넘겨야 Oracle이 공유 풀을 SQL_ID 인덱스(X$KGLCURSOR_CHILD의 fixed index)로 찾는다.
+     * NVL(sql_id, prev_sql_id)처럼 식으로 넘기면 SQL_ID마다 공유 풀 전체를 훑어(FIXED TABLE FULL),
+     * 세션이 수천 개인 DB에서는 세션 목록 하나에 몇십 초가 걸렸다. CASE는 고른 쪽 하위 질의만 실행한다.
+     * V$SQLAREA 대신 V$SQL을 쓰는 것도 같은 까닭이다 (자식 커서를 합치지 않고 첫 자식에서 멈춘다).
+     */
+    private fun oracleSqlText(alias: String) = """
+        CASE WHEN $alias.sql_id IS NOT NULL
+             THEN (SELECT q.sql_text FROM v${'$'}sql q WHERE q.sql_id = $alias.sql_id AND ROWNUM = 1)
+             ELSE (SELECT q.sql_text FROM v${'$'}sql q WHERE q.sql_id = $alias.prev_sql_id AND ROWNUM = 1)
+        END"""
+
     private fun oracleSessions(c: Connection): List<Map<String, Any?>> {
         val list = rows(
             c,
@@ -57,7 +71,7 @@ object Monitor {
         SELECT s.sid, s.serial# AS serial, s.username, s.status, s.type, s.osuser, s.machine, s.program, s.module,
                s.schemaname, s.event, s.wait_class, s.state, s.last_call_et, s.logon_time,
                s.blocking_session, s.sql_id, s.prev_sql_id,
-               (SELECT q.sql_text FROM v${'$'}sqlarea q WHERE q.sql_id = NVL(s.sql_id, s.prev_sql_id)) AS sql_text,
+               ${oracleSqlText("s")} AS sql_text,
                (SELECT ROUND((SYSDATE - t.start_date) * 86400) FROM v${'$'}transaction t WHERE t.addr = s.taddr) AS xact_seconds,
                CASE WHEN s.sid = SYS_CONTEXT('USERENV', 'SID') THEN 1 ELSE 0 END AS self
           FROM v${'$'}session s
@@ -279,10 +293,10 @@ object Monitor {
             """
             SELECT w.sid || ',' || w.serial# AS waiter_id, w.username AS waiter_user, w.seconds_in_wait AS waiter_seconds,
                    w.event AS wait_event,
-                   (SELECT q.sql_text FROM v${'$'}sqlarea q WHERE q.sql_id = w.sql_id) AS waiter_sql,
+                   (SELECT q.sql_text FROM v${'$'}sql q WHERE q.sql_id = w.sql_id AND ROWNUM = 1) AS waiter_sql,
                    b.sid || ',' || b.serial# AS blocker_id, b.username AS blocker_user, b.status AS blocker_status,
                    b.last_call_et AS blocker_seconds,
-                   (SELECT q.sql_text FROM v${'$'}sqlarea q WHERE q.sql_id = NVL(b.sql_id, b.prev_sql_id)) AS blocker_sql,
+                   ${oracleSqlText("b")} AS blocker_sql,
                    (SELECT o.owner || '.' || o.object_name FROM $objects o WHERE o.object_id = w.row_wait_obj#) AS object,
                    (SELECT MAX(l.type || ':' || l.request) FROM v${'$'}lock l WHERE l.sid = w.sid AND l.request > 0) AS lock_request
               FROM v${'$'}session w

@@ -74,6 +74,8 @@
   패널은 Enter·Ctrl+Enter만 실행으로 받았고, 창의 Ctrl+E는 같은 패널을 다시 열어 값을 또 기다렸다. 이제 패널에서 값을 넣던 중(포커스가 패널 안)에 실행 단축키로 같은 변수를 다시 물으면(`BindPanel::askOrRun`) 넣던 값으로 바로 실행한다. 에디터에서 누르면 전처럼 값을 기다린다.
 - [x] New Connection으로 연결 창을 연 뒤 다른 연결을 Duplicate하고 Save하면 "New connection: Service name is required"로 저장되지 않던 것
   창이 열리며 만든 빈 "New connection"도 저장할 때 검사했다. 이제 Add로 만들고 아무것도 넣지 않은 채 다른 연결로 옮겨 간 연결은 검사하지 않고 버린다. 빈 연결을 보고 있는 채로 Save하면 전처럼 무엇이 빠졌는지 알려 주고, 무엇이든 넣었으면 다른 연결로 옮겨 가도 검사한다(`dbaro_connection_dialog_tests`).
+- [x] Oracle 세션 모니터가 세션이 많은 DB에서 오래 걸리던 것
+  세션마다 SQL 글을 `V$SQLAREA`에서 `NVL(sql_id, prev_sql_id)`로 찾았는데, 식으로 찾으면 SQL_ID 인덱스를 쓰지 못해 SQL_ID마다 공유 풀 전체를 훑었다(FIXED TABLE FULL). 개발용 Oracle에서 세션 81개에 1.55초, 세션 3천 개인 운영 DB에서는 훨씬 길었다. 이제 `CASE`로 sql_id·prev_sql_id 컬럼을 그대로 넘겨 `V$SQL`을 인덱스로 찾고 첫 자식 커서에서 멈춘다(같은 조건 0.01초). Locks 페이지의 기다리는·막는 세션 SQL도 같다. 실제 DB 테스트가 두 문장의 계획에 공유 풀 전체 읽기가 없는지 확인한다(`OracleRealDbTest.monitorsSessionsLocksAndKillsTheBlocker`).
 - [x] 연결 선택 창 목록 오른쪽 클릭 메뉴(Open·Edit...·New Connection...), Ctrl+N으로 새 연결
   Edit... 단추는 지금 고른 연결로 연결 창을 열지만, 오른쪽 클릭한 행을 바로 고쳐 열 방법이 없었다. 이제 오른쪽 클릭한 연결을 골라 Open·Edit...을 하고, 빈 곳에서는 New Connection...만 보인다. Ctrl+N은 검색란·목록·단추 어디서나 New Connection 단추와 같다(`dbaro_launcher_tests`).
 

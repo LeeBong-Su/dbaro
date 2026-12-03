@@ -614,6 +614,10 @@ abstract class RealDbTest(
         val blocker = connect(autoCommit = false)
         val waiter = connect(autoCommit = false)
         val worker = Executors.newSingleThreadExecutor()
+        // 아래 실행 계획 확인에서 이 테스트가 실행한 문장만 보려고 (공유 풀에는 예전 문장도 남아 있다)
+        val started = if (oracle) {
+            (admin.execute("SELECT TO_CHAR(SYSDATE - 1/86400, 'YYYY-MM-DD HH24:MI:SS') FROM dual", 1, 0)["rows"] as List<List<Any?>>)[0][0]
+        } else null
         try {
             val update = "UPDATE dept SET dept_name = dept_name WHERE dept_id = 10"
             blocker.execute(update, 10, 0)
@@ -640,6 +644,34 @@ abstract class RealDbTest(
             assertEquals(listOf(wait["blockerId"]), waiterRow["blockedBy"])
             assertEquals(true, waiterRow["active"])
             assertTrue(list.any { it["id"] == wait["blockerId"] }, "the blocker is listed")
+            if (oracle) {
+                // 기다리는 세션은 지금 SQL, 막는 세션은 트랜잭션을 연 채 쉬고 있어 마지막 SQL(prev_sql_id)의 글.
+                // 엔진은 문장 뒤에 DBMS_OUTPUT을 읽으므로 막는 세션의 마지막 SQL은 UPDATE가 아닐 수 있다.
+                assertContains(waiterRow["sql"].toString(), "UPDATE dept")
+                assertContains(wait["waiterSql"].toString(), "UPDATE dept")
+                assertFalse(wait["blockerSql"]?.toString().isNullOrBlank(), "the blocker's last SQL: $wait")
+                val blockerRow = list.first { it["id"] == wait["blockerId"] }
+                assertEquals(wait["blockerSql"], blockerRow["sql"])
+                assertEquals(true, blockerRow["sqlIsPrevious"])
+                assertNotNull(blockerRow["transactionSeconds"], "the blocker's open transaction")
+
+                // 세션·락 목록은 SQL 글을 SQL_ID 인덱스로 찾는다: 공유 풀 전체를 훑지 않는다.
+                // (NVL(sql_id, prev_sql_id)로 찾으면 세션마다 FIXED TABLE FULL이라 세션이 많은 DB에서 몇십 초 걸렸다)
+                val scans = admin.execute(
+                    """
+                    SELECT s.sql_id, p.object_name
+                      FROM v${'$'}sql s
+                      JOIN v${'$'}sql_plan p ON p.sql_id = s.sql_id AND p.child_number = s.child_number
+                     WHERE s.last_active_time >= TO_DATE('$started', 'YYYY-MM-DD HH24:MI:SS')
+                       AND s.sql_fulltext LIKE '%FROM v${'$'}session %'
+                       AND s.sql_fulltext LIKE '%q.sql_text%'
+                       AND s.sql_fulltext NOT LIKE '%v${'$'}sql_plan%'
+                       AND p.object_name LIKE 'X${'$'}KGLCURSOR_CHILD%'
+                       AND p.options = 'FULL'
+                    """.trimIndent(), 100, 0,
+                )["rows"] as List<List<Any?>>
+                assertEquals(emptyList(), scans, "monitor queries that scan the whole shared pool")
+            }
 
             // 막고 있는 세션을 끊으면 기다리던 문장이 이어서 끝난다
             val killed = admin.killSession(wait["blockerId"] as String, cancelQuery = false)
