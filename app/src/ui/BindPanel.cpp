@@ -2,6 +2,7 @@
 
 #include "Icons.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
@@ -110,6 +111,22 @@ void BindPanel::ask(const Request &request)
             break;
         }
     }
+}
+
+void BindPanel::askOrRun(const Request &request)
+{
+    QWidget *focus = QApplication::focusWidget();
+    const bool typing = m_waiting && focus && isAncestorOf(focus);
+    const auto keys = [](const QList<BindVariable> &variables) {
+        QStringList result;
+        for (const BindVariable &variable : variables)
+            result.append(variable.key());
+        return result;
+    };
+    const bool same = keys(m_variables) == keys(request.variables);
+    ask(request); // 넣던 값이 다시 채워진다
+    if (typing && same)
+        execute();
 }
 
 void BindPanel::present(const QList<BindVariable> &variables, const QHash<QString, SqlBinds::Value> &known,

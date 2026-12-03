@@ -1658,8 +1658,9 @@ void MainWindow::withBindValues(QueryTab *tab, QList<SqlStatement> statements, c
     int positional = 0;
     for (const SqlStatement &statement : std::as_const(statements))
         occurrences.append(SqlBinds::scan(statement.text, tab->dialect(), &variables, &positional));
-    tab->bindPanel()->stopWaiting(); // 새 실행 요청이 값을 기다리던 요청을 대신한다
+    // 새 실행 요청이 값을 기다리던 요청을 대신한다. 다시 물을 때는 askOrRun이 기다리던 요청을 정리한다
     if (variables.isEmpty()) {
+        tab->bindPanel()->stopWaiting();
         run(statements);
         return;
     }
@@ -1701,6 +1702,7 @@ void MainWindow::withBindValues(QueryTab *tab, QList<SqlStatement> statements, c
         run(statements);
     };
     if (ask.isEmpty()) {
+        tab->bindPanel()->stopWaiting();
         finish({});
         return;
     }
@@ -1720,7 +1722,8 @@ void MainWindow::withBindValues(QueryTab *tab, QList<SqlStatement> statements, c
             guard->resultPanel()->appendLog(tr("Cancelled: no values for the bind variables."));
     };
     tab->showBindPanel();
-    tab->bindPanel()->ask(request);
+    // 패널에서 값을 넣다가 Ctrl+E·Alt+X·F5를 눌렀으면 다시 기다리지 않고 넣던 값으로 바로 한다
+    tab->bindPanel()->askOrRun(request);
 }
 
 void MainWindow::formatCurrent()

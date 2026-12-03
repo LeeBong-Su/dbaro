@@ -40,6 +40,10 @@ public:
 
     // 변수를 보이고 Execute를 기다린다. 이미 기다리던 요청은 알리지 않고 버린다 (새 실행 요청이 대신한다).
     void ask(const Request &request);
+    // 실행 단축키(Ctrl+E, Alt+X, F5)로 다시 물을 때. 사용자가 이 패널에서 값을 넣던 중(포커스가 패널 안)이고
+    // 같은 변수를 물으면 다시 기다리지 않고 넣던 값으로 바로 실행한다. 아니면 ask와 같다.
+    // (Enter·Ctrl+Enter는 패널이 직접 받아 기다리던 요청을 실행한다)
+    void askOrRun(const Request &request);
     // 기다리지 않고 변수와 값을 보인다 (모니터의 SQL_ID에서 연 탭: DB가 잡아 둔 값)
     void present(const QList<BindVariable> &variables, const QHash<QString, SqlBinds::Value> &known, const QString &note);
 

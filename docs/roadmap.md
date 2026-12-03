@@ -68,6 +68,10 @@
   넘어온 접속 정보와 같은 DB·계정의 저장된 연결이 있으면 그 연결로, 없으면 새로 저장(비밀번호는 저장하지 않음)해서 바로 접속한다. 서비스 이름처럼 꼭 필요한 값이 없으면 연결 편집 창에서 채운다. Chakra Max 실행 인자 예는 README에 있다. Oracle sysdba·sysoper 접속은 아직 없다. 게이트웨이가 SSL 없이 중계하는 MySQL 8(caching_sha2_password)은 서버 로그인 캐시가 비면 "Public Key Retrieval is not allowed"로 접속하지 못하던 것을 MySQL·MariaDB 드라이버 모두 `allowPublicKeyRetrieval`로 서버 공개 키를 받아 접속하게 했다 (엔진 테스트: FLUSH PRIVILEGES 뒤 sslMode=DISABLED 로그인).
 - [x] IP로 적은 MySQL 접속이 사내망에서 시간 초과로 실패하던 것 (MySQL 드라이버 8.4.0 → 9.7.0)
   Connector/J 8.4.0~9.1.0은 로그인한 뒤 서버 IP를 역방향 DNS로 조회한다(MySQL Bug #115586). 역방향 조회가 응답하지 않는 망에서는 조회가 15초쯤 걸려 DBaro의 접속 제한 시간(연결 시간 제한 + 5초)을 넘었다. MariaDB 드라이버는 이 조회를 하지 않아 같은 DB에 붙었다. 9.2.0부터는 OpenTelemetry를 쓸 때만 조회한다. 역방향 조회가 15초 걸리는 주소로 붙여 8.4.0은 15.6초, 9.7.0은 0.55초. 이미 받아 둔 8.4.0 jar는 쓰지 않고 첫 MySQL 연결 때 9.7.0을 새로 받는다(폐쇄망 jar 목록도 고침).
+- [x] 맨 위에 여러 줄 `/* */` 주석이 있는 SQL*Plus 스크립트가 CLI에서 실행되지 않던 것
+  한 줄씩 받는 CLI가 `/*` 줄만 보고 "주석뿐인 문장"이 끝났다고 여겨, 주석 안의 줄부터 다음 `;`까지를 한 문장으로 묶었다. 그래서 ACCEPT·VARIABLE·EXEC가 실행되지 않고 `&이름`을 따로 묻거나 "Bind variable ... not declared"로 실패했다. 이제 `SqlSplitter::split`이 닫히지 않은 `/*` 주석을 알려 주고, CLI는 주석이 닫힐 때까지 다음 줄을 명령이나 문장으로 보지 않는다(`dbaro_splitter_tests`, 개발용 Oracle에서 CRLF·탭 구분 스크립트로 확인).
+- [x] 바인드 변수 패널에서 값을 넣고 Ctrl+E(Alt+X, F5)를 누르면 실행 계획 대신 패널만 다시 열리던 것
+  패널은 Enter·Ctrl+Enter만 실행으로 받았고, 창의 Ctrl+E는 같은 패널을 다시 열어 값을 또 기다렸다. 이제 패널에서 값을 넣던 중(포커스가 패널 안)에 실행 단축키로 같은 변수를 다시 물으면(`BindPanel::askOrRun`) 넣던 값으로 바로 실행한다. 에디터에서 누르면 전처럼 값을 기다린다.
 
 ## 2차개선
 

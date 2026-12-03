@@ -275,6 +275,14 @@ if(DBARO_BUILD_TESTS)
         set_target_properties(dbaro_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_tests COMMAND dbaro_tests)
 
+        # 문장 나누기: CLI가 한 줄씩 받을 때 닫히지 않은 /* 주석 알아보기
+        qt_add_executable(dbaro_splitter_tests
+            tests/SqlSplitterTest.cpp
+        )
+        target_link_libraries(dbaro_splitter_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_splitter_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_splitter_tests COMMAND dbaro_splitter_tests)
+
         # AI 도우미: 가짜 Claude API 서버로 스트리밍·도구 루프 확인 (네트워크 밖으로 나가지 않는다)
         qt_add_executable(dbaro_ai_tests
             tests/AiAgentTest.cpp

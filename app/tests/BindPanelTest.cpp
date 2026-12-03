@@ -185,6 +185,51 @@ private slots:
         QCOMPARE(type(panel, 0)->currentData().toInt(), int(Type::Text));
     }
 
+    void runShortcutWhileTyping()
+    {
+        // 값을 넣던 패널에서 Ctrl+E·Alt+X·F5를 누르면 창이 같은 변수로 다시 묻는다(askOrRun).
+        // 그때는 다시 기다리지 않고 넣던 값으로 바로 실행한다. 예전에는 패널만 다시 열리고 실행되지 않았다.
+        QWidget window;
+        auto *layout = new QVBoxLayout(&window);
+        auto *editor = new QLineEdit(&window); // 쿼리 탭 에디터 대신
+        auto *panel = new BindPanel(&window);
+        layout->addWidget(editor);
+        layout->addWidget(panel);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+
+        Outcome waiting;
+        panel->ask(request({named(QStringLiteral("id"))}, {}, &waiting));
+        QTRY_VERIFY(field(*panel, 0)->hasFocus());
+        QTest::keyClicks(field(*panel, 0), QStringLiteral("42"));
+
+        Outcome explain;
+        panel->askOrRun(request({named(QStringLiteral("id"))}, {}, &explain));
+        QCOMPARE(explain.executed, 1);
+        QCOMPARE(explain.values.value(0).text, QStringLiteral("42"));
+        QCOMPARE(waiting.executed, 0); // 기다리던 요청은 새 요청이 대신한다
+        QCOMPARE(waiting.cancelled, 0);
+        QVERIFY(!panel->isWaiting());
+
+        // 다른 변수를 물으면 값을 기다린다 (넣던 값은 채워 둔다)
+        panel->ask(request({named(QStringLiteral("id"))}, {}, &waiting));
+        QTRY_VERIFY(field(*panel, 0)->hasFocus());
+        Outcome other;
+        panel->askOrRun(request({named(QStringLiteral("id")), named(QStringLiteral("name"))}, {}, &other));
+        QCOMPARE(other.executed, 0);
+        QVERIFY(panel->isWaiting());
+        QCOMPARE(field(*panel, 0)->text(), QStringLiteral("42"));
+
+        // 에디터에서 누르면(포커스가 패널 밖) 같은 변수라도 다시 값을 기다린다
+        editor->setFocus();
+        QTRY_VERIFY(editor->hasFocus());
+        Outcome fromEditor;
+        panel->askOrRun(request({named(QStringLiteral("id")), named(QStringLiteral("name"))}, {}, &fromEditor));
+        QCOMPARE(fromEditor.executed, 0);
+        QVERIFY(panel->isWaiting());
+    }
+
     void closingCancels()
     {
         BindPanel panel;

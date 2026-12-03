@@ -45,7 +45,9 @@ struct SqlStatement
 // 방언 규칙에 따라 스크립트를 실행 단위 문장으로 나눈다.
 // 문자열, 인용 식별자, 주석 안의 구분자는 무시한다.
 namespace SqlSplitter {
-QList<SqlStatement> split(const QString &script, SqlDialect dialect);
+// openComment: 스크립트가 닫히지 않은 /* 주석 안에서 끝나면 true.
+// 한 줄씩 받는 CLI가 주석이 닫힐 때까지 다음 줄을 명령이나 문장으로 보지 않는 데 쓴다.
+QList<SqlStatement> split(const QString &script, SqlDialect dialect, bool *openComment = nullptr);
 
 // 커서 위치에서 실행할 문장의 인덱스. 문장 사이 빈 곳이면 바로 앞 문장, 문장이 없으면 -1.
 int statementIndexAt(const QList<SqlStatement> &statements, int position);

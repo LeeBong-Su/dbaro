@@ -91,9 +91,11 @@ bool isLineCommand(QStringView word)
 
 } // namespace
 
-QList<SqlStatement> SqlSplitter::split(const QString &s, SqlDialect dialect)
+QList<SqlStatement> SqlSplitter::split(const QString &s, SqlDialect dialect, bool *openComment)
 {
     QList<SqlStatement> result;
+    if (openComment)
+        *openComment = false;
     const int n = s.size();
     const bool oracle = dialect == SqlDialect::Oracle;
     const bool mysql = dialect == SqlDialect::MySql;
@@ -184,6 +186,8 @@ QList<SqlStatement> SqlSplitter::split(const QString &s, SqlDialect dialect)
         if (c == u'/' && next == u'*') {
             markStart(i);
             const int close = s.indexOf(QStringLiteral("*/"), i + 2);
+            if (close < 0 && openComment)
+                *openComment = true;
             i = close < 0 ? n : close + 2;
             continue;
         }

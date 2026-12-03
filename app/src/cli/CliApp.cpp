@@ -1010,7 +1010,10 @@ bool CliApp::isComplete(const QString &buffer) const
                                              QRegularExpression::CaseInsensitiveOption);
     if (m_dialect != SqlDialect::MySql && describe.match(buffer).hasMatch())
         return true;
-    const QList<SqlStatement> statements = SqlSplitter::split(buffer, m_dialect);
+    bool openComment = false;
+    const QList<SqlStatement> statements = SqlSplitter::split(buffer, m_dialect, &openComment);
+    if (openComment)
+        return false; // /* 주석이 아직 닫히지 않았다 (여러 줄 주석)
     if (statements.isEmpty())
         return true; // 주석뿐
     const SqlStatement &last = statements.last();
@@ -1083,8 +1086,9 @@ void CliApp::handleLine(const QString &rawLine, QString *buffer, int lineNumber,
     line.remove(u'\r');
     const QString trimmed = line.trimmed();
 
-    // 문장 첫머리(비었거나 주석뿐)에서만 명령으로 본다
-    if (SqlSplitter::split(withDelimiter(*buffer), m_dialect).isEmpty()) {
+    // 문장 첫머리(비었거나 주석뿐)에서만 명령으로 본다. 닫히지 않은 /* 주석 안의 줄은 주석이다
+    bool openComment = false;
+    if (SqlSplitter::split(withDelimiter(*buffer), m_dialect, &openComment).isEmpty() && !openComment) {
         if (trimmed.isEmpty() || (trimmed == u"/" && m_dialect == SqlDialect::Oracle)) {
             done(true); // 빈 줄, 문장 뒤의 남는 / 는 건너뛴다
             return;
