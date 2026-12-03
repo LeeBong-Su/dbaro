@@ -356,5 +356,21 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_schema_compare_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_schema_compare_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_schema_compare_tests COMMAND dbaro_schema_compare_tests)
+
+        # 연결 관리 창: Add로 만들고 비워 둔 연결은 저장할 때 버리기
+        qt_add_executable(dbaro_connection_dialog_tests
+            tests/ConnectionDialogTest.cpp
+        )
+        target_link_libraries(dbaro_connection_dialog_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_connection_dialog_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_connection_dialog_tests COMMAND dbaro_connection_dialog_tests)
+
+        # 연결 선택 창: 목록 오른쪽 클릭 메뉴, Ctrl+N 새 연결
+        qt_add_executable(dbaro_launcher_tests
+            tests/LauncherWindowTest.cpp
+        )
+        target_link_libraries(dbaro_launcher_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_launcher_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_launcher_tests COMMAND dbaro_launcher_tests)
     endif()
 endif()

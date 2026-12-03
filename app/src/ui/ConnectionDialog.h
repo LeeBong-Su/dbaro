@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QList>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 
 class EngineClient;
@@ -66,11 +67,15 @@ private:
 
     DbType currentType() const;
     QString uniqueName(const QString &base) const;
+    bool isLeftBlank(int row) const;
     bool validate(QString *message, int *badRow) const;
+    void dropLeftBlank();
 
     QList<ConnectionProfile> m_profiles;
     QHash<QString, QString> m_pendingPasswords;
     QStringList m_removedIds;
+    // Add로 만들고 아직 아무것도 넣지 않은 연결. 다른 연결로 옮겨 가 두고 왔으면 저장하지 않는다
+    QSet<QString> m_untouchedIds;
     int m_currentRow = -1;
     bool m_loading = false;
 

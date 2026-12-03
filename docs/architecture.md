@@ -88,7 +88,7 @@ Oracle 세션은 V$SESSION에서 DBaro 것으로 알아볼 수 있게 PROGRAM(`v
 배치는 IntelliJ 계열 IDE의 사용 방식을 참고하되, 아이콘과 색상은 DBaro 자체로 만든다.
 
 - 창 구성(`AppController`): IntelliJ의 프로젝트 창처럼 연결마다 창이 하나다
-  - 시작하면 연결 선택 창(`LauncherWindow`): 저장된 연결을 최근에 연 순서로 보여 주고(검색, DB 종류, 주소, 환경, 열린 창 표시) 새 연결 만들기·편집도 한다. 연결을 열면 숨는다. Esc는 검색어가 있으면 지우고, 없으면 닫기 단추처럼 닫는다(연결 창이 없으면 DBaro가 끝난다)
+  - 시작하면 연결 선택 창(`LauncherWindow`): 저장된 연결을 최근에 연 순서로 보여 주고(검색, DB 종류, 주소, 환경, 열린 창 표시) 새 연결 만들기(Ctrl+N, 창 어디서나)·편집도 한다. 목록 오른쪽 클릭: 연결 위에서는 Open·Edit...(그 연결을 고른 연결 창)·New Connection..., 빈 곳에서는 New Connection.... 연결을 열면 숨는다. Esc는 검색어가 있으면 지우고, 없으면 닫기 단추처럼 닫는다(연결 창이 없으면 DBaro가 끝난다)
   - 연결 창(`MainWindow`): 제목은 `연결 이름 — DBaro`, 창 테두리는 환경 색(운영은 빨강, Windows 11). 창 안의 탭과 탐색기는 모두 그 연결만 쓴다. 다른 연결은 Database → Connections...(Ctrl+Alt+O)로 새 창에 연다. 같은 연결을 다시 고르면 열린 창을 앞으로 가져온다
   - 마지막 연결 창을 닫으면 선택 창으로 돌아가고, 선택 창까지 닫으면(또는 File → Exit) 끝난다. 선택 창의 설정으로 지난번에 열려 있던 연결 창들을 시작할 때 다시 열 수 있다
   - 다른 프로그램에서 바로 접속(`core/LaunchRequest`, `AppController::connectFromArguments`): `dbaro.exe --connect --type= --host= --port= --db= --user= --password= [--role=] [--name=]`. DB 접근 제어 솔루션의 접속 단추처럼 접속 정보를 넘기면 같은 DB·계정(종류(MySQL·MariaDB는 서로 같은 것으로), 호스트, 포트, 계정(Oracle·Tibero는 대소문자 무시), 서비스 이름·DB)의 저장된 연결을 찾아(여럿이면 최근에 연 것) 그 창을 연다. 없으면 새로 저장하고(`savePassword` 끔) 바로 접속하고, 종류를 모르거나(포트로도 짐작하지 못하면) 꼭 필요한 서비스 이름이 없으면 연결 편집 창에서 채우게 한다(취소하면 만든 연결을 지운다). 넘어온 비밀번호는 이번 실행의 비밀번호(`passwordFor`가 저장한 비밀번호보다 먼저 쓴다)로만 둔다. 값은 `--이름=값` 꼴만 받아 빈 값이 다음 인자를 먹지 않게 하고, 바뀌지 않은 템플릿 자리(`<%database%>`)와 남은 따옴표를 지운다. 지원하지 않는 DB(MongoDB, SQL Server 등)는 안내하고, Oracle sysdba·sysoper는 아직 일반 세션으로 접속한다고 알린다. MySQL·MariaDB 접속은 `allowPublicKeyRetrieval`을 켠다: 게이트웨이처럼 SSL 없이 중계되는 MySQL 8 caching_sha2_password 계정은 서버 로그인 캐시가 비면 비밀번호를 서버 공개 키로 암호화해 보내야 한다(`Connector`)

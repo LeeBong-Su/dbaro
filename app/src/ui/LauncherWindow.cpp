@@ -5,6 +5,7 @@
 #include "MainWindow.h"
 #include "UiHelpers.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -130,17 +131,18 @@ LauncherWindow::LauncherWindow(AppController *app, QWidget *parent)
     connect(m_list, &QTreeWidget::itemActivated, this, &LauncherWindow::openSelected);
     connect(m_list, &QTreeWidget::currentItemChanged, this, &LauncherWindow::updateButtons);
     connect(m_open, &QPushButton::clicked, this, &LauncherWindow::openSelected);
-    connect(newButton, &QPushButton::clicked, this, [this] { m_app->newConnection(this); });
-    connect(m_edit, &QPushButton::clicked, this, [this] {
-        QString selected;
-        if (m_app->editConnections(this, false, selectedId(), &selected)) {
-            refresh();
-            for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
-                if (m_list->topLevelItem(i)->data(0, kIdRole).toString() == selected)
-                    m_list->setCurrentItem(m_list->topLevelItem(i));
-            }
-        }
-    });
+
+    // Ctrl+N: 창 어디서나 (검색란·목록·단추) 새 연결. 목록 오른쪽 클릭 메뉴에도 같은 동작으로 넣는다
+    m_newConnectionAction = new QAction(Icons::get(QStringLiteral("connection-add")), tr("New Connection..."), this);
+    m_newConnectionAction->setObjectName(QStringLiteral("launcherNewConnection"));
+    m_newConnectionAction->setShortcut(QKeySequence::New);
+    addAction(m_newConnectionAction);
+    connect(m_newConnectionAction, &QAction::triggered, this, [this] { m_app->newConnection(this); });
+    connect(newButton, &QPushButton::clicked, m_newConnectionAction, &QAction::trigger);
+    connect(m_edit, &QPushButton::clicked, this, &LauncherWindow::editSelected);
+
+    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_list, &QTreeWidget::customContextMenuRequested, this, &LauncherWindow::showListMenu);
     connect(m_reopen, &QCheckBox::toggled, m_app, &AppController::setReopenAtStartup);
     connect(m_app, &AppController::connectionsChanged, this, &LauncherWindow::refresh);
     connect(m_app, &AppController::windowsChanged, this, &LauncherWindow::refresh);
@@ -324,6 +326,35 @@ void LauncherWindow::openSelected()
     const QString id = selectedId();
     if (!id.isEmpty())
         m_app->openConnection(id);
+}
+
+void LauncherWindow::editSelected()
+{
+    QString selected;
+    if (m_app->editConnections(this, false, selectedId(), &selected)) {
+        refresh();
+        for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+            if (m_list->topLevelItem(i)->data(0, kIdRole).toString() == selected)
+                m_list->setCurrentItem(m_list->topLevelItem(i));
+        }
+    }
+}
+
+// 연결 위: Open(두 번 클릭·Enter와 같아 굵게), Edit..., New Connection... / 빈 곳: New Connection...
+void LauncherWindow::showListMenu(const QPoint &pos)
+{
+    QMenu menu(this);
+    if (QTreeWidgetItem *item = m_list->itemAt(pos)) {
+        m_list->setCurrentItem(item);
+        QAction *open = menu.addAction(tr("Open"), this, &LauncherWindow::openSelected);
+        QFont font = open->font();
+        font.setBold(true);
+        open->setFont(font);
+        menu.addAction(tr("Edit..."), this, &LauncherWindow::editSelected);
+        menu.addSeparator();
+    }
+    menu.addAction(m_newConnectionAction);
+    menu.exec(m_list->viewport()->mapToGlobal(pos));
 }
 
 bool LauncherWindow::eventFilter(QObject *watched, QEvent *event)

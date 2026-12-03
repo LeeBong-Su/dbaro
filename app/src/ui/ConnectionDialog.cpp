@@ -21,6 +21,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTabWidget>
@@ -107,6 +108,7 @@ QWidget *ConnectionDialog::createGeneralPage()
     m_generalForm = new QFormLayout(page);
 
     m_name = new QLineEdit(page);
+    m_name->setObjectName(QStringLiteral("connectionName"));
 
     m_type = new QComboBox(page);
     for (DbType type : Db::allTypes())
@@ -314,6 +316,7 @@ void ConnectionDialog::accept()
         showMessage(message, true);
         return;
     }
+    dropLeftBlank();
     QDialog::accept();
 }
 
@@ -322,6 +325,7 @@ void ConnectionDialog::addConnection()
     ConnectionProfile profile = ConnectionProfile::create(DbType::Oracle);
     profile.name = uniqueName(tr("New connection"));
     m_profiles.append(profile);
+    m_untouchedIds.insert(profile.id);
 
     m_list->addItem(new QListWidgetItem);
     refreshListItem(m_profiles.size() - 1);
@@ -420,6 +424,7 @@ void ConnectionDialog::onFormEdited()
 {
     if (m_loading || m_currentRow < 0)
         return;
+    m_untouchedIds.remove(m_profiles[m_currentRow].id);
     storeForm();
     refreshListItem(m_currentRow);
     updateUrlPreview();
@@ -581,10 +586,19 @@ QString ConnectionDialog::uniqueName(const QString &base) const
     }
 }
 
+// Add로 만들고 아무것도 넣지 않은 채 다른 연결로 옮겨 간 행. 저장할 때 검사하지 않고 버린다.
+// 지금 보고 있는 빈 연결은 버리지 않고 무엇이 빠졌는지 알려 준다.
+bool ConnectionDialog::isLeftBlank(int row) const
+{
+    return row != m_currentRow && m_untouchedIds.contains(m_profiles[row].id);
+}
+
 bool ConnectionDialog::validate(QString *message, int *badRow) const
 {
     QSet<QString> names;
     for (int row = 0; row < m_profiles.size(); ++row) {
+        if (isLeftBlank(row))
+            continue;
         const ConnectionProfile &profile = m_profiles[row];
         const QString label = profile.name.isEmpty() ? tr("(unnamed)") : profile.name;
         auto fail = [&](const QString &text) {
@@ -608,4 +622,26 @@ bool ConnectionDialog::validate(QString *message, int *badRow) const
             return fail(tr("Select the Tibero JDBC driver (.jar) on the Advanced tab."));
     }
     return true;
+}
+
+void ConnectionDialog::dropLeftBlank()
+{
+    const QString selected = selectedId();
+    const QSignalBlocker blocker(m_list); // 닫는 중이라 폼을 다시 불러오지 않는다
+    for (int row = m_profiles.size() - 1; row >= 0; --row) {
+        if (!isLeftBlank(row))
+            continue;
+        m_pendingPasswords.remove(m_profiles[row].id);
+        m_profiles.removeAt(row);
+        delete m_list->takeItem(row);
+    }
+    m_untouchedIds.clear();
+    m_currentRow = -1;
+    for (int row = 0; row < m_profiles.size(); ++row) {
+        if (m_profiles[row].id == selected) {
+            m_currentRow = row;
+            m_list->setCurrentRow(row);
+            break;
+        }
+    }
 }

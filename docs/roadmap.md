@@ -72,6 +72,10 @@
   한 줄씩 받는 CLI가 `/*` 줄만 보고 "주석뿐인 문장"이 끝났다고 여겨, 주석 안의 줄부터 다음 `;`까지를 한 문장으로 묶었다. 그래서 ACCEPT·VARIABLE·EXEC가 실행되지 않고 `&이름`을 따로 묻거나 "Bind variable ... not declared"로 실패했다. 이제 `SqlSplitter::split`이 닫히지 않은 `/*` 주석을 알려 주고, CLI는 주석이 닫힐 때까지 다음 줄을 명령이나 문장으로 보지 않는다(`dbaro_splitter_tests`, 개발용 Oracle에서 CRLF·탭 구분 스크립트로 확인).
 - [x] 바인드 변수 패널에서 값을 넣고 Ctrl+E(Alt+X, F5)를 누르면 실행 계획 대신 패널만 다시 열리던 것
   패널은 Enter·Ctrl+Enter만 실행으로 받았고, 창의 Ctrl+E는 같은 패널을 다시 열어 값을 또 기다렸다. 이제 패널에서 값을 넣던 중(포커스가 패널 안)에 실행 단축키로 같은 변수를 다시 물으면(`BindPanel::askOrRun`) 넣던 값으로 바로 실행한다. 에디터에서 누르면 전처럼 값을 기다린다.
+- [x] New Connection으로 연결 창을 연 뒤 다른 연결을 Duplicate하고 Save하면 "New connection: Service name is required"로 저장되지 않던 것
+  창이 열리며 만든 빈 "New connection"도 저장할 때 검사했다. 이제 Add로 만들고 아무것도 넣지 않은 채 다른 연결로 옮겨 간 연결은 검사하지 않고 버린다. 빈 연결을 보고 있는 채로 Save하면 전처럼 무엇이 빠졌는지 알려 주고, 무엇이든 넣었으면 다른 연결로 옮겨 가도 검사한다(`dbaro_connection_dialog_tests`).
+- [x] 연결 선택 창 목록 오른쪽 클릭 메뉴(Open·Edit...·New Connection...), Ctrl+N으로 새 연결
+  Edit... 단추는 지금 고른 연결로 연결 창을 열지만, 오른쪽 클릭한 행을 바로 고쳐 열 방법이 없었다. 이제 오른쪽 클릭한 연결을 골라 Open·Edit...을 하고, 빈 곳에서는 New Connection...만 보인다. Ctrl+N은 검색란·목록·단추 어디서나 New Connection 단추와 같다(`dbaro_launcher_tests`).
 
 ## 2차개선
 
