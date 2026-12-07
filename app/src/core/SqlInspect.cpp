@@ -907,6 +907,14 @@ int Inspector::scan(int b, int i, int end, Mode mode)
             break;
         if (depth == 0 && mode == Mode::Clause && word(i, "ORDER") && m_blocks[b].orderBy < 0)
             m_blocks[b].orderBy = i;
+        // PostgreSQL·MySQL의 FOR UPDATE|SHARE OF 뒤는 테이블(별칭) 이름이라 컬럼이 아니다 (Oracle은 컬럼)
+        if (depth == 0 && mode == Mode::Clause && m_dialect != SqlDialect::Oracle && word(i, "OF")
+            && (word(i - 1, "UPDATE") || word(i - 1, "SHARE"))) {
+            ++i;
+            while (i < end && (isName(i) || punct(i, '.') || punct(i, ',')))
+                ++i;
+            continue;
+        }
         if (token.isName() && mode != Mode::Skip) {
             i = takeRef(b, i, mode, depth);
             continue;

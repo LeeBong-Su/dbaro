@@ -200,6 +200,33 @@ private slots:
         QCOMPARE(check(QStringLiteral("SELECT salry FROM emp"), SqlDialect::Generic), QString());
     }
 
+    // SELECT ... FOR UPDATE: 'WHERE 없는 UPDATE'로 보지 않고, 잠금 옵션 낱말을 컬럼으로 보지 않는다
+    void forUpdate()
+    {
+        const SqlDialect oracle = SqlDialect::Oracle;
+        const SqlDialect pg = SqlDialect::PostgreSql;
+        const SqlDialect mysql = SqlDialect::MySql;
+        // Oracle: OF 뒤는 컬럼
+        QCOMPARE(check(QStringLiteral("SELECT emp_name FROM emp FOR UPDATE"), oracle), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_name FROM emp WHERE emp_id = 1 FOR UPDATE NOWAIT"), oracle), QString());
+        QCOMPARE(check(QStringLiteral("SELECT e.emp_name FROM emp e WHERE e.emp_id = 1 FOR UPDATE OF e.salary WAIT 5"), oracle), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp FOR UPDATE OF salary, job SKIP LOCKED"), oracle), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp FOR UPDATE OF salry"), oracle), QStringLiteral("column:salry"));
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp e FOR UPDATE OF e.salry"), oracle), QStringLiteral("column:salry"));
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp WHERE bogus = 1 FOR UPDATE"), oracle), QStringLiteral("column:bogus"));
+        // PostgreSQL·MySQL: OF 뒤는 테이블(별칭)
+        QCOMPARE(check(QStringLiteral("select e.emp_id from emp e join dept d on d.dept_id = e.dept_id for update of e nowait"), pg),
+                 QString());
+        QCOMPARE(check(QStringLiteral("select emp_id from emp for no key update skip locked"), pg), QString());
+        QCOMPARE(check(QStringLiteral("select emp_id from emp for share of emp"), pg), QString());
+        QCOMPARE(check(QStringLiteral("select emp_id from emp for key share"), pg), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp e FOR UPDATE OF e SKIP LOCKED"), mysql), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp LOCK IN SHARE MODE"), mysql), QString());
+        QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp FOR SHARE NOWAIT"), mysql), QString());
+        // 서브쿼리·UNION 뒤
+        QCOMPARE(check(QStringLiteral("SELECT * FROM (SELECT emp_id FROM emp) x FOR UPDATE"), oracle), QString());
+    }
+
     void suggestsFixes()
     {
         const QString sql = QStringLiteral("SELECT e.emp_nmae FROM emp e");
