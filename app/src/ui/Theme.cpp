@@ -302,3 +302,13 @@ QColor Theme::warningTextColor()
 {
     return g_current == Kind::Dark ? QColor(0xf0, 0xa0, 0x4b) : QColor(0xb8, 0x4a, 0x00);
 }
+
+QColor Theme::errorUnderlineColor()
+{
+    return g_current == Kind::Dark ? QColor(0xf1, 0x4c, 0x4c) : QColor(0xe5, 0x14, 0x00);
+}
+
+QColor Theme::warningUnderlineColor()
+{
+    return g_current == Kind::Dark ? QColor(0xcc, 0xa7, 0x00) : QColor(0xbf, 0x88, 0x03);
+}

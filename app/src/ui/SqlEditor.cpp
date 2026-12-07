@@ -6,6 +6,7 @@
 #include "FontZoom.h"
 #include "ScrollHelpers.h"
 #include "SqlHighlighter.h"
+#include "SqlInspector.h"
 
 #include <QClipboard>
 #include <QContextMenuEvent>
@@ -19,6 +20,7 @@
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTimer>
+#include <QToolTip>
 #include <QWheelEvent>
 
 namespace {
@@ -104,6 +106,7 @@ SqlEditor::SqlEditor(QWidget *parent)
     m_highlighter = new SqlHighlighter(document());
     enableShiftWheelHorizontalScroll(this);
     m_completer = new SqlCompleter(this);
+    m_inspector = new SqlInspector(this);
     m_highlighter->setDarkTheme(isDark(palette()));
 
     m_parseTimer = new QTimer(this);
@@ -130,6 +133,7 @@ void SqlEditor::setDialect(SqlDialect dialect)
     m_dialect = dialect;
     m_highlighter->setDialect(dialect);
     reparse();
+    m_inspector->schedule(0);
 }
 
 QList<SqlStatement> SqlEditor::statements()
@@ -252,6 +256,14 @@ void SqlEditor::updateExtraSelections()
         selections.append(line);
     }
 
+    for (const InspectionMark &mark : std::as_const(m_inspectionMarks)) {
+        QTextEdit::ExtraSelection selection;
+        selection.cursor = mark.cursor;
+        selection.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+        selection.format.setUnderlineColor(mark.warning ? Theme::warningUnderlineColor() : Theme::errorUnderlineColor());
+        selections.append(selection);
+    }
+
     for (const QTextCursor &mark : std::as_const(m_wordMarks)) {
         QTextEdit::ExtraSelection selection;
         selection.cursor = mark;
@@ -279,6 +291,38 @@ void SqlEditor::updateExtraSelections()
     }
 
     setExtraSelections(selections);
+}
+
+void SqlEditor::setInspectionMarks(const QList<InspectionMark> &marks)
+{
+    if (marks.isEmpty() && m_inspectionMarks.isEmpty())
+        return;
+    m_inspectionMarks = marks;
+    updateExtraSelections();
+}
+
+bool SqlEditor::viewportEvent(QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip) {
+        auto *help = static_cast<QHelpEvent *>(event);
+        // 마우스 아래 글자 (줄 끝 너머 빈 곳이면 줄 끝이라 표시 범위 밖이다)
+        const int position = cursorForPosition(help->pos()).position();
+        QStringList messages;
+        for (const InspectionMark &mark : std::as_const(m_inspectionMarks)) {
+            if (mark.cursor.selectionStart() <= position && position < mark.cursor.selectionEnd()
+                && !messages.contains(mark.message))
+                messages << mark.message;
+        }
+        if (messages.isEmpty()) {
+            QToolTip::hideText();
+            event->ignore();
+        } else {
+            QToolTip::showText(help->globalPos(), messages.join(u'\n') + QStringLiteral("\n") + tr("Alt+Enter: quick fixes"),
+                               viewport());
+        }
+        return true;
+    }
+    return QPlainTextEdit::viewportEvent(event);
 }
 
 void SqlEditor::setSearchMatches(const QList<QTextCursor> &matches, int current)
@@ -409,6 +453,10 @@ void SqlEditor::keyPressEvent(QKeyEvent *event)
         return;
     if (event->key() == Qt::Key_Space && (event->modifiers() & Qt::ControlModifier)) {
         m_completer->trigger(true);
+        return;
+    }
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && event->modifiers() == Qt::AltModifier) {
+        m_inspector->showQuickFixes(); // 빠른 수정·리팩토링
         return;
     }
     if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier && !m_wordMarks.isEmpty()
@@ -685,6 +733,13 @@ void SqlEditor::contextMenuEvent(QContextMenuEvent *event)
 QMenu *SqlEditor::createEditorContextMenu(const QPoint &position)
 {
     QMenu *menu = createStandardContextMenu(position);
+    // 그 자리의 빠른 수정·리팩토링을 맨 위에
+    const QList<QAction *> fixes = m_inspector->actionsAt(cursorForPosition(position).position(), menu);
+    if (!fixes.isEmpty() && !menu->actions().isEmpty()) {
+        QAction *first = menu->actions().first();
+        menu->insertActions(first, fixes);
+        menu->insertSeparator(first);
+    }
     const bool canChange = !isReadOnly() && hasSelectedText();
     auto *upper = new QAction(tr("To Uppercase"), menu);
     upper->setObjectName(QStringLiteral("toUppercase"));

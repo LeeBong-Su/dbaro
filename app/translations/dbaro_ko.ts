@@ -1649,15 +1649,21 @@ Names without a database, completion, DDL and DESC use it.</source>
     </message>
     <message numerus="yes">
         <source>Difference %1 of %2 · %n line(s)</source>
-        <translation><numerusform>차이 %1/%2 · %n줄</numerusform></translation>
+        <translation>
+            <numerusform>차이 %1/%2 · %n줄</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n difference(s)</source>
-        <translation><numerusform>차이 %n곳</numerusform></translation>
+        <translation>
+            <numerusform>차이 %n곳</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n line(s)</source>
-        <translation><numerusform>%n줄</numerusform></translation>
+        <translation>
+            <numerusform>%n줄</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -2456,6 +2462,10 @@ Cross-platform database tool.</source>
     <message>
         <source>&amp;View</source>
         <translation>보기(&amp;V)</translation>
+    </message>
+    <message>
+        <source>Inspect SQL</source>
+        <translation>SQL 검사</translation>
     </message>
     <message>
         <source>Theme</source>
@@ -6035,7 +6045,9 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     </message>
     <message numerus="yes">
         <source>%n change(s)</source>
-        <translation><numerusform>변경 %n개</numerusform></translation>
+        <translation>
+            <numerusform>변경 %n개</numerusform>
+        </translation>
     </message>
     <message>
         <source>No objects to compare.</source>
@@ -6154,12 +6166,78 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
 <context>
     <name>SqlEditor</name>
     <message>
+        <source>Alt+Enter: quick fixes</source>
+        <translation>Alt+Enter: 빠른 수정</translation>
+    </message>
+    <message>
         <source>To Uppercase</source>
         <translation>대문자로</translation>
     </message>
     <message>
         <source>To Lowercase</source>
         <translation>소문자로</translation>
+    </message>
+</context>
+<context>
+    <name>SqlInspect</name>
+    <message>
+        <source>Table or view %1 does not exist, or you have no privilege to read it.</source>
+        <translation>테이블이나 뷰 %1이(가) 없거나 읽을 권한이 없습니다.</translation>
+    </message>
+    <message>
+        <source>subquery</source>
+        <translation>서브쿼리</translation>
+    </message>
+    <message>
+        <source>Change to %1</source>
+        <translation>%1(으)로 바꾸기</translation>
+    </message>
+    <message>
+        <source>%1 has no column %2.</source>
+        <translation>%1에 %2 컬럼이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Qualify as %1</source>
+        <translation>%1(으)로 한정</translation>
+    </message>
+    <message>
+        <source>Column %1 is in more than one table: %2.</source>
+        <translation>%1 컬럼이 여러 테이블에 있습니다: %2.</translation>
+    </message>
+    <message>
+        <source>Column %1 is not in %2.</source>
+        <translation>%1 컬럼이 %2에 없습니다.</translation>
+    </message>
+    <message>
+        <source>Expand %1.* into column list</source>
+        <translation>%1.*를 컬럼 목록으로 펼치기</translation>
+    </message>
+    <message>
+        <source>Expand * into column list</source>
+        <translation>*를 컬럼 목록으로 펼치기</translation>
+    </message>
+    <message>
+        <source>Add alias %1 to %2</source>
+        <translation>%2에 별칭 %1 붙이기</translation>
+    </message>
+    <message>
+        <source>Qualify columns with table aliases</source>
+        <translation>컬럼 앞에 테이블 별칭 붙이기</translation>
+    </message>
+    <message>
+        <source>UPDATE without WHERE changes every row.</source>
+        <translation>WHERE 없는 UPDATE는 모든 행을 바꿉니다.</translation>
+    </message>
+    <message>
+        <source>DELETE without WHERE deletes every row.</source>
+        <translation>WHERE 없는 DELETE는 모든 행을 지웁니다.</translation>
+    </message>
+</context>
+<context>
+    <name>SqlInspector</name>
+    <message>
+        <source>No quick fixes here.</source>
+        <translation>여기에는 빠른 수정이 없습니다.</translation>
     </message>
 </context>
 <context>

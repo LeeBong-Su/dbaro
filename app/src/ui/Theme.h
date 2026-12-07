@@ -20,5 +20,7 @@ QColor editedCellColor();   // 결과 편집: 고친 셀
 QColor insertedRowColor();  // 결과 편집: 추가한 행
 QColor deletedRowColor();   // 결과 편집: 지울 행
 QColor warningTextColor();  // 눈여겨볼 값 (실제 계획에서 예상과 크게 다른 행 수)
+QColor errorUnderlineColor();   // SQL 검사: 오류 물결 밑줄 (없는 테이블·컬럼)
+QColor warningUnderlineColor(); // SQL 검사: 경고 물결 밑줄 (WHERE 없는 UPDATE·DELETE)
 
 } // namespace Theme

@@ -1,5 +1,10 @@
-// SQL 에디터: 고른 글자를 대문자로·소문자로 (오른쪽 클릭 메뉴, Ctrl+Shift+U·L, 세로 선택)
+// SQL 에디터: 고른 글자를 대문자로·소문자로 (오른쪽 클릭 메뉴, Ctrl+Shift+U·L, 세로 선택),
+// SQL 검사의 밑줄과 빠른 수정 (연결 없이 볼 수 있는 것)
+#include "core/ConnectSpec.h"
+#include "ipc/EngineClient.h"
+#include "ui/MetadataService.h"
 #include "ui/SqlEditor.h"
+#include "ui/SqlInspector.h"
 
 #include <QAction>
 #include <QMenu>
@@ -125,6 +130,122 @@ private slots:
         delete menu;
         editor.changeCase(false);
         QCOMPARE(editor.toPlainText(), QStringLiteral("SELECT 1 from dual"));
+    }
+
+    void inspection()
+    {
+        SqlEditor editor;
+        editor.setDialect(SqlDialect::Oracle);
+        editor.setPlainText(QStringLiteral("select * from (select 1 a, 2 b from dual) x;\ndelete from emp;"));
+        editor.inspector()->inspectNow();
+        // 연결이 없으면 테이블은 묻지 않고 WHERE 없는 DELETE만 경고한다
+        QCOMPARE(editor.inspectionMarks().size(), 1);
+        const SqlEditor::InspectionMark mark = editor.inspectionMarks().first();
+        QVERIFY(mark.warning);
+        QVERIFY2(mark.message.contains(QStringLiteral("DELETE")), qPrintable(mark.message));
+        QVERIFY(mark.cursor.selectionStart() > int(editor.toPlainText().indexOf(u';')));
+
+        // * 자리의 빠른 수정: 서브쿼리의 컬럼으로 펼치고, 실행 취소 한 번에 되돌아간다
+        QMenu menu;
+        QAction *expand = nullptr;
+        for (QAction *a : editor.inspector()->actionsAt(7, &menu)) {
+            if (a->text().startsWith(QStringLiteral("Expand")))
+                expand = a;
+        }
+        QVERIFY(expand);
+        expand->trigger();
+        QVERIFY2(editor.toPlainText().startsWith(QStringLiteral("select a, b from (select 1 a, 2 b from dual) x;")),
+                 qPrintable(editor.toPlainText()));
+        editor.undo();
+        QCOMPARE(editor.toPlainText(), QStringLiteral("select * from (select 1 a, 2 b from dual) x;\ndelete from emp;"));
+
+        // 일반 SQL은 검사하지 않고 고칠 것도 없다
+        editor.setDialect(SqlDialect::Generic);
+        editor.inspector()->inspectNow();
+        QVERIFY(editor.inspectionMarks().isEmpty());
+        QVERIFY(editor.inspector()->actionsAt(7, &menu).isEmpty());
+    }
+
+    // 실제 엔진과 개발용 docker DB (dev/seed의 emp·dept): 엔진 metaResolve로 묻고 답이 오면 밑줄을 긋는다.
+    // DBARO_TEST_PG_USER·_PASSWORD, DBARO_TEST_ORACLE_USER·_PASSWORD(FREEPDB1)가 없으면 그 DB는 건너뛴다.
+    void inspectionOnRealDatabase_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<QString>("env");
+        QTest::addColumn<QString>("database");
+        QTest::newRow("postgres") << int(DbType::PostgreSQL) << QStringLiteral("PG") << QStringLiteral("dbaro");
+        QTest::newRow("oracle") << int(DbType::Oracle) << QStringLiteral("ORACLE") << QStringLiteral("FREEPDB1");
+    }
+
+    void inspectionOnRealDatabase()
+    {
+        QFETCH(int, type);
+        QFETCH(QString, env);
+        QFETCH(QString, database);
+        const QString user = qEnvironmentVariable(qPrintable(QStringLiteral("DBARO_TEST_%1_USER").arg(env)));
+        const QString password = qEnvironmentVariable(qPrintable(QStringLiteral("DBARO_TEST_%1_PASSWORD").arg(env)));
+        if (user.isEmpty())
+            QSKIP(qPrintable(QStringLiteral("DBARO_TEST_%1_USER and DBARO_TEST_%1_PASSWORD are not set").arg(env)));
+        QString program;
+        QStringList arguments;
+        QString error;
+        if (!EngineClient::locateDefault(&program, &arguments, &error))
+            QSKIP(qPrintable(error));
+        EngineClient engine;
+        engine.setCommand(program, arguments);
+        ConnectionProfile profile = ConnectionProfile::create(DbType(type));
+        profile.id = QStringLiteral("real");
+        profile.name = QStringLiteral("real");
+        profile.host = QStringLiteral("localhost");
+        profile.port = Db::defaultPort(DbType(type));
+        profile.database = database;
+        profile.user = user;
+        MetadataService metadata(&engine);
+        metadata.setSpecProvider([password](const ConnectionProfile &p, ConnectSpec *spec, bool) {
+            *spec = ConnectSpec::fromProfile(p, password, true);
+            return true;
+        });
+        metadata.setProfiles({profile});
+
+        SqlEditor editor;
+        editor.setDialect(type == int(DbType::Oracle) ? SqlDialect::Oracle : SqlDialect::PostgreSql);
+        const QString sql = QStringLiteral("select e.emp_name, e.nope from emp e;\n"
+                                           "select * from missing_tab;\n"
+                                           "select d.dept_name from dept d where d.dept_id = 1;\n"
+                                           "select * from dept;");
+        editor.setPlainText(sql);
+        editor.inspector()->setConnection(&metadata, profile.id);
+        editor.inspector()->inspectNow();
+        // 답이 오기 전에는 이름 검사를 미룬다
+        QVERIFY(editor.inspectionMarks().isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(editor.inspectionMarks().size(), 2, 60000);
+        QStringList marked;
+        for (const SqlEditor::InspectionMark &mark : editor.inspectionMarks()) {
+            QVERIFY(!mark.warning);
+            marked << mark.cursor.selectedText();
+        }
+        QCOMPARE(marked, (QStringList{QStringLiteral("nope"), QStringLiteral("missing_tab")}));
+        // DBARO_TEST_SHOT이 있으면 밑줄 그린 편집기를 그 이름(-postgres.png 등)으로 남긴다
+        const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
+        if (!shot.isEmpty()) {
+            editor.setAttribute(Qt::WA_DontShowOnScreen);
+            editor.resize(620, 160);
+            editor.show();
+            QVERIFY(editor.grab().save(QStringLiteral("%1-%2.png").arg(shot, QString::fromLatin1(QTest::currentDataTag()))));
+            editor.hide();
+        }
+
+        // 실제 컬럼으로 * 펼치기
+        QMenu menu;
+        QAction *expand = nullptr;
+        for (QAction *a : editor.inspector()->actionsAt(int(sql.lastIndexOf(u'*')), &menu)) {
+            if (a->text().startsWith(QStringLiteral("Expand")))
+                expand = a;
+        }
+        QVERIFY(expand);
+        expand->trigger();
+        QVERIFY2(editor.toPlainText().endsWith(QStringLiteral("select dept_id, dept_name, location from dept;")),
+                 qPrintable(editor.toPlainText()));
     }
 };
 

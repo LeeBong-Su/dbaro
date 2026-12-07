@@ -555,6 +555,82 @@ class Session(val id: String, private val type: String, private val connection: 
         return mapOf("columns" to columns)
     }
 
+    /**
+     * SQL 검사(앱의 SqlInspect)용: 문장에 쓴 테이블 이름 하나가 이 세션에서 무엇을 가리키는지 DB에 직접 묻는다.
+     * `SELECT * FROM 이름 WHERE 1=0`(Oracle·Tibero) / `LIMIT 0`(그 밖)을 실행해 보므로 시노님(PUBLIC 포함)·
+     * search_path·임시 테이블·권한까지 그 문장을 실행할 때와 똑같이 풀린다. 행은 읽지 않는다.
+     * [parts]는 문장에 쓴 이름 조각(스키마, 이름), [quoted]는 조각마다 따옴표로 감쌌는지.
+     * [schema]를 주면 그 스키마를 현재 스키마로 두고 묻는다(쿼리 탭이 고른 스키마). 물은 뒤에는 원래대로 돌린다.
+     * 결과 `status`: found(`columns`: 컬럼 이름들), missing(DB가 없다고 답함), unknown(다른 오류: 권한, 깨진 뷰, 시간 초과 등).
+     */
+    fun resolveTable(parts: List<String>, quoted: List<Boolean>, schema: String?): Map<String, Any?> {
+        require(parts.size in 1..3 && quoted.size == parts.size) { "A table name has one to three parts." }
+        val quote = if (usesCatalogs) '`' else '"'
+        val name = parts.indices.joinToString(".") { i ->
+            val part = parts[i]
+            require(part.isNotEmpty()) { "Empty name part" }
+            if (quoted[i]) {
+                quote + part.replace(quote.toString(), "$quote$quote") + quote
+            } else {
+                require(!part[0].isDigit() && part.all { it.isLetterOrDigit() || it == '_' || it == '$' || it == '#' }) {
+                    "Not a plain name: $part"
+                }
+                part
+            }
+        }
+        val probe = if (oracleFamily) "SELECT * FROM $name WHERE 1=0" else "SELECT * FROM $name LIMIT 0"
+        return withCurrentSchema(schema) {
+            try {
+                connection.createStatement().use { st ->
+                    runCatching { st.queryTimeout = 10 }
+                    st.executeQuery(probe).use { rs ->
+                        val meta = rs.metaData
+                        mapOf("status" to "found", "columns" to (1..meta.columnCount).map { meta.getColumnName(it) })
+                    }
+                }
+            } catch (e: java.sql.SQLException) {
+                mapOf("status" to (if (isMissingTable(e)) "missing" else "unknown"), "message" to (e.message ?: e.toString()))
+            }
+        }
+    }
+
+    private fun isMissingTable(e: java.sql.SQLException): Boolean = when {
+        // ORA-00942 table or view does not exist (볼 권한이 없을 때도 같은 오류), ORA-00980 synonym translation is no longer valid
+        type == "oracle" -> e.errorCode == 942 || e.errorCode == 980
+        // TBR-8033 Specified schema object was not found
+        type == "tibero" -> e.errorCode == 8033 || e.errorCode == -8033
+        // 42P01 undefined_table, 3F000 invalid_schema_name
+        type == "postgres" -> e.sqlState == "42P01" || e.sqlState == "3F000"
+        // 1146 Table doesn't exist, 1049 Unknown database
+        usesCatalogs -> e.errorCode == 1146 || e.errorCode == 1049
+        else -> false
+    }
+
+    /** [schema]를 잠시 현재 스키마로 두고 [work]를 실행한 뒤 원래대로 돌린다. 이미 그 스키마거나 비었으면 그대로 실행한다. */
+    private fun <T> withCurrentSchema(schema: String?, work: () -> T): T {
+        if (schema.isNullOrEmpty()) return work()
+        val current = currentSchema()
+        if (schema == current) return work()
+        // PostgreSQL은 search_path 전체를 되돌린다 (setSchema는 "스키마, public"으로 바꾼다)
+        val saved = if (type == "postgres") runCatching { queryString("SHOW search_path") }.getOrNull() else current
+        if (saved == null) return work() // 되돌릴 수 없으면(MySQL에서 고른 DB가 없음) 바꾸지 않는다
+        setSchema(schema)
+        try {
+            return work()
+        } finally {
+            runCatching {
+                if (type == "postgres") {
+                    connection.prepareStatement("SELECT set_config('search_path', ?, false)").use { st ->
+                        st.setString(1, saved)
+                        st.executeQuery().close()
+                    }
+                } else {
+                    setSchema(saved)
+                }
+            }
+        }
+    }
+
     /** 메타데이터 조회는 LIKE 패턴이므로 이름의 _ 와 % 를 이스케이프한다. */
     private fun pattern(name: String): String {
         val escape = runCatching { connection.metaData.searchStringEscape }.getOrNull()

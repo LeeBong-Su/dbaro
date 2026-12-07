@@ -52,6 +52,10 @@ qt_add_library(dbaro_lib STATIC
     src/core/SqlFormatter.h
     src/core/SqlIdentifiers.cpp
     src/core/SqlIdentifiers.h
+    src/core/SqlInspect.cpp
+    src/core/SqlInspect.h
+    src/core/SqlLexer.cpp
+    src/core/SqlLexer.h
     src/core/SchemaSync.cpp
     src/core/SchemaSync.h
     src/core/SqlRename.cpp
@@ -162,6 +166,8 @@ qt_add_library(dbaro_lib STATIC
     src/ui/SqlCompleter.h
     src/ui/SqlEditor.cpp
     src/ui/SqlEditor.h
+    src/ui/SqlInspector.cpp
+    src/ui/SqlInspector.h
     src/ui/SqlHighlighter.cpp
     src/ui/SqlHighlighter.h
     src/ui/TableDetailTab.cpp
@@ -372,5 +378,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_launcher_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_launcher_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_launcher_tests COMMAND dbaro_launcher_tests)
+
+        # SQL 검사: 없는 테이블·컬럼, 모호한 컬럼, WHERE 없는 UPDATE·DELETE, 틀린 경고를 내지 않는지, 리팩토링
+        qt_add_executable(dbaro_inspect_tests
+            tests/SqlInspectTest.cpp
+        )
+        target_link_libraries(dbaro_inspect_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_inspect_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_inspect_tests COMMAND dbaro_inspect_tests)
     endif()
 endif()

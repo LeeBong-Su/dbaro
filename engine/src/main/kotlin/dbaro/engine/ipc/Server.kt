@@ -192,6 +192,13 @@ class Server(input: InputStream, output: OutputStream, private val drivers: Driv
             "setSchema" -> withSession(id, params) { it.setSchema(params.string("schema")) }
             "metaObjects" -> withSession(id, params) { it.objects(params.string("schema")) }
             "metaColumns" -> withSession(id, params) { it.columns(params.string("schema"), params.string("table")) }
+            "metaResolve" -> withSession(id, params) {
+                it.resolveTable(
+                    (params["parts"] as? List<*>)?.map { p -> p.toString() } ?: emptyList(),
+                    (params["quoted"] as? List<*>)?.map { q -> q == true } ?: emptyList(),
+                    params.stringOrNull("schema")?.takeIf { s -> s.isNotEmpty() },
+                )
+            }
             else -> replyError(id, ErrorInfo.of("Unknown method: $method"))
         }
     }

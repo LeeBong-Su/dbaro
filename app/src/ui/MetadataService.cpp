@@ -65,8 +65,12 @@ QString MetadataService::cacheKey(const QString &profileId, const QString &metho
     for (auto it = params.constBegin(); it != params.constEnd(); ++it)
         keys << it.key().toString();
     keys.sort();
-    for (const QString &key : std::as_const(keys))
-        parts << key + u'=' + params.value(key).toVariant().toString();
+    for (const QString &key : std::as_const(keys)) {
+        const QCborValue value = params.value(key);
+        // 목록·맵(metaResolve의 parts·quoted)은 toVariant().toString()이 빈 글이라 모든 이름이 한 캐시를 쓰게 된다
+        const QString text = value.isArray() || value.isMap() ? value.toDiagnosticNotation() : value.toVariant().toString();
+        parts << key + u'=' + text;
+    }
     return parts.join(QChar(0x1f));
 }
 
@@ -95,6 +99,7 @@ void MetadataService::invalidate(const QString &profileId)
         else
             ++it;
     }
+    emit invalidated(profileId);
 }
 
 void MetadataService::request(const QString &profileId, const QString &method, const QCborMap &params,

@@ -14,6 +14,7 @@ class QMenu;
 class QTimer;
 class SqlCompleter;
 class SqlHighlighter;
+class SqlInspector;
 
 // SQL 에디터. QPlainTextEdit 위에 다음을 더한다.
 // - 줄 번호와 현재 문장 표시(줄 번호 옆 막대), 현재 줄·괄호 짝 강조
@@ -23,6 +24,7 @@ class SqlHighlighter;
 // - Tab/Shift+Tab 들여쓰기, Ctrl+/ 줄 주석, Enter 시 들여쓰기 유지
 // - 고른 글자 대문자로(Ctrl+Shift+U)·소문자로(Ctrl+Shift+L): 오른쪽 클릭 메뉴에도 있다
 // - 자동완성 (SqlCompleter): 입력 중 또는 Ctrl+Space
+// - SQL 검사 (SqlInspector): 없는 테이블·컬럼 등에 물결 밑줄, 마우스를 올리면 설명, Alt+Enter로 빠른 수정
 class SqlEditor : public QPlainTextEdit
 {
     Q_OBJECT
@@ -38,6 +40,17 @@ public:
     QList<SqlStatement> statements();
 
     SqlCompleter *completer() const { return m_completer; }
+    SqlInspector *inspector() const { return m_inspector; }
+
+    // SQL 검사 결과 (SqlInspector가 넣는다): 빨간(오류)·노란(경고) 물결 밑줄과 마우스를 올리면 보이는 설명
+    struct InspectionMark
+    {
+        QTextCursor cursor; // 표시할 글자 (글을 고치면 함께 움직인다)
+        bool warning = false;
+        QString message;
+    };
+    void setInspectionMarks(const QList<InspectionMark> &marks);
+    const QList<InspectionMark> &inspectionMarks() const { return m_inspectionMarks; }
 
     // 선택한 글자 (한 줄). 선택이 없으면 커서가 있는 이름 (schema.name, 따옴표 포함)
     QString objectNameAtCursor() const;
@@ -81,6 +94,7 @@ protected:
     void changeEvent(QEvent *event) override;
     void wheelEvent(QWheelEvent *event) override; // Ctrl + 휠: 글자 크기
     void contextMenuEvent(QContextMenuEvent *event) override;
+    bool viewportEvent(QEvent *event) override; // 검사 표시 위 툴팁
 
 private:
     void processKey(QKeyEvent *event);
@@ -123,6 +137,8 @@ private:
     QTimer *m_parseTimer = nullptr;
     QList<SqlStatement> m_statements;
     SqlCompleter *m_completer = nullptr;
+    SqlInspector *m_inspector = nullptr;
+    QList<InspectionMark> m_inspectionMarks;
     bool m_statementsDirty = true;
     int m_currentStatement = -1;
 

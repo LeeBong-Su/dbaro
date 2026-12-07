@@ -33,6 +33,7 @@
 #include "QueryTab.h"
 #include "ResultPanel.h"
 #include "SqlEditor.h"
+#include "SqlInspector.h"
 #include "Theme.h"
 #include "UiHelpers.h"
 #include "WindowsIntegration.h"
@@ -708,6 +709,15 @@ void MainWindow::createMenus()
     viewMenu->addAction(m_nextTabAction);
     viewMenu->addAction(m_previousTabAction);
     viewMenu->addSeparator();
+    // SQL 검사 (없는 테이블·컬럼, WHERE 없는 UPDATE·DELETE): 모든 창의 편집기에 바로 적용된다
+    QAction *inspectAction = viewMenu->addAction(tr("Inspect SQL"));
+    inspectAction->setCheckable(true);
+    inspectAction->setChecked(SqlInspector::isEnabled());
+    connect(inspectAction, &QAction::toggled, this, [](bool on) { SqlInspector::setEnabled(on); });
+    connect(viewMenu, &QMenu::aboutToShow, inspectAction, [inspectAction] {
+        const QSignalBlocker blocker(inspectAction);
+        inspectAction->setChecked(SqlInspector::isEnabled()); // 다른 창에서 바꿨을 수 있다
+    });
     QMenu *themeMenu = viewMenu->addMenu(tr("Theme"));
     themeMenu->addAction(m_darkThemeAction);
     themeMenu->addAction(m_lightThemeAction);

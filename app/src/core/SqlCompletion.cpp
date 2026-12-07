@@ -1,108 +1,16 @@
 #include "SqlCompletion.h"
 
+#include "SqlLexer.h"
+
 #include <QSet>
 
 namespace {
 
-struct Token
-{
-    enum Type { Word, Quoted, String, Number, Punct, Comment };
-
-    Type type = Punct;
-    int start = 0;
-    int end = 0;        // 끝 다음 위치
-    QString value;      // Word: 원문, Quoted: 따옴표를 뺀 이름, Punct: 그 글자
-    bool closed = true; // 따옴표·문자열·블록 주석이 닫혔는지 (줄 주석은 늘 false)
-
-    bool isName() const { return type == Word || type == Quoted; }
-    bool is(QChar c) const { return type == Punct && value.size() == 1 && value.at(0) == c; }
-    QString upper() const { return type == Word ? value.toUpper() : QString(); }
-};
-
-bool isWordStart(QChar c)
-{
-    return c.isLetter() || c == u'_';
-}
-
-bool isWordChar(QChar c)
-{
-    return c.isLetterOrNumber() || c == u'_' || c == u'$' || c == u'#';
-}
+using Token = SqlToken;
 
 QList<Token> tokenize(const QString &s, SqlDialect dialect)
 {
-    QList<Token> tokens;
-    const int n = int(s.size());
-    int i = 0;
-    while (i < n) {
-        const QChar c = s.at(i);
-        if (c.isSpace()) {
-            ++i;
-            continue;
-        }
-        Token t;
-        t.start = i;
-        if ((c == u'-' && i + 1 < n && s.at(i + 1) == u'-') || (c == u'#' && dialect == SqlDialect::MySql)) {
-            t.type = Token::Comment;
-            int stop = int(s.indexOf(u'\n', i));
-            i = stop < 0 ? n : stop;
-            t.closed = false; // 줄 끝까지는 주석이다
-        } else if (c == u'/' && i + 1 < n && s.at(i + 1) == u'*') {
-            t.type = Token::Comment;
-            const int stop = int(s.indexOf(QStringLiteral("*/"), i + 2));
-            t.closed = stop >= 0;
-            i = stop < 0 ? n : stop + 2;
-        } else if (c == u'\'') {
-            t.type = Token::String;
-            t.closed = false;
-            ++i;
-            while (i < n) {
-                if (s.at(i) == u'\'') {
-                    if (i + 1 < n && s.at(i + 1) == u'\'') {
-                        i += 2;
-                        continue;
-                    }
-                    ++i;
-                    t.closed = true;
-                    break;
-                }
-                ++i;
-            }
-        } else if (c == u'"' || (c == u'`' && dialect == SqlDialect::MySql)) {
-            t.type = Token::Quoted;
-            t.closed = false;
-            ++i;
-            while (i < n) {
-                if (s.at(i) == c) {
-                    if (i + 1 < n && s.at(i + 1) == c) {
-                        t.value += c;
-                        i += 2;
-                        continue;
-                    }
-                    ++i;
-                    t.closed = true;
-                    break;
-                }
-                t.value += s.at(i++);
-            }
-        } else if (isWordStart(c)) {
-            t.type = Token::Word;
-            while (i < n && isWordChar(s.at(i)))
-                ++i;
-            t.value = s.mid(t.start, i - t.start);
-        } else if (c.isDigit()) {
-            t.type = Token::Number;
-            while (i < n && (s.at(i).isLetterOrNumber() || s.at(i) == u'.'))
-                ++i;
-        } else {
-            t.type = Token::Punct;
-            t.value = c;
-            ++i;
-        }
-        t.end = i;
-        tokens.append(t);
-    }
-    return tokens;
+    return SqlLexer::tokenize(s, dialect);
 }
 
 bool inside(const Token &t, int cursor)

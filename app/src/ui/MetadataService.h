@@ -50,6 +50,7 @@ public:
 signals:
     void connectionChanged(const QString &profileId, bool connected);
     void loaded(const QString &profileId); // 새 메타데이터가 캐시에 들어옴
+    void invalidated(const QString &profileId); // invalidate로 캐시를 비움 (SQL 검사가 다시 묻는다)
 
 private:
     using SessionCallback = std::function<void(const QString &sessionId, const QString &error)>;

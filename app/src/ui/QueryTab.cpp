@@ -9,6 +9,7 @@
 #include "QuerySession.h"
 #include "ResultPanel.h"
 #include "SqlEditor.h"
+#include "SqlInspector.h"
 #include "ResultModel.h"
 #include "core/ResultEdits.h"
 #include "core/SqlIdentifiers.h"
@@ -155,6 +156,7 @@ void QueryTab::setConnectionId(const QString &id)
 {
     m_connectionId = id;
     m_editor->completer()->setConnection(m_metadata, metadataId());
+    m_editor->inspector()->setConnection(m_metadata, metadataId());
 }
 
 void QueryTab::setDatabase(const QString &database)
@@ -163,6 +165,7 @@ void QueryTab::setDatabase(const QString &database)
         return;
     m_database = database;
     m_editor->completer()->setConnection(m_metadata, metadataId());
+    m_editor->inspector()->setConnection(m_metadata, metadataId());
     m_connectionBar->setDatabase(database);
     m_connectionBar->setSchemas({}); // 다른 DB의 스키마 목록은 다시 접속한 뒤에 받는다
 }
@@ -187,6 +190,7 @@ void QueryTab::setMetadataService(MetadataService *metadata)
 {
     m_metadata = metadata;
     m_editor->completer()->setConnection(metadata, metadataId());
+    m_editor->inspector()->setConnection(metadata, metadataId());
 }
 
 void QueryTab::onStatementSucceeded(const SqlStatement &statement)
@@ -218,6 +222,7 @@ void QueryTab::onSchemaChanged(const QString &schema)
 {
     m_connectionBar->setSchema(schema);
     m_editor->completer()->setCurrentSchema(schema);
+    m_editor->inspector()->setCurrentSchema(schema);
 }
 
 void QueryTab::loadSchemaList()
@@ -300,6 +305,7 @@ void QueryTab::updateConnectionBar()
     m_wasConnected = connected;
     if (connected)
         m_editor->completer()->retryMetadata(); // 이제 비밀번호를 알고 있으니 메타데이터를 가져올 수 있다
+        m_editor->inspector()->retryMetadata();
     ConnectionBar::State state = ConnectionBar::State::NotConnected;
     if (m_session->isConnecting())
         state = ConnectionBar::State::Connecting;

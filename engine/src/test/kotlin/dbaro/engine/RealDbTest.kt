@@ -488,6 +488,42 @@ abstract class RealDbTest(
     }
 
     @Test
+    fun resolvesTableNamesLikeTheStatementWould() {
+        fun resolve(vararg parts: String, quoted: Boolean = false, schema: String? = null) =
+            session.resolveTable(parts.toList(), parts.map { quoted }, schema)
+
+        val emp = resolve("emp")
+        dump("resolveTable emp", emp)
+        assertEquals("found", emp["status"])
+        assertEquals(n("emp_id"), (emp["columns"] as List<String>).first())
+        assertContains(emp["columns"] as List<String>, n("dept_id"))
+        assertEquals("missing", resolve("no_such_table_zz")["status"])
+        // MySQL·MariaDB는 볼 수 없는 데이터베이스를 "권한 없음"(1142)으로 답한다. 권한 문제와 구분할 수 없어 표시하지 않는다
+        assertEquals(if (catalogs) "unknown" else "missing", resolve("no_such_schema_zz", "emp")["status"])
+        assertEquals("found", resolve(hrSchema, "region")["status"])
+
+        // 다른 스키마의 테이블: 그 스키마를 현재 스키마로 두고 물으면 찾고, 물은 뒤에는 원래 스키마로 돌아온다
+        assertEquals("missing", resolve("region")["status"])
+        assertEquals("found", resolve("region", schema = hrSchema)["status"])
+        assertEquals(schema, session.currentSchema())
+        assertEquals("found", resolve("emp")["status"])
+
+        when (type) {
+            "oracle" -> {
+                assertEquals("found", resolve("dual")["status"])
+                assertEquals("found", resolve("all_users")["status"]) // PUBLIC 시노님
+                assertEquals("missing", resolve("emp", quoted = true)["status"]) // "emp"는 EMP가 아니다
+            }
+            "postgres" -> {
+                assertEquals("found", resolve("pg_class")["status"]) // pg_catalog는 늘 찾는 경로에 있다
+                assertEquals("missing", resolve("EMP", quoted = true)["status"])
+                // 기본 search_path("$user", public)로 돌아왔는지
+                assertEquals("missing", resolve("region")["status"])
+            }
+        }
+    }
+
+    @Test
     fun renameImpactListsWhatUsesTheTable() {
         val impact = session.renameImpact(schema, n("emp"), null)
         val objects = impact["objects"] as List<Map<String, Any?>>
