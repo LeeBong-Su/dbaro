@@ -3,6 +3,7 @@
 #include "core/SqlCompletion.h"
 #include "core/SqlInspect.h"
 #include "core/SqlLexer.h"
+#include "core/SqlSafety.h"
 
 #include <QTest>
 
@@ -225,6 +226,26 @@ private slots:
         QCOMPARE(check(QStringLiteral("SELECT emp_id FROM emp FOR SHARE NOWAIT"), mysql), QString());
         // 서브쿼리·UNION 뒤
         QCOMPARE(check(QStringLiteral("SELECT * FROM (SELECT emp_id FROM emp) x FOR UPDATE"), oracle), QString());
+    }
+
+    // 행을 잠그는 SELECT (수동 커밋에서 "커밋 안 된 변경"으로 표시할 문장)
+    void locksRows()
+    {
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("SELECT * FROM emp WHERE emp_id = 1 FOR UPDATE")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("select * from emp for update of salary nowait")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("SELECT * FROM emp FOR UPDATE SKIP LOCKED")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("select * from emp for share")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("select * from emp for no key update")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("select * from emp for key share")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("SELECT * FROM emp LOCK IN SHARE MODE")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("WITH t AS (SELECT 1 a FROM dual) SELECT * FROM t, emp FOR UPDATE")));
+        QVERIFY(SqlSafety::locksRows(QStringLiteral("(SELECT * FROM emp) FOR UPDATE")));
+        // 잠그지 않는 것
+        QVERIFY(!SqlSafety::locksRows(QStringLiteral("SELECT * FROM emp")));
+        QVERIFY(!SqlSafety::locksRows(QStringLiteral("SELECT 'for update' FROM dual -- for update")));
+        QVERIFY(!SqlSafety::locksRows(QStringLiteral("SELECT * FROM (SELECT job FROM emp) PIVOT (COUNT(*) FOR job IN ('A'))")));
+        QVERIFY(!SqlSafety::locksRows(QStringLiteral("UPDATE emp SET salary = 1 WHERE emp_id = 1")));
+        QVERIFY(!SqlSafety::locksRows(QStringLiteral("LOCK TABLE emp IN EXCLUSIVE MODE")));
     }
 
     void suggestsFixes()

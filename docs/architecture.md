@@ -48,7 +48,7 @@ DBaro는 Qt 6(C++) 앱과 Kotlin/JVM 엔진, 두 프로세스로 동작한다.
 2. 연결 창을 열거나 탭을 고르면 그 탭이 바로 엔진에 연결한다(비밀번호는 OS 보안 저장소 또는 입력). 탭마다 별도 연결이다. 비밀번호 입력을 취소했거나 접속에 실패하면 실행할 때까지 다시 시도하지 않는다. 접속 중에 실행하면 접속이 끝난 뒤 실행한다.
 3. 문장을 차례로 실행하고, 오류가 나면 멈추고 에디터 커서를 오류 위치로 옮긴다.
 4. 결과는 500행씩 받는다. 표를 끝까지 스크롤하면 다음 페이지를 가져온다.
-5. 수동 커밋 모드에서 DML을 실행하면 "커밋 안 된 변경"으로 표시한다. 탭을 닫거나 연결을 바꾸거나 앱을 끌 때 확인을 받고, 끊을 때는 롤백한다. Oracle은 DML이 아닌 문장(PL/SQL 블록·EXEC, DDL, COMMIT 등) 뒤에 엔진이 `DBMS_TRANSACTION.LOCAL_TRANSACTION_ID`로 트랜잭션이 실제로 열려 있는지 물어(`inTransaction`) 그 값으로 표시한다: 바인드 변수에 값만 넣은 EXEC는 켜지 않고, PL/SQL 안에서 바꾸면 켜고, DDL은 커밋하므로 끈다. 다른 DB의 CLI 탭은 EXEC·BEGIN 등도 바꿨을 수 있다고 본다.
+5. 수동 커밋 모드에서 DML이나 행을 잠그는 SELECT(`FOR UPDATE`·`FOR SHARE`, MySQL `LOCK IN SHARE MODE`, `SqlSafety::locksRows`)를 실행하면 "커밋 안 된 변경"으로 표시한다(잠금도 커밋·롤백할 때까지 남는다). 탭을 닫거나 연결을 바꾸거나 앱을 끌 때 확인을 받고, 끊을 때는 롤백한다. Oracle은 DML이 아닌 문장(PL/SQL 블록·EXEC, DDL, COMMIT, `SELECT ... FOR UPDATE` 등) 뒤에 엔진이 `DBMS_TRANSACTION.LOCAL_TRANSACTION_ID`로 트랜잭션이 실제로 열려 있는지 물어(`inTransaction`) 그 값으로 표시한다: 바인드 변수에 값만 넣은 EXEC는 켜지 않고, PL/SQL 안에서 바꾸면 켜고, DDL은 커밋하므로 끈다. 다른 DB의 CLI 탭은 EXEC·BEGIN 등도 바꿨을 수 있다고 본다.
 
 메시지 형식과 메서드는 `../protocol/README.md`에 있다.
 

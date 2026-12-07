@@ -292,6 +292,15 @@ void QuerySession::onExecuted(const SqlStatement &statement, const QCborMap &res
         m_info.kind = ExecutionInfo::Kind::ResultSet;
         m_info.rows = rows.size();
         m_info.hasMore = hasMore;
+        // 수동 커밋의 SELECT ... FOR UPDATE: 잠근 행은 커밋·롤백할 때까지 남는다.
+        // Oracle은 엔진이 DB에 물어본 값(inTransaction)을 주고, 다른 DB는 문장 글로 본다
+        if (!m_autoCommit) {
+            const QCborValue open = result.value(QStringLiteral("inTransaction"));
+            if (open.isBool())
+                setPendingTransaction(open.toBool());
+            else if (SqlSafety::locksRows(statement.text))
+                setPendingTransaction(true);
+        }
         emit message(tr("%1 %n row(s) fetched in %2 ms%3", nullptr, int(rows.size()))
                          .arg(progress())
                          .arg(elapsed)

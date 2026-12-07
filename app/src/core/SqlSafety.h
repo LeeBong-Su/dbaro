@@ -18,6 +18,10 @@ bool hasWriteKeyword(const QString &sql);
 // 트랜잭션에 남는 데이터 변경 (INSERT, UPDATE, DELETE, MERGE, UPSERT, REPLACE)
 bool isDml(const QString &sql);
 
+// 행을 잠그는 SELECT (FOR UPDATE, FOR SHARE, FOR NO KEY UPDATE, FOR KEY SHARE, MySQL LOCK IN SHARE MODE).
+// 수동 커밋에서는 잠금이 커밋·롤백할 때까지 남는다
+bool locksRows(const QString &sql);
+
 // 바깥쪽(괄호 밖)에 WHERE가 없는 UPDATE·DELETE
 bool isUnfilteredUpdateOrDelete(const QString &sql);
 

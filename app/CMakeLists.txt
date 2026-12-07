@@ -339,6 +339,14 @@ if(DBARO_BUILD_TESTS)
         set_target_properties(dbaro_editor_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_editor_tests COMMAND dbaro_editor_tests)
 
+        # 쿼리 탭 세션: 수동 커밋의 "커밋 안 된 변경" 표시 (SELECT ... FOR UPDATE 포함, 실제 DB가 있으면)
+        qt_add_executable(dbaro_session_tests
+            tests/QuerySessionTest.cpp
+        )
+        target_link_libraries(dbaro_session_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_session_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_session_tests COMMAND dbaro_session_tests)
+
         # 화면 언어: 기본 영어, 한국어 번역(DBaro·Qt 기본 창)이 리소스에서 걸리는지
         qt_add_executable(dbaro_language_tests
             tests/LanguageTest.cpp

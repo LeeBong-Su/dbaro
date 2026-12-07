@@ -116,6 +116,25 @@ bool SqlSafety::isDml(const QString &sql)
     return dml.contains(leadingKeyword(sql));
 }
 
+bool SqlSafety::locksRows(const QString &sql)
+{
+    const QList<Word> list = words(sql);
+    if (leadingKeywordOf(list) != u"SELECT")
+        return false;
+    // 괄호 밖에서만 본다 (PIVOT (... FOR 컬럼 IN ...)의 FOR는 괄호 안)
+    for (int k = 0; k + 1 < list.size(); ++k) {
+        if (list[k].depth != 0 || list[k + 1].depth != 0)
+            continue;
+        const QString &w = list[k].text;
+        const QString &next = list[k + 1].text;
+        if (w == u"FOR" && (next == u"UPDATE" || next == u"SHARE" || next == u"NO" || next == u"KEY"))
+            return true;
+        if (w == u"LOCK" && next == u"IN")
+            return true;
+    }
+    return false;
+}
+
 bool SqlSafety::isUnfilteredUpdateOrDelete(const QString &sql)
 {
     const QList<Word> list = words(sql);

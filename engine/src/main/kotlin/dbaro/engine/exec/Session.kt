@@ -144,7 +144,8 @@ class Session(val id: String, private val type: String, private val connection: 
             result["executeMs"] = (executedAt - start) / 1_000_000 // 나머지는 첫 페이지를 읽은 시간
             result["warnings"] = warnings(statement)
             result["output"] = readServerOutput()
-            if (result["kind"] == "update") openTransaction(sql)?.let { result["inTransaction"] = it }
+            if (result["kind"] == "update" || (result["kind"] == "resultSet" && locksRows(sql)))
+                openTransaction(sql)?.let { result["inTransaction"] = it }
             return result
         } finally {
             if (!keepOpen) runCatching { statement.close() }
@@ -156,8 +157,9 @@ class Session(val id: String, private val type: String, private val connection: 
      * 앱(쿼리 탭·CLI)은 이 값이 있으면 문장 글로 짐작하지 않고 이 값으로 "커밋 안 된 변경"을 표시한다.
      * - PL/SQL 블록(EXEC 포함)은 바인드 변수에 값만 넣었을 수도, 데이터를 바꿨을 수도 있다
      * - DDL은 Oracle이 앞뒤로 커밋하므로 그 전의 변경까지 커밋된다
+     * - SELECT ... FOR UPDATE는 행을 잠가 트랜잭션을 연다 (Oracle은 잠긴 행이 없어도 연다)
      * INSERT·UPDATE·DELETE·MERGE는 묻지 않는다: 바꾼 행이 있으면 열려 있고,
-     * 스크립트의 DML마다 한 번 더 주고받지 않게 한다.
+     * 스크립트의 DML마다 한 번 더 주고받지 않게 한다. 그냥 SELECT도 묻지 않는다.
      */
     private fun openTransaction(sql: String): Boolean? {
         if (type != "oracle" || connection.autoCommit) return null
@@ -171,6 +173,15 @@ class Session(val id: String, private val type: String, private val connection: 
                 }
             }
         }.onFailure { Log.error("Could not check the open transaction", it) }.getOrNull()
+    }
+
+    /** Oracle 수동 커밋의 SELECT ... FOR UPDATE (주석·문자열 밖의 FOR UPDATE). 열린 트랜잭션을 물을 문장 */
+    private fun locksRows(sql: String): Boolean {
+        if (type != "oracle" || connection.autoCommit) return false
+        val words = SqlText.tokens(sql, SqlText.Family.ORACLE)
+            .filter { it.kind == SqlText.Kind.WORD }
+            .map { it.text.uppercase() }
+        return words.zipWithNext().any { (a, b) -> a == "FOR" && b == "UPDATE" }
     }
 
     private fun jdbcType(type: String): Int = when (type.uppercase()) {

@@ -764,6 +764,17 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                     run->serverOutput << line.toString();
 
                 if (result.value(QStringLiteral("kind")).toString() == u"resultSet") {
+                    // 수동 커밋의 SELECT ... FOR UPDATE: 잠근 행은 커밋·롤백할 때까지 남는다
+                    // (Oracle은 엔진이 물어본 inTransaction, 다른 DB는 문장 글)
+                    if (!m_autoCommit) {
+                        const QCborValue open = result.value(QStringLiteral("inTransaction"));
+                        const bool pending = open.isBool() ? open.toBool()
+                                                           : m_pendingTransaction || SqlSafety::locksRows(run->statement.text);
+                        if (pending != m_pendingTransaction) {
+                            m_pendingTransaction = pending;
+                            emit stateChanged();
+                        }
+                    }
                     run->columns = result.value(QStringLiteral("columns")).toArray();
                     for (const QCborValue &row : result.value(QStringLiteral("rows")).toArray())
                         run->rows << row.toArray();

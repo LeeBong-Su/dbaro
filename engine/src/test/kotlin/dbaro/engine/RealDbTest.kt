@@ -742,6 +742,16 @@ abstract class RealDbTest(
             // PL/SQL 안에서 바꾸면 열린다. COMMIT 문장은 닫는다
             assertEquals(true, open("BEGIN UPDATE dept SET dept_name = dept_name WHERE dept_id = 10; END;"))
             assertEquals(false, open("COMMIT"))
+            // SELECT ... FOR UPDATE는 행을 잠가 트랜잭션을 연다. 그냥 SELECT는 묻지 않는다
+            assertEquals(null, open("SELECT dept_name FROM dept WHERE dept_id = 10"))
+            assertEquals(true, open("SELECT dept_name FROM dept WHERE dept_id = 10 FOR UPDATE NOWAIT"))
+            assertEquals(false, open("ROLLBACK"))
+            assertEquals(true, open("SELECT e.emp_name FROM emp e JOIN dept d ON d.dept_id = e.dept_id WHERE d.dept_id = 10 FOR UPDATE OF e.salary"))
+            assertEquals(false, open("ROLLBACK"))
+            assertEquals(true, open("SELECT dept_name FROM dept WHERE 1 = 0 FOR UPDATE")) // 잠긴 행이 없어도 연다
+            assertEquals(false, open("ROLLBACK"))
+            // 주석·문자열 안의 FOR UPDATE는 보지 않는다
+            assertEquals(null, open("SELECT 'for update' AS x FROM dual -- for update"))
         } finally {
             runCatching { s.rollback() }
             s.close()
