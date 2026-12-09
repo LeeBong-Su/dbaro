@@ -113,6 +113,11 @@ int Db::defaultPort(DbType type)
     return 0;
 }
 
+bool Db::autoCommitByDefault(DbType type)
+{
+    return type != DbType::Oracle;
+}
+
 QString Db::databaseLabel(DbType type, bool oracleUseSid)
 {
     switch (type) {

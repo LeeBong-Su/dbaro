@@ -311,7 +311,7 @@ void QueryTab::updateConnectionBar()
         state = ConnectionBar::State::Connecting;
     else if (m_session->isConnected())
         state = m_session->isBusy() ? ConnectionBar::State::Running : ConnectionBar::State::Connected;
-    m_connectionBar->setState(state, m_session->hasPendingTransaction(), m_session->serverInfo());
+    m_connectionBar->setState(state, m_session->hasPendingTransaction(), m_session->hasOpenTransaction(), m_session->serverInfo());
 }
 
 void QueryTab::showError(const SqlStatement &statement, const EngineError &error)

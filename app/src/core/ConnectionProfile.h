@@ -41,6 +41,9 @@ QString typeName(DbType type);
 QString typeKey(DbType type); // JSON 저장용 고정 키
 DbType typeFromKey(const QString &key, DbType fallback = DbType::Oracle);
 int defaultPort(DbType type);
+// 새 창의 커밋 모드: Oracle만 수동 커밋으로 시작한다. MySQL·MariaDB·PostgreSQL은 수동 커밋에서
+// SELECT만 해도 트랜잭션이 열려 읽은 테이블의 잠금을 커밋·롤백할 때까지 쥐고 TRUNCATE·ALTER를 막는다
+bool autoCommitByDefault(DbType type);
 QString databaseLabel(DbType type, bool oracleUseSid);
 QString databasePlaceholder(DbType type, bool oracleUseSid);
 bool databaseRequired(DbType type);

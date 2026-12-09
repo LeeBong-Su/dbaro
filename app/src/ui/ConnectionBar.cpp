@@ -116,10 +116,11 @@ void ConnectionBar::setProfile(const ConnectionProfile *profile)
     refresh();
 }
 
-void ConnectionBar::setState(State state, bool pendingTransaction, const QString &serverInfo)
+void ConnectionBar::setState(State state, bool pendingTransaction, bool openTransaction, const QString &serverInfo)
 {
     m_state = state;
     m_pending = pendingTransaction;
+    m_open = openTransaction;
     m_serverInfo = serverInfo;
     refresh();
 }
@@ -297,8 +298,19 @@ void ConnectionBar::refresh()
     m_readOnly->setVisible(profile.readOnly);
     m_readOnly->setStyleSheet(badgeStyle(dark ? QColor(0x6b, 0x55, 0x16) : QColor(0xb7, 0x79, 0x1f), Qt::white));
 
-    m_pendingBadge->setVisible(m_pending);
-    m_pendingBadge->setStyleSheet(badgeStyle(dark ? QColor(0x9a, 0x45, 0x07) : QColor(0xc2, 0x41, 0x0c), Qt::white));
+    // 커밋 안 된 변경, 아니면 열린 트랜잭션 (바꾼 것은 없지만 읽은 테이블의 잠금을 쥐고 있다)
+    m_pendingBadge->setVisible(m_pending || m_open);
+    if (m_pending) {
+        m_pendingBadge->setText(tr("UNCOMMITTED CHANGES"));
+        m_pendingBadge->setToolTip(QString());
+        m_pendingBadge->setStyleSheet(badgeStyle(dark ? QColor(0x9a, 0x45, 0x07) : QColor(0xc2, 0x41, 0x0c), Qt::white));
+    } else if (m_open) {
+        m_pendingBadge->setText(tr("TRANSACTION OPEN"));
+        m_pendingBadge->setToolTip(tr("This tab's transaction is still open (manual commit). Until you commit or roll back,\n"
+                                      "it holds locks on the tables it used, so TRUNCATE, ALTER or DROP on them\n"
+                                      "in other sessions waits. Nothing was changed."));
+        m_pendingBadge->setStyleSheet(badgeStyle(dark ? QColor(0x6b, 0x55, 0x16) : QColor(0xb7, 0x79, 0x1f), Qt::white));
+    }
 
     QString stateText;
     QColor stateColor;

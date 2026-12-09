@@ -111,6 +111,8 @@ public:
     void setInputText(const QString &text);
     bool isBusy() const;
     bool hasPendingTransaction() const;
+    // 수동 커밋에서 바꾼 것은 없지만 트랜잭션이 열려 읽은 테이블의 잠금을 쥐고 있다 (MySQL·MariaDB·PostgreSQL)
+    bool hasOpenTransaction() const;
     bool isConnected() const;
     void focusInput();
 

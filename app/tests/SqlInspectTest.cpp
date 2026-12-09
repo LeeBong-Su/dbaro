@@ -1,5 +1,6 @@
 // SQL 검사: 없는 테이블·컬럼, 모호한 컬럼, WHERE 없는 UPDATE·DELETE, 그리고 틀린 경고를 내지 않는지.
 // 리팩토링: SELECT * 펼치기, 테이블 별칭 붙이기, 컬럼 한정
+#include "core/ConnectionProfile.h"
 #include "core/SqlCompletion.h"
 #include "core/SqlInspect.h"
 #include "core/SqlLexer.h"
@@ -246,6 +247,71 @@ private slots:
         QVERIFY(!SqlSafety::locksRows(QStringLiteral("SELECT * FROM (SELECT job FROM emp) PIVOT (COUNT(*) FOR job IN ('A'))")));
         QVERIFY(!SqlSafety::locksRows(QStringLiteral("UPDATE emp SET salary = 1 WHERE emp_id = 1")));
         QVERIFY(!SqlSafety::locksRows(QStringLiteral("LOCK TABLE emp IN EXCLUSIVE MODE")));
+    }
+
+    void transactionEffect_data()
+    {
+        QTest::addColumn<int>("dialect");
+        QTest::addColumn<QString>("sql");
+        QTest::addColumn<bool>("succeeded");
+        QTest::addColumn<int>("effect");
+        using E = SqlSafety::TransactionEffect;
+        const int my = int(SqlDialect::MySql);
+        const int pg = int(SqlDialect::PostgreSql);
+        const int ora = int(SqlDialect::Oracle);
+        // MySQL·MariaDB: 테이블을 읽거나 쓰면 열린다 (메타데이터 잠금)
+        QTest::newRow("my select") << my << QStringLiteral("SELECT * FROM emp") << true << int(E::Opens);
+        QTest::newRow("my with") << my << QStringLiteral("WITH t AS (SELECT 1 a) SELECT * FROM t, emp") << true << int(E::Opens);
+        QTest::newRow("my insert") << my << QStringLiteral("INSERT INTO emp VALUES (1)") << true << int(E::Opens);
+        QTest::newRow("my select 1") << my << QStringLiteral("SELECT 1") << true << int(E::None);
+        QTest::newRow("my now") << my << QStringLiteral("select now(), database()") << true << int(E::None);
+        QTest::newRow("my dual") << my << QStringLiteral("SELECT 1 FROM DUAL") << true << int(E::None);
+        QTest::newRow("my set") << my << QStringLiteral("SET @a = 1, sql_mode = ''") << true << int(E::None);
+        QTest::newRow("my set from") << my << QStringLiteral("SET @a = (SELECT COUNT(*) FROM emp)") << true << int(E::Opens);
+        QTest::newRow("my use") << my << QStringLiteral("USE dbaro") << true << int(E::None);
+        QTest::newRow("my show") << my << QStringLiteral("SHOW TABLES") << true << int(E::None);
+        QTest::newRow("my commit") << my << QStringLiteral("commit") << true << int(E::Ends);
+        QTest::newRow("my rollback") << my << QStringLiteral("ROLLBACK WORK") << true << int(E::Ends);
+        QTest::newRow("my rollback to") << my << QStringLiteral("ROLLBACK TO SAVEPOINT s1") << true << int(E::Opens);
+        QTest::newRow("my rollback work to") << my << QStringLiteral("ROLLBACK WORK TO s1") << true << int(E::Opens);
+        QTest::newRow("my truncate") << my << QStringLiteral("TRUNCATE TABLE emp") << true << int(E::Ends);
+        QTest::newRow("my create") << my << QStringLiteral("CREATE TABLE t (id INT)") << true << int(E::Ends);
+        QTest::newRow("my create temp") << my << QStringLiteral("CREATE TEMPORARY TABLE t (id INT)") << true << int(E::None);
+        QTest::newRow("my drop temp") << my << QStringLiteral("DROP TEMPORARY TABLE t") << true << int(E::None);
+        QTest::newRow("my failed") << my << QStringLiteral("SELECT * FROM no_such") << false << int(E::None);
+        QTest::newRow("my comment") << my << QStringLiteral("/* commit */ SELECT * FROM emp -- commit") << true << int(E::Opens);
+        QTest::newRow("my empty") << my << QStringLiteral("-- nothing") << true << int(E::None);
+        // PostgreSQL: 드라이버가 모든 문장 앞에 BEGIN을 보내고, 실패한 트랜잭션도 ROLLBACK할 때까지 열려 있다
+        QTest::newRow("pg select 1") << pg << QStringLiteral("select 1") << true << int(E::Opens);
+        QTest::newRow("pg ddl") << pg << QStringLiteral("create table t (id int)") << true << int(E::Opens);
+        QTest::newRow("pg failed") << pg << QStringLiteral("select * from no_such") << false << int(E::Opens);
+        QTest::newRow("pg failed commit") << pg << QStringLiteral("commit") << false << int(E::Opens);
+        QTest::newRow("pg end") << pg << QStringLiteral("END") << true << int(E::Ends);
+        QTest::newRow("pg abort") << pg << QStringLiteral("abort") << true << int(E::Ends);
+        QTest::newRow("pg rollback") << pg << QStringLiteral("rollback") << true << int(E::Ends);
+        QTest::newRow("pg rollback to") << pg << QStringLiteral("rollback to savepoint s1") << true << int(E::Opens);
+        // Oracle은 엔진이 DB에 물어본 값(inTransaction)으로 본다
+        QTest::newRow("oracle") << ora << QStringLiteral("SELECT * FROM emp") << true << int(E::None);
+        QTest::newRow("oracle commit") << ora << QStringLiteral("COMMIT") << true << int(E::None);
+    }
+
+    void transactionEffect()
+    {
+        QFETCH(int, dialect);
+        QFETCH(QString, sql);
+        QFETCH(bool, succeeded);
+        QFETCH(int, effect);
+        QCOMPARE(int(SqlSafety::transactionEffect(sql, SqlDialect(dialect), succeeded)), effect);
+    }
+
+    void autoCommitByDefault()
+    {
+        // Oracle만 수동 커밋으로 시작한다
+        QVERIFY(!Db::autoCommitByDefault(DbType::Oracle));
+        QVERIFY(Db::autoCommitByDefault(DbType::Tibero));
+        QVERIFY(Db::autoCommitByDefault(DbType::PostgreSQL));
+        QVERIFY(Db::autoCommitByDefault(DbType::MySQL));
+        QVERIFY(Db::autoCommitByDefault(DbType::MariaDB));
     }
 
     void suggestsFixes()

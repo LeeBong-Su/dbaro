@@ -509,6 +509,7 @@ void CliApp::startEmbedded(EngineClient *engine, const ConnectionProfile &profil
     m_profile = profile;
     m_dialect = sqlDialectFor(profile.type);
     m_autoCommit = spec.autoCommit;
+    m_openTransaction = false;
     m_interactiveInput = true;
     // 창 안에서는 화면을 넘어도 가로 스크롤로 보면 되니 자르지 않고 모두 보여 준다 (\max, \width로 바꿀 수 있다)
     m_maxRows = 0;
@@ -573,6 +574,7 @@ void CliApp::disconnectSession()
     const QCborMap params = map({{QStringLiteral("sessionId"), m_sessionId}});
     m_sessionId.clear();
     m_pendingTransaction = false;
+    m_openTransaction = false;
     if (!m_ownsEngine) {
         // GUI의 엔진: 세션만 닫는다 (커밋하지 않은 변경은 엔진이 롤백한다)
         m_engine->request(QStringLiteral("disconnect"), params);
@@ -748,6 +750,7 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                     if (!m_location.isEmpty())
                         where = tr(" at %1").arg(m_location);
                     err(tr("ERROR%1: %2\n").arg(where, error.message));
+                    applyTransactionEffect(run->statement.text, false);
                     recordHistory(run->statement, false, run->timer.elapsed(), -1, error.message);
                     run->done(false);
                     return;
@@ -775,7 +778,8 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                             emit stateChanged();
                         }
                     }
-                    run->columns = result.value(QStringLiteral("columns")).toArray();
+                    applyTransactionEffect(run->statement.text, true);
+                    run->columns =result.value(QStringLiteral("columns")).toArray();
                     for (const QCborValue &row : result.value(QStringLiteral("rows")).toArray())
                         run->rows << row.toArray();
                     run->hasMore = result.value(QStringLiteral("hasMore")).toBool();
@@ -803,6 +807,7 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                     m_pendingTransaction = false;
                 else if (!m_autoCommit && SqlSafety::mayModify(run->statement.text))
                     m_pendingTransaction = true;
+                applyTransactionEffect(run->statement.text, true);
                 emit stateChanged();
                 recordHistory(run->statement, true, run->timer.elapsed(), updateCount, {});
                 run->done(true);
@@ -932,6 +937,32 @@ void CliApp::printResult(const QCborArray &columns, const QList<QCborArray> &row
         out(QStringLiteral("\n")); // 결과 집합 사이 빈 줄
     out(text);
     ++m_resultCount;
+}
+
+void CliApp::applyTransactionEffect(const QString &sql, bool succeeded)
+{
+    // 수동 커밋의 MySQL·MariaDB·PostgreSQL: SELECT도 트랜잭션을 열어 읽은 테이블의 잠금(메타데이터 잠금 등)을
+    // 커밋·롤백할 때까지 쥔다. 다른 세션의 TRUNCATE·ALTER·DROP이 기다리는 까닭을 보이게 한다
+    if (m_autoCommit)
+        return;
+    bool open = m_openTransaction;
+    bool pending = m_pendingTransaction;
+    switch (SqlSafety::transactionEffect(sql, m_dialect, succeeded)) {
+    case SqlSafety::TransactionEffect::None:
+        return;
+    case SqlSafety::TransactionEffect::Opens:
+        open = true;
+        break;
+    case SqlSafety::TransactionEffect::Ends:
+        open = false;
+        pending = false;
+        break;
+    }
+    if (open == m_openTransaction && pending == m_pendingTransaction)
+        return;
+    m_openTransaction = open;
+    m_pendingTransaction = pending;
+    emit stateChanged();
 }
 
 void CliApp::recordHistory(const SqlStatement &statement, bool ok, qint64 elapsedMs, qint64 rows, const QString &error)
@@ -2126,6 +2157,7 @@ void CliApp::handleCommand(const QString &line, std::function<void(bool)> done)
                 return;
             }
             m_pendingTransaction = false;
+            m_openTransaction = false;
             info(commit ? tr("Committed.\n") : tr("Rolled back.\n"));
             if (commit) {
                 done(true);
@@ -2155,8 +2187,10 @@ void CliApp::handleCommand(const QString &line, std::function<void(bool)> done)
                 return;
             }
             m_autoCommit = on;
-            if (on)
+            if (on) {
                 m_pendingTransaction = false; // JDBC는 자동 커밋을 켜면 커밋한다
+                m_openTransaction = false;
+            }
             info(tr("Auto-commit is %1\n").arg(on ? tr("on") : tr("off")));
             done(true);
         });

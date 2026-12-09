@@ -1254,6 +1254,18 @@ Names without a database, completion, DDL and DESC use it.</source>
 데이터베이스를 붙이지 않은 이름, 자동 완성, DDL, DESC에 이 데이터베이스를 씁니다.</translation>
     </message>
     <message>
+        <source>TRANSACTION OPEN</source>
+        <translation>트랜잭션 열림</translation>
+    </message>
+    <message>
+        <source>This tab&apos;s transaction is still open (manual commit). Until you commit or roll back,
+it holds locks on the tables it used, so TRUNCATE, ALTER or DROP on them
+in other sessions waits. Nothing was changed.</source>
+        <translation>이 탭의 트랜잭션이 아직 열려 있습니다 (수동 커밋). 커밋이나 롤백할 때까지
+사용한 테이블의 잠금을 쥐고 있어 다른 세션의 TRUNCATE, ALTER, DROP이
+기다립니다. 바뀐 데이터는 없습니다.</translation>
+    </message>
+    <message>
         <source>○  Not connected</source>
         <translation>○  연결 안 됨</translation>
     </message>
@@ -1562,6 +1574,10 @@ Names without a database, completion, DDL and DESC use it.</source>
     <message>
         <source>  ·  uncommitted changes</source>
         <translation>  ·  커밋하지 않은 변경</translation>
+    </message>
+    <message>
+        <source>  ·  transaction open</source>
+        <translation>  ·  트랜잭션 열림</translation>
     </message>
     <message>
         <source>No %1 script folder yet</source>
@@ -2896,6 +2912,10 @@ Run it anyway?</source>
     <message>
         <source> · uncommitted changes</source>
         <translation> · 커밋하지 않은 변경</translation>
+    </message>
+    <message>
+        <source> · transaction open</source>
+        <translation> · 트랜잭션 열림</translation>
     </message>
     <message>
         <source>no tab</source>

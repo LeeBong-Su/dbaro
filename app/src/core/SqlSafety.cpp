@@ -135,6 +135,46 @@ bool SqlSafety::locksRows(const QString &sql)
     return false;
 }
 
+SqlSafety::TransactionEffect SqlSafety::transactionEffect(const QString &sql, SqlDialect dialect, bool succeeded)
+{
+    if (dialect != SqlDialect::MySql && dialect != SqlDialect::PostgreSql)
+        return TransactionEffect::None;
+    const bool postgres = dialect == SqlDialect::PostgreSql;
+    const QList<Word> list = words(sql);
+    if (list.isEmpty())
+        return TransactionEffect::None;
+    if (!succeeded) // PostgreSQL: 실패한 트랜잭션은 ROLLBACK할 때까지 열려 있다
+        return postgres ? TransactionEffect::Opens : TransactionEffect::None;
+    const QString keyword = leadingKeywordOf(list);
+    auto at = [&list](int k) { return k < list.size() ? list[k].text : QString(); };
+    if (keyword == u"COMMIT" || (postgres && (keyword == u"END" || keyword == u"ABORT")))
+        return TransactionEffect::Ends;
+    if (keyword == u"ROLLBACK") // ROLLBACK [WORK] TO SAVEPOINT는 트랜잭션을 끝내지 않는다
+        return at(1) == u"TO" || (at(1) == u"WORK" && at(2) == u"TO") ? TransactionEffect::Opens : TransactionEffect::Ends;
+    if (postgres)
+        return TransactionEffect::Opens; // 드라이버가 첫 문장 앞에 BEGIN을 보낸다
+    // MySQL·MariaDB
+    static const QSet<QString> noTables{QStringLiteral("USE"), QStringLiteral("SHOW"), QStringLiteral("DESC"),
+                                        QStringLiteral("DESCRIBE"), QStringLiteral("HELP")};
+    if (noTables.contains(keyword))
+        return TransactionEffect::None;
+    // 스스로 커밋하는 문장 (임시 테이블 만들기·지우기는 커밋하지 않는다)
+    static const QSet<QString> implicitCommit{QStringLiteral("CREATE"), QStringLiteral("ALTER"), QStringLiteral("DROP"),
+                                              QStringLiteral("TRUNCATE"), QStringLiteral("RENAME"), QStringLiteral("GRANT"),
+                                              QStringLiteral("REVOKE"), QStringLiteral("UNLOCK")};
+    if (implicitCommit.contains(keyword))
+        return at(1) == u"TEMPORARY" ? TransactionEffect::None : TransactionEffect::Ends;
+    if (keyword == u"SELECT" || keyword == u"SET" || keyword == u"DO") {
+        // 테이블을 읽지 않는 SELECT·SET·DO (SELECT 1, SELECT NOW(), FROM DUAL, SET @a = 1)는 잠금을 쥐지 않는다
+        bool table = false;
+        for (int k = 0; k < list.size() && !table; ++k)
+            table = list[k].text == u"FROM" && at(k + 1) != u"DUAL";
+        if (!table)
+            return TransactionEffect::None;
+    }
+    return TransactionEffect::Opens;
+}
+
 bool SqlSafety::isUnfilteredUpdateOrDelete(const QString &sql)
 {
     const QList<Word> list = words(sql);

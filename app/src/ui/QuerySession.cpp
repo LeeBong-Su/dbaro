@@ -77,6 +77,8 @@ void QuerySession::connectTo(const ConnectSpec &spec, const QString &profileId, 
 
     m_connecting = true;
     m_autoCommit = spec.autoCommit;
+    m_dialect = sqlDialectFor(Db::typeFromKey(spec.type));
+    m_openTransaction = false;
     emit stateChanged();
     emit message(tr("Connecting to %1 ...").arg(spec.url), false);
 
@@ -216,6 +218,7 @@ void QuerySession::disconnectFromServer()
     m_queue.clear();
     m_busy = false;
     setPendingTransaction(false);
+    setOpenTransaction(false);
     setCurrentSchemaValue({});
     emit message(tr("Disconnected."), false);
     emit stateChanged();
@@ -267,6 +270,7 @@ void QuerySession::onExecuted(const SqlStatement &statement, const QCborMap &res
         emit message(tr("%1 Error: %2").arg(progress(), error.message), true);
         emit statementFinished(statement, false, 0, -1, error.message);
         emit statementFailed(statement, error);
+        applyTransactionEffect(statement.text, false); // PostgreSQL: 실패한 트랜잭션도 롤백할 때까지 열려 있다
         m_queue.clear(); // 스크립트는 오류가 난 곳에서 멈춘다
         finishRun();
         return;
@@ -321,6 +325,7 @@ void QuerySession::onExecuted(const SqlStatement &statement, const QCborMap &res
         m_info.kind = dml && count >= 0 ? ExecutionInfo::Kind::Update : ExecutionInfo::Kind::Other;
         m_info.rows = qMax<qint64>(0, count);
     }
+    applyTransactionEffect(statement.text, true);
     emit executionInfoChanged(m_info);
     emit statementFinished(statement, true, elapsed,
                            m_info.kind == ExecutionInfo::Kind::Other ? -1 : m_info.rows, QString());
@@ -396,6 +401,7 @@ void QuerySession::commit()
                               return;
                           }
                           self->setPendingTransaction(false);
+                          self->setOpenTransaction(false);
                           emit self->message(tr("Committed."), false);
                       });
 }
@@ -414,6 +420,7 @@ void QuerySession::rollback()
                               return;
                           }
                           self->setPendingTransaction(false);
+                          self->setOpenTransaction(false);
                           emit self->message(tr("Rolled back."), false);
                           self->refreshCurrentSchema(); // PostgreSQL은 트랜잭션 안의 SET search_path도 되돌린다
                       });
@@ -443,6 +450,8 @@ void QuerySession::setAutoCommit(bool autoCommit)
                               self->setPendingTransaction(false);
                               emit self->message(tr("Pending changes were committed (auto-commit on)."), false);
                           }
+                          if (autoCommit)
+                              self->setOpenTransaction(false); // 열린 트랜잭션도 커밋되어 잠금이 풀린다
                           emit self->stateChanged();
                       });
 }
@@ -501,6 +510,9 @@ void QuerySession::explain(const SqlStatement &statement, bool actual)
                               return;
                           }
                           const qint64 elapsed = result.value(QStringLiteral("elapsedMs")).toInteger();
+                          // EXPLAIN도 테이블을 열어 수동 커밋이면 잠금을 쥔다 (실제 계획도 세이브포인트까지만 되돌려
+                          // 트랜잭션은 열려 있다. 자동 커밋이면 엔진이 모두 되돌리고, 이 함수는 아무것도 하지 않는다)
+                          self->applyTransactionEffect(QStringLiteral("EXPLAIN ") + statement.text, true);
                           if (!actual)
                               emit self->message(tr("Estimated plan in %1 ms").arg(elapsed), false);
                           else if (result.value(QStringLiteral("rolledBack")).toBool())
@@ -539,6 +551,7 @@ void QuerySession::markDisconnected(const QString &reason)
     m_busy = false;
     m_fetching = false;
     m_pendingTransaction = false;
+    m_openTransaction = false;
     setCurrentSchemaValue({});
     emit message(reason, true);
     emit stateChanged();
@@ -567,6 +580,33 @@ void QuerySession::setPendingTransaction(bool pending)
         return;
     m_pendingTransaction = pending;
     emit stateChanged();
+}
+
+void QuerySession::setOpenTransaction(bool open)
+{
+    if (m_openTransaction == open)
+        return;
+    m_openTransaction = open;
+    emit stateChanged();
+}
+
+// MySQL·MariaDB·PostgreSQL 수동 커밋: SELECT만 해도 트랜잭션이 열려 잠금을 쥔다 (Oracle은 엔진이 DB에 묻는다).
+// 입력한 COMMIT·ROLLBACK과 MySQL이 스스로 커밋하는 DDL은 바꾼 데이터 표시도 끈다
+void QuerySession::applyTransactionEffect(const QString &sql, bool succeeded)
+{
+    if (m_autoCommit)
+        return;
+    switch (SqlSafety::transactionEffect(sql, m_dialect, succeeded)) {
+    case SqlSafety::TransactionEffect::Opens:
+        setOpenTransaction(true);
+        break;
+    case SqlSafety::TransactionEffect::Ends:
+        setPendingTransaction(false);
+        setOpenTransaction(false);
+        break;
+    case SqlSafety::TransactionEffect::None:
+        break;
+    }
 }
 
 QString QuerySession::progress() const

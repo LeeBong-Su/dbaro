@@ -40,6 +40,9 @@ public:
     bool isBusy() const { return m_busy; }
     bool autoCommit() const { return m_autoCommit; }
     bool hasPendingTransaction() const { return m_pendingTransaction; }
+    // 수동 커밋에서 트랜잭션이 열려 읽은 테이블의 잠금을 쥐고 있다 (MySQL·MariaDB·PostgreSQL, 바꾼 데이터가 없어도).
+    // 다른 세션의 TRUNCATE·ALTER가 커밋·롤백할 때까지 기다린다
+    bool hasOpenTransaction() const { return m_openTransaction; }
     QString profileId() const { return m_profileId; }
     // 엔진의 세션 id (접속 전엔 빈 값). 두 세션을 쓰는 엔진 메서드(schemaCompare)에 넘긴다
     QString sessionId() const { return m_sessionId; }
@@ -105,6 +108,8 @@ private:
     void setBusy(bool busy);
     void setActivity(const QString &title, const QString &detail = {});
     void setPendingTransaction(bool pending);
+    void setOpenTransaction(bool open);
+    void applyTransactionEffect(const QString &sql, bool succeeded); // 수동 커밋: 문장 뒤의 트랜잭션 상태
     void setCurrentSchemaValue(const QString &schema);
     QString progress() const;
 
@@ -118,6 +123,8 @@ private:
     bool m_busy = false;
     bool m_autoCommit = false;
     bool m_pendingTransaction = false;
+    bool m_openTransaction = false;
+    SqlDialect m_dialect = SqlDialect::Generic; // 접속한 DB (트랜잭션 상태를 문장으로 볼 때)
 
     QList<SqlStatement> m_queue;
     int m_total = 0;

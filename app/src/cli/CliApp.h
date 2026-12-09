@@ -74,6 +74,8 @@ public:
     bool isBusy() const { return m_busy; }
     bool isConnected() const { return !m_sessionId.isEmpty(); }
     bool hasPendingTransaction() const { return m_pendingTransaction; }
+    // 수동 커밋에서 트랜잭션이 열려 읽은 테이블의 잠금을 쥐고 있다 (MySQL·MariaDB·PostgreSQL, 바꾼 데이터가 없어도)
+    bool hasOpenTransaction() const { return m_openTransaction; }
     bool autoCommit() const { return m_autoCommit; }
     QString currentSchema() const { return m_currentSchema; }
     QString serverInfo() const { return m_serverInfo; }
@@ -155,6 +157,7 @@ private:
     bool isComplete(const QString &buffer) const;
     void refreshSchemaAsync(std::function<void()> done);
     void recordHistory(const SqlStatement &statement, bool ok, qint64 elapsedMs, qint64 rows, const QString &error);
+    void applyTransactionEffect(const QString &sql, bool succeeded); // 수동 커밋: 문장 뒤의 트랜잭션 상태
     void setBusy(bool busy);
     void printBanner();
 
@@ -192,6 +195,7 @@ private:
     bool m_stopOnError = true;
     bool m_autoCommit = true;
     bool m_pendingTransaction = false;
+    bool m_openTransaction = false;
     bool m_quiet = false;
     bool m_recordHistory = true;
     bool m_bom = false;

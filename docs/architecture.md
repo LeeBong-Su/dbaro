@@ -49,6 +49,7 @@ DBaro는 Qt 6(C++) 앱과 Kotlin/JVM 엔진, 두 프로세스로 동작한다.
 3. 문장을 차례로 실행하고, 오류가 나면 멈추고 에디터 커서를 오류 위치로 옮긴다.
 4. 결과는 500행씩 받는다. 표를 끝까지 스크롤하면 다음 페이지를 가져온다.
 5. 수동 커밋 모드에서 DML이나 행을 잠그는 SELECT(`FOR UPDATE`·`FOR SHARE`, MySQL `LOCK IN SHARE MODE`, `SqlSafety::locksRows`)를 실행하면 "커밋 안 된 변경"으로 표시한다(잠금도 커밋·롤백할 때까지 남는다). 탭을 닫거나 연결을 바꾸거나 앱을 끌 때 확인을 받고, 끊을 때는 롤백한다. Oracle은 DML이 아닌 문장(PL/SQL 블록·EXEC, DDL, COMMIT, `SELECT ... FOR UPDATE` 등) 뒤에 엔진이 `DBMS_TRANSACTION.LOCAL_TRANSACTION_ID`로 트랜잭션이 실제로 열려 있는지 물어(`inTransaction`) 그 값으로 표시한다: 바인드 변수에 값만 넣은 EXEC는 켜지 않고, PL/SQL 안에서 바꾸면 켜고, DDL은 커밋하므로 끈다. 다른 DB의 CLI 탭은 EXEC·BEGIN 등도 바꿨을 수 있다고 본다.
+   MySQL·MariaDB·PostgreSQL은 바꾼 것이 없어도 수동 커밋의 SELECT가 트랜잭션을 열어, 읽은 테이블의 잠금(MySQL·MariaDB 메타데이터 잠금, PostgreSQL ACCESS SHARE)을 커밋·롤백할 때까지 쥔다. 그동안 다른 세션의 TRUNCATE·ALTER·DROP이 기다리므로 연결 막대·상태 표시줄·CLI 탭 제목에 "트랜잭션 열림"으로 보인다(`SqlSafety::transactionEffect`: PostgreSQL은 모든 문장과 실패한 문장이 열고, MySQL·MariaDB는 테이블을 쓰는 문장이 연다. `SELECT 1`·`FROM DUAL`·SET·USE·SHOW는 열지 않고, 스스로 커밋하는 DDL(임시 테이블 제외)과 COMMIT·ROLLBACK은 닫는다. `ROLLBACK TO SAVEPOINT`는 닫지 않는다). 커밋·롤백 버튼과 자동 커밋 켜기도 닫는다. 새 창은 Oracle만 수동 커밋으로, 다른 DB는 자동 커밋으로 시작한다(`Db::autoCommitByDefault`).
 
 메시지 형식과 메서드는 `../protocol/README.md`에 있다.
 

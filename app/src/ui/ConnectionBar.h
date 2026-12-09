@@ -24,7 +24,8 @@ public:
     explicit ConnectionBar(QWidget *parent = nullptr);
 
     void setProfile(const ConnectionProfile *profile);
-    void setState(State state, bool pendingTransaction, const QString &serverInfo);
+    // openTransaction: 바꾼 데이터는 없지만 트랜잭션이 열려 잠금을 쥐고 있다 (수동 커밋의 MySQL·MariaDB·PostgreSQL)
+    void setState(State state, bool pendingTransaction, bool openTransaction, const QString &serverInfo);
     void setSchema(const QString &schema);         // 이 탭의 지금 스키마 (고르지 않고 보여 주기만)
     void setSchemas(const QStringList &schemas);   // 고를 수 있는 스키마 목록
     QString schemaText() const;                    // 보이는 지금 스키마 (안 보이면 빈 값)
@@ -56,6 +57,7 @@ private:
     std::optional<ConnectionProfile> m_profile;
     State m_state = State::NotConnected;
     bool m_pending = false;
+    bool m_open = false;
     QString m_serverInfo;
     QString m_schema;
     QStringList m_schemas;

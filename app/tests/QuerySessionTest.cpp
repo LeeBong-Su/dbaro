@@ -8,6 +8,7 @@
 #include "ipc/EngineClient.h"
 #include "ui/QuerySession.h"
 
+#include <QSignalSpy>
 #include <QTest>
 
 #include <optional>
@@ -174,6 +175,150 @@ private slots:
             QCOMPARE(submit(cli, QStringLiteral("ROLLBACK;"), errors), QString());
             QVERIFY(!cli.hasPendingTransaction());
         }
+        cli.disconnectSession();
+    }
+
+    void openTransaction_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<QString>("env");
+        QTest::addColumn<int>("port");
+        QTest::addColumn<QString>("database");
+        QTest::addColumn<QString>("lockTimeout"); // 다른 세션이 잠금을 오래 기다리지 않게
+        QTest::addColumn<bool>("ddlCommits");     // DDL이 스스로 커밋한다 (MySQL·MariaDB)
+        QTest::newRow("postgres") << int(DbType::PostgreSQL) << QStringLiteral("PG") << 5432 << QStringLiteral("dbaro")
+                                  << QStringLiteral("SET lock_timeout = '2s'") << false;
+        QTest::newRow("mysql") << int(DbType::MySQL) << QStringLiteral("MYSQL") << 3307 << QStringLiteral("dbaro")
+                               << QStringLiteral("SET SESSION lock_wait_timeout = 2") << true;
+        QTest::newRow("mariadb") << int(DbType::MariaDB) << QStringLiteral("MARIADB") << 3306 << QStringLiteral("dbaro")
+                                 << QStringLiteral("SET SESSION lock_wait_timeout = 2") << true;
+    }
+
+    // 수동 커밋의 SELECT가 연 트랜잭션: 바꾼 것은 없어도 읽은 테이블의 잠금을 쥐어 다른 세션의 TRUNCATE가 기다린다.
+    // 이것을 "트랜잭션 열림"으로 보이고, COMMIT·ROLLBACK(문장·버튼)과 자동 커밋 켜기로 지운다
+    void openTransaction()
+    {
+        QFETCH(QString, lockTimeout);
+        QFETCH(bool, ddlCommits);
+        ConnectionProfile profile;
+        const std::optional<ConnectSpec> spec = realSpec(&profile);
+        if (!spec)
+            QSKIP("DBARO_TEST_<DB>_USER and DBARO_TEST_<DB>_PASSWORD are not set");
+        EngineClient engine;
+        QString error;
+        if (!startEngine(&engine, &error))
+            QSKIP(qPrintable(error));
+        const SqlDialect dialect = sqlDialectFor(profile.type);
+
+        auto connect = [&](QuerySession &session, bool autoCommit) {
+            ConnectSpec s = *spec;
+            s.autoCommit = autoCommit;
+            bool ok = false;
+            bool done = false;
+            session.connectTo(s, profile.id, [&](bool result) {
+                ok = result;
+                done = true;
+            });
+            return QTest::qWaitFor([&done] { return done; }, 60000) && ok;
+        };
+        QuerySession manual(&engine);
+        QuerySession other(&engine); // 자동 커밋
+        QVERIFY(connect(manual, false));
+        QVERIFY(connect(other, true));
+        QCOMPARE(run(other, QStringLiteral("DROP TABLE IF EXISTS dbaro_lock_probe"), dialect), QString());
+        QCOMPARE(run(other, QStringLiteral("CREATE TABLE dbaro_lock_probe (id INT)"), dialect), QString());
+        QCOMPARE(run(other, lockTimeout, dialect), QString());
+        QVERIFY(!other.hasOpenTransaction());
+
+        // SELECT가 트랜잭션을 열고, 다른 세션의 TRUNCATE는 잠금을 기다리다 실패한다
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        QVERIFY(manual.hasOpenTransaction());
+        QVERIFY(!manual.hasPendingTransaction());
+        QVERIFY(!run(other, QStringLiteral("TRUNCATE TABLE dbaro_lock_probe"), dialect).isEmpty());
+        // COMMIT 문장으로 닫으면 TRUNCATE가 된다
+        QCOMPARE(run(manual, QStringLiteral("COMMIT"), dialect), QString());
+        QVERIFY(!manual.hasOpenTransaction());
+        QCOMPARE(run(other, QStringLiteral("TRUNCATE TABLE dbaro_lock_probe"), dialect), QString());
+
+        // 커밋·롤백 버튼, 자동 커밋 켜기도 닫는다
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        manual.commit();
+        QTRY_VERIFY_WITH_TIMEOUT(!manual.hasOpenTransaction(), 30000);
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        manual.rollback();
+        QTRY_VERIFY_WITH_TIMEOUT(!manual.hasOpenTransaction(), 30000);
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        manual.setAutoCommit(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!manual.hasOpenTransaction(), 30000);
+        QCOMPARE(run(other, QStringLiteral("TRUNCATE TABLE dbaro_lock_probe"), dialect), QString());
+        // 자동 커밋에서는 표시하지 않는다
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        QVERIFY(!manual.hasOpenTransaction());
+        QSignalSpy modeChanged(&manual, &QuerySession::stateChanged);
+        manual.setAutoCommit(false);
+        QVERIFY(modeChanged.wait(30000));
+
+        // 실패한 문장: PostgreSQL은 ROLLBACK할 때까지 트랜잭션이 열려 있다
+        QVERIFY(!run(manual, QStringLiteral("SELECT * FROM dbaro_no_such_table"), dialect).isEmpty());
+        QCOMPARE(manual.hasOpenTransaction(), dialect == SqlDialect::PostgreSql);
+        QCOMPARE(run(manual, QStringLiteral("ROLLBACK"), dialect), QString());
+        QVERIFY(!manual.hasOpenTransaction());
+
+        // DDL: MySQL·MariaDB는 스스로 커밋해 닫고, PostgreSQL은 트랜잭션 안에 있다
+        QCOMPARE(run(manual, QStringLiteral("SELECT * FROM dbaro_lock_probe"), dialect), QString());
+        QCOMPARE(run(manual, QStringLiteral("DROP TABLE dbaro_lock_probe"), dialect), QString());
+        QCOMPARE(manual.hasOpenTransaction() || manual.hasPendingTransaction(), !ddlCommits);
+        if (!ddlCommits) {
+            QCOMPARE(run(manual, QStringLiteral("COMMIT"), dialect), QString());
+            QVERIFY(!manual.hasOpenTransaction() && !manual.hasPendingTransaction());
+        }
+        manual.disconnectFromServer();
+        other.disconnectFromServer();
+    }
+
+    void cliOpenTransaction_data() { openTransaction_data(); }
+
+    // CLI 탭: SELECT 뒤에 열림, COMMIT 문장·\commit·\rollback으로 닫힘, 실패한 문장 (PostgreSQL은 열림)
+    void cliOpenTransaction()
+    {
+        ConnectionProfile profile;
+        const std::optional<ConnectSpec> spec = realSpec(&profile);
+        if (!spec)
+            QSKIP("DBARO_TEST_<DB>_USER and DBARO_TEST_<DB>_PASSWORD are not set");
+        EngineClient engine;
+        QString error;
+        if (!startEngine(&engine, &error))
+            QSKIP(qPrintable(error));
+        const bool postgres = profile.type == DbType::PostgreSQL;
+
+        CliApp cli;
+        QString errors;
+        cli.setOutput([](const QString &) {}, [&errors](const QString &text) { errors += text; });
+        bool connected = false;
+        bool done = false;
+        cli.startEmbedded(&engine, profile, *spec, [&](bool ok) {
+            connected = ok;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
+        QVERIFY2(connected, qPrintable(errors));
+        QVERIFY(!cli.autoCommit());
+
+        QCOMPARE(submit(cli, QStringLiteral("SELECT dept_name FROM dept;"), errors), QString());
+        QVERIFY(cli.hasOpenTransaction());
+        QVERIFY(!cli.hasPendingTransaction());
+        QCOMPARE(submit(cli, QStringLiteral("COMMIT;"), errors), QString());
+        QVERIFY(!cli.hasOpenTransaction());
+        QCOMPARE(submit(cli, QStringLiteral("SELECT dept_name FROM dept;"), errors), QString());
+        QCOMPARE(submit(cli, QStringLiteral("\\commit"), errors), QString());
+        QVERIFY(!cli.hasOpenTransaction());
+        QCOMPARE(submit(cli, QStringLiteral("SELECT dept_name FROM dept;"), errors), QString());
+        QCOMPARE(submit(cli, QStringLiteral("\\rollback"), errors), QString());
+        QVERIFY(!cli.hasOpenTransaction());
+        QVERIFY(!submit(cli, QStringLiteral("SELECT * FROM dbaro_no_such_table;"), errors).isEmpty());
+        QCOMPARE(cli.hasOpenTransaction(), postgres);
+        QCOMPARE(submit(cli, QStringLiteral("ROLLBACK;"), errors), QString());
+        QVERIFY(!cli.hasOpenTransaction());
         cli.disconnectSession();
     }
 };

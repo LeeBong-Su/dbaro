@@ -170,6 +170,9 @@ MainWindow::MainWindow(AppController *app, const QString &connectionId, QWidget 
     createToolBar();
     createToolWindowStripe();
     createStatusBar();
+    // 커밋 모드는 연결 종류로 시작한다: Oracle만 수동 커밋 (탭을 만들기 전에 정한다)
+    if (const ConnectionProfile *p = profile())
+        m_autoCommitAction->setChecked(Db::autoCommitByDefault(p->type));
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeQueryTab);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
@@ -2421,6 +2424,8 @@ void MainWindow::updateConnectionStatus()
                                   : (console->isConnected() ? tr("CLI, connected") : tr("CLI, not connected"));
         if (console->hasPendingTransaction())
             state += tr(" · uncommitted changes");
+        else if (console->hasOpenTransaction())
+            state += tr(" · transaction open");
     } else if (!session)
         state = tr("no tab");
     else if (session->isConnecting())
@@ -2441,6 +2446,8 @@ void MainWindow::updateConnectionStatus()
         text += tr(" · read-only");
     if (session && session->hasPendingTransaction())
         text += tr(" · uncommitted changes");
+    else if (session && session->hasOpenTransaction())
+        text += tr(" · transaction open");
     m_connectionLabel->setText(text);
 }
 

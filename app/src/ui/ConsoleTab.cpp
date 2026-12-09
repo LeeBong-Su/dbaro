@@ -777,6 +777,11 @@ bool ConsoleTab::hasPendingTransaction() const
     return m_cli->hasPendingTransaction();
 }
 
+bool ConsoleTab::hasOpenTransaction() const
+{
+    return m_cli->hasOpenTransaction();
+}
+
 bool ConsoleTab::isConnected() const
 {
     return m_cli->isConnected();
@@ -853,6 +858,8 @@ void ConsoleTab::updateHeader()
             title += tr("  ·  running...");
         if (m_cli->hasPendingTransaction())
             title += tr("  ·  uncommitted changes");
+        else if (m_cli->hasOpenTransaction())
+            title += tr("  ·  transaction open");
     }
     m_title->setText(title);
 }
