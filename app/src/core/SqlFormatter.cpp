@@ -19,6 +19,7 @@ struct Token
     QString text;
     QString upper;            // Word의 대문자
     bool spaceBefore = false; // 원래 앞에 공백이 있었다
+    bool lineBefore = false;  // 원래 앞에서 줄이 바뀌었다
 };
 
 bool isNameStart(QChar c)
@@ -75,6 +76,7 @@ QList<Token> tokenize(const QString &s, SqlDialect dialect)
     const bool oracle = dialect == SqlDialect::Oracle;
     QList<Token> tokens;
     bool space = false;
+    bool line = false;
     int i = 0;
     const int n = int(s.size());
     auto add = [&](Kind kind, int from, int to) {
@@ -84,14 +86,17 @@ QList<Token> tokenize(const QString &s, SqlDialect dialect)
         if (kind == Kind::Word)
             token.upper = token.text.toUpper();
         token.spaceBefore = space;
+        token.lineBefore = line;
         tokens.append(token);
         space = false;
+        line = false;
     };
     while (i < n) {
         const QChar c = s[i];
         const QChar next = i + 1 < n ? s[i + 1] : QChar();
         if (c.isSpace()) {
             space = true;
+            line = line || c == u'\n';
             ++i;
             continue;
         }
@@ -266,6 +271,128 @@ struct ClauseMatch
 
 constexpr int kRiver = 6; // SELECT 길이: 절 키워드의 끝을 여기에 맞춘다
 
+bool isComment(const Token &t)
+{
+    return t.kind == Kind::LineComment || t.kind == Kind::BlockComment;
+}
+
+// CREATE TABLE·VIEW 문장의 모양
+struct CreateShape
+{
+    enum class Object { None, Table, View };
+    Object object = Object::None;
+    int open = -1; // TABLE: 이름 바로 뒤 컬럼 목록의 여는 괄호
+    int as = -1;   // 본문(SELECT·WITH) 앞의 AS (CREATE TABLE ... AS SELECT, VIEW)
+};
+
+CreateShape createShape(const QList<Token> &t)
+{
+    const int n = int(t.size());
+    auto next = [&](int k) {
+        while (k < n && isComment(t[k]))
+            ++k;
+        return k;
+    };
+    auto word = [&](int k, const char *text) { return k < n && t[k].kind == Kind::Word && t[k].upper == QLatin1String(text); };
+    // AS 뒤가 SELECT·WITH나 (SELECT ...)
+    auto bodyAfter = [&](int as) {
+        const int b = next(as + 1);
+        return word(b, "SELECT") || word(b, "WITH") || (b < n && t[b].kind == Kind::Open);
+    };
+    int k = next(0);
+    if (!word(k, "CREATE"))
+        return {};
+    // CREATE [OR REPLACE] [GLOBAL TEMPORARY] TABLE, CREATE ALGORITHM=... DEFINER=`u`@`h` SQL SECURITY DEFINER VIEW
+    static const QSet<QString> otherObjects{
+        QStringLiteral("FUNCTION"), QStringLiteral("PROCEDURE"), QStringLiteral("TRIGGER"),  QStringLiteral("PACKAGE"),
+        QStringLiteral("TYPE"),     QStringLiteral("INDEX"),     QStringLiteral("SEQUENCE"), QStringLiteral("SCHEMA"),
+        QStringLiteral("DATABASE"), QStringLiteral("USER"),      QStringLiteral("ROLE"),     QStringLiteral("EVENT"),
+        QStringLiteral("SYNONYM"),  QStringLiteral("TABLESPACE"), QStringLiteral("BODY"),    QStringLiteral("LIBRARY"),
+    };
+    int object = -1;
+    for (k = next(k + 1); k < n; k = next(k + 1)) {
+        if (t[k].kind == Kind::Open || t[k].kind == Kind::Semicolon)
+            return {};
+        if (t[k].kind != Kind::Word)
+            continue;
+        if (t[k].upper == u"TABLE" || t[k].upper == u"VIEW") {
+            object = k;
+            break;
+        }
+        if (otherObjects.contains(t[k].upper))
+            return {};
+    }
+    if (object < 0)
+        return {};
+
+    CreateShape shape;
+    if (t[object].upper == u"VIEW") {
+        // 괄호 밖의 AS 뒤가 본문 (VIEW v (a, b) AS ...)
+        int depth = 0;
+        for (k = object + 1; k < n; ++k) {
+            if (t[k].kind == Kind::Open)
+                ++depth;
+            else if (t[k].kind == Kind::Close)
+                depth = qMax(0, depth - 1);
+            else if (depth == 0 && word(k, "AS") && bodyAfter(k)) {
+                shape.object = CreateShape::Object::View;
+                shape.as = k;
+                return shape;
+            }
+        }
+        return {};
+    }
+
+    k = next(object + 1);
+    if (word(k, "IF") && word(next(k + 1), "NOT") && word(next(next(k + 1) + 1), "EXISTS"))
+        k = next(next(next(k + 1) + 1) + 1);
+    // 이름: t, s.t, "s"."t", `s`.`t`
+    bool named = false;
+    while (k < n && (t[k].kind == Kind::Word || t[k].kind == Kind::Quoted)) {
+        named = true;
+        const int after = next(k + 1);
+        if (after < n && t[after].kind == Kind::Dot) {
+            k = next(after + 1);
+            continue;
+        }
+        k = after;
+        break;
+    }
+    if (!named)
+        return {};
+    if (k < n && t[k].kind == Kind::Open) {
+        shape.open = k;
+        // 컬럼 목록 뒤의 AS SELECT
+        int depth = 0;
+        int close = n;
+        for (int j = k; j < n; ++j) {
+            if (t[j].kind == Kind::Open)
+                ++depth;
+            else if (t[j].kind == Kind::Close && --depth == 0) {
+                close = j;
+                break;
+            }
+        }
+        depth = 0;
+        for (int j = close + 1; j < n; ++j) {
+            if (t[j].kind == Kind::Open)
+                ++depth;
+            else if (t[j].kind == Kind::Close)
+                depth = qMax(0, depth - 1);
+            else if (depth == 0 && word(j, "AS") && bodyAfter(j)) {
+                shape.as = j;
+                break;
+            }
+        }
+    } else if (word(k, "AS") && bodyAfter(k)) {
+        shape.as = k;
+    } else {
+        return {}; // LIKE, PARTITION OF, OF type 등은 그대로
+    }
+    shape.object = CreateShape::Object::Table;
+    return shape;
+}
+
 class Formatter
 {
 public:
@@ -279,13 +406,167 @@ public:
     QString run()
     {
         block(0, int(m_t.size()), m_column);
+        return finished();
+    }
+
+    // CREATE TABLE: 컬럼·제약을 한 줄에 하나씩 (앞쪽 쉼표, 컬럼 이름 맞춤), 닫는 괄호 뒤의 옵션은 그 줄에.
+    // CREATE VIEW와 CREATE TABLE ... AS: AS 뒤의 SELECT를 DML처럼 정렬한다.
+    // DDL 부분은 이름·키워드의 대소문자를 바꾸지 않고 줄과 공백만 바꾼다.
+    QString runCreate(const CreateShape &shape)
+    {
+        const int end = int(m_t.size());
+        const int base = m_column;
+        int k = nextSignificant(0, end);
+        ddlRange(0, k, base); // CREATE 앞의 주석
+        if (shape.open >= 0) {
+            ddlRange(k, shape.open, base + kItem + 2);
+            const int close = matching(shape.open, end);
+            columnList(shape.open, close, base);
+            k = qMin(close + 1, end);
+            if (k < end && !isComment(m_t[k]) && m_t[k].kind != Kind::Semicolon && m_t[k].kind != Kind::Comma) {
+                put(m_t[k].text, true); // ) ENGINE=InnoDB ...
+                m_prev = &m_t[k];
+                ++k;
+            }
+        }
+        if (shape.as >= 0) {
+            ddlRange(k, shape.as + 1, base + kItem + 2);
+            newline(base);
+            block(shape.as + 1, end, base);
+        } else {
+            ddlRange(k, end, base + kItem + 2);
+        }
+        return finished();
+    }
+
+private:
+    static constexpr int kItem = 4; // 컬럼 목록의 들여쓰기 (쉼표는 두 칸 앞)
+
+    QString finished() const
+    {
         QString out = m_out;
         while (!out.isEmpty() && out.back().isSpace())
             out.chop(1);
         return out;
     }
 
-private:
+    // DDL 토큰 하나: 원래 공백이 있던 자리에만 공백 하나
+    void ddl(int k, int continuation)
+    {
+        const Token &t = m_t[k];
+        if (m_pendingNewline)
+            newline(continuation);
+        put(t.text, t.spaceBefore || isComment(t));
+        m_pendingNewline = t.kind == Kind::LineComment;
+        m_prev = &t;
+    }
+
+    void ddlRange(int from, int to, int continuation)
+    {
+        for (int k = from; k < to; ++k)
+            ddl(k, continuation);
+    }
+
+    // ( 컬럼, 제약, ... )
+    void columnList(int open, int close, int base)
+    {
+        if (m_pendingNewline)
+            newline(base);
+        put(m_t[open].text, true);
+        m_prev = &m_t[open];
+        // 괄호 깊이 1의 쉼표로 나눈다
+        QList<QList<int>> items(1);
+        int depth = 0;
+        for (int k = open + 1; k < close; ++k) {
+            const Token &t = m_t[k];
+            if (t.kind == Kind::Open)
+                ++depth;
+            else if (t.kind == Kind::Close)
+                depth = qMax(0, depth - 1);
+            else if (t.kind == Kind::Comma && depth == 0) {
+                items.append(QList<int>());
+                continue;
+            }
+            items.last().append(k);
+        }
+        // 항목 끝의 따로 줄에 있는 주석은 다음 항목 위의 주석 (앞쪽 쉼표로 정렬한 것을 다시 정렬할 때)
+        for (int i = 0; i + 1 < items.size(); ++i) {
+            while (!items[i].isEmpty() && isComment(m_t[items[i].last()]) && m_t[items[i].last()].lineBefore)
+                items[i + 1].prepend(items[i].takeLast());
+        }
+        // 쉼표와 같은 줄의 줄 주석은 앞 항목의 설명 (a int, -- 설명)
+        for (int i = 1; i < items.size(); ++i) {
+            if (!items[i].isEmpty() && m_t[items[i].first()].kind == Kind::LineComment && !m_t[items[i].first()].lineBefore)
+                items[i - 1].append(items[i].takeFirst());
+        }
+        if (items.size() == 1 && items.first().isEmpty()) {
+            put(m_t[close].text, false); // ()
+            m_prev = &m_t[close];
+            return;
+        }
+
+        static const QSet<QString> constraints{
+            QStringLiteral("CONSTRAINT"), QStringLiteral("PRIMARY"),  QStringLiteral("UNIQUE"),  QStringLiteral("KEY"),
+            QStringLiteral("INDEX"),      QStringLiteral("FOREIGN"),  QStringLiteral("CHECK"),   QStringLiteral("FULLTEXT"),
+            QStringLiteral("SPATIAL"),    QStringLiteral("EXCLUDE"),  QStringLiteral("LIKE"),    QStringLiteral("PERIOD"),
+            QStringLiteral("SUPPLEMENTAL"),
+        };
+        // 컬럼 정의의 첫 토큰(이름)과 그 자리
+        auto nameOf = [&](const QList<int> &item) {
+            int j = 0;
+            while (j < item.size() && isComment(m_t[item[j]]))
+                ++j;
+            if (j + 1 >= item.size())
+                return -1;
+            const Token &t = m_t[item[j]];
+            if (t.kind == Kind::Quoted || (t.kind == Kind::Word && !constraints.contains(t.upper)))
+                return j;
+            return -1;
+        };
+        int nameWidth = 0;
+        for (const QList<int> &item : std::as_const(items)) {
+            const int j = nameOf(item);
+            if (j >= 0)
+                nameWidth = qMax(nameWidth, int(m_t[item[j]].text.size()));
+        }
+
+        for (int i = 0; i < items.size(); ++i) {
+            const QList<int> &item = items[i];
+            int j = 0;
+            // 항목 앞의 주석은 그 위 줄에
+            while (j < item.size() && isComment(m_t[item[j]])) {
+                newline(base + kItem);
+                put(m_t[item[j]].text, false);
+                ++j;
+            }
+            if (i == 0) {
+                newline(base + kItem);
+            } else {
+                newline(base + kItem - 2);
+                put(QStringLiteral(","), false);
+            }
+            const int name = nameOf(item);
+            for (bool first = true; j < item.size(); ++j) {
+                const Token &t = m_t[item[j]];
+                if (!first) {
+                    ddl(item[j], base + kItem + 2);
+                    continue;
+                }
+                first = false;
+                put(t.text, true); // ", " 뒤 (줄 처음이면 공백 없이)
+                m_prev = &t;
+                if (j == name) {
+                    const int fill = nameWidth - int(t.text.size());
+                    m_out += QString(fill, u' ');
+                    m_column += fill;
+                }
+            }
+        }
+        newline(base);
+        put(m_t[close].text, false);
+        m_prev = &m_t[close];
+    }
+
     const Token &at(int k) const { return m_t[k]; }
     bool isWord(int k, int end, const char *word) const
     {
@@ -631,17 +912,24 @@ bool formattable(const QList<Token> &tokens)
 
 bool SqlFormatter::canFormat(const QString &sql, SqlDialect dialect)
 {
-    return formattable(tokenize(sql, dialect));
+    const QList<Token> tokens = tokenize(sql, dialect);
+    return formattable(tokens) || createShape(tokens).object != CreateShape::Object::None;
 }
 
 QString SqlFormatter::formatStatement(const QString &sql, SqlDialect dialect, int firstColumn)
 {
     const QList<Token> tokens = tokenize(sql, dialect);
-    if (!formattable(tokens))
-        return sql;
     // 맨 앞의 들여쓰기는 호출한 쪽에 이미 있으므로 결과의 첫 줄에는 넣지 않는다.
-    Formatter formatter(tokens, dialect, firstColumn);
-    return formatter.run();
+    if (formattable(tokens)) {
+        Formatter formatter(tokens, dialect, firstColumn);
+        return formatter.run();
+    }
+    const CreateShape shape = createShape(tokens);
+    if (shape.object != CreateShape::Object::None) {
+        Formatter formatter(tokens, dialect, firstColumn);
+        return formatter.runCreate(shape);
+    }
+    return sql;
 }
 
 QString SqlFormatter::format(const QString &script, SqlDialect dialect, int firstColumn)

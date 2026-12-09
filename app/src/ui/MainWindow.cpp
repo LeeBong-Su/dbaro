@@ -1830,7 +1830,8 @@ void MainWindow::formatCurrent()
     if (formatted == text) {
         statusBar()->showMessage(SqlFormatter::canFormat(text, tab->dialect())
                                      ? tr("Already formatted.")
-                                     : tr("Only SELECT, INSERT, UPDATE, DELETE, MERGE and WITH statements are formatted."),
+                                     : tr("Only SELECT, INSERT, UPDATE, DELETE, MERGE, WITH, CREATE TABLE and CREATE VIEW "
+                                          "statements are formatted."),
                                  5000);
         return;
     }

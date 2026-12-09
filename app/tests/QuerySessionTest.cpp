@@ -276,6 +276,53 @@ private slots:
         other.disconnectFromServer();
     }
 
+    void cliShowCreateTable_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<QString>("env");
+        QTest::addColumn<int>("port");
+        QTest::addColumn<QString>("database");
+        QTest::newRow("mysql") << int(DbType::MySQL) << QStringLiteral("MYSQL") << 3307 << QStringLiteral("dbaro");
+        QTest::newRow("mariadb") << int(DbType::MariaDB) << QStringLiteral("MARIADB") << 3306 << QStringLiteral("dbaro");
+    }
+
+    // CLI 표: SHOW CREATE TABLE의 여러 줄 값을 한 줄로 뭉개지 않고 줄마다 보인다
+    void cliShowCreateTable()
+    {
+        ConnectionProfile profile;
+        const std::optional<ConnectSpec> spec = realSpec(&profile);
+        if (!spec)
+            QSKIP("DBARO_TEST_<DB>_USER and DBARO_TEST_<DB>_PASSWORD are not set");
+        EngineClient engine;
+        QString error;
+        if (!startEngine(&engine, &error))
+            QSKIP(qPrintable(error));
+
+        CliApp cli;
+        QString output;
+        QString errors;
+        cli.setOutput([&output](const QString &text) { output += text; }, [&errors](const QString &text) { errors += text; });
+        bool connected = false;
+        bool done = false;
+        cli.startEmbedded(&engine, profile, *spec, [&](bool ok) {
+            connected = ok;
+            done = true;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(done, 60000);
+        QVERIFY2(connected, qPrintable(errors));
+        output.clear();
+        QCOMPARE(submit(cli, QStringLiteral("SHOW CREATE TABLE dept;"), errors), QString());
+        const QStringList lines = output.split(u'\n');
+        bool head = false;
+        bool column = false;
+        for (const QString &line : lines) {
+            head = head || (line.contains(QStringLiteral("| CREATE TABLE `dept` (")) && line.endsWith(QStringLiteral("+|")));
+            column = column || (line.startsWith(QStringLiteral("|      ")) && line.contains(QStringLiteral("`dept_id`")));
+        }
+        QVERIFY2(head && column, qPrintable(output));
+        cli.disconnectSession();
+    }
+
     void cliOpenTransaction_data() { openTransaction_data(); }
 
     // CLI 탭: SELECT 뒤에 열림, COMMIT 문장·\commit·\rollback으로 닫힘, 실패한 문장 (PostgreSQL은 열림)

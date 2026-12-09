@@ -28,6 +28,26 @@ QString pad(const QString &text, int width, bool right)
     return right ? fill + text : text + fill;
 }
 
+// 탭을 4칸 탭 자리까지 공백으로
+QString expandTabs(const QString &line)
+{
+    if (!line.contains(u'\t'))
+        return line;
+    QString out;
+    int width = 0;
+    for (const char32_t c : line.toUcs4()) {
+        if (c == u'\t') {
+            const int spaces = 4 - width % 4;
+            out += QString(spaces, u' ');
+            width += spaces;
+        } else {
+            out += QString::fromUcs4(&c, 1);
+            width += charWidth(c);
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 int TextTable::displayWidth(const QString &text)
@@ -59,11 +79,24 @@ QString TextTable::fitCell(const QString &text, int maxWidth)
     return out + QStringLiteral("…");
 }
 
+QStringList TextTable::cellLines(const QString &text, int maxWidth)
+{
+    QStringList lines = text.split(u'\n');
+    while (lines.size() > 1 && lines.last().trimmed().isEmpty())
+        lines.removeLast(); // 값 끝의 줄바꿈
+    for (QString &line : lines) {
+        if (line.endsWith(u'\r'))
+            line.chop(1);
+        line = fitCell(expandTabs(line), maxWidth);
+    }
+    return lines;
+}
+
 QString TextTable::render(const QStringList &headers, const QList<QStringList> &rows, const QList<bool> &rightAlign,
                           int maxCellWidth, bool showHeader)
 {
     const int columns = int(headers.size());
-    QList<QStringList> cells;
+    QList<QList<QStringList>> cells; // 행 → 칸 → 줄
     cells.reserve(rows.size());
     QList<int> widths(columns, 0);
     QStringList head;
@@ -72,10 +105,11 @@ QString TextTable::render(const QStringList &headers, const QList<QStringList> &
         widths[c] = showHeader ? displayWidth(head[c]) : 1;
     }
     for (const QStringList &row : rows) {
-        QStringList fitted;
+        QList<QStringList> fitted;
         for (int c = 0; c < columns; ++c) {
-            fitted << fitCell(c < row.size() ? row[c] : QString(), maxCellWidth);
-            widths[c] = qMax(widths[c], displayWidth(fitted[c]));
+            fitted << cellLines(c < row.size() ? row[c] : QString(), maxCellWidth);
+            for (const QString &line : std::as_const(fitted.last()))
+                widths[c] = qMax(widths[c], displayWidth(line));
         }
         cells.append(fitted);
     }
@@ -93,18 +127,36 @@ QString TextTable::render(const QStringList &headers, const QList<QStringList> &
         }
         return text + u'\n';
     };
+    // 여러 줄 값은 줄마다 표의 한 줄로. 다음 줄이 이어지는 칸은 끝에 +를 붙인다 (psql처럼)
+    const auto row = [&](const QList<QStringList> &values) {
+        qsizetype height = 1;
+        for (const QStringList &lines : values)
+            height = qMax(height, lines.size());
+        QString text;
+        for (qsizetype i = 0; i < height; ++i) {
+            text += u'|';
+            for (int c = 0; c < columns; ++c) {
+                const QStringList &lines = values[c];
+                const bool right = c < rightAlign.size() && rightAlign[c];
+                text += u' ' + pad(i < lines.size() ? lines[i] : QString(), widths[c], right)
+                        + (i + 1 < lines.size() ? QStringLiteral("+|") : QStringLiteral(" |"));
+            }
+            text += u'\n';
+        }
+        return text;
+    };
 
     if (!showHeader) {
         if (cells.isEmpty())
             return {};
         QString out = border;
-        for (const QStringList &row : std::as_const(cells))
-            out += line(row, false);
+        for (const QList<QStringList> &values : std::as_const(cells))
+            out += row(values);
         return out + border;
     }
     QString out = border + line(head, true) + border;
-    for (const QStringList &row : std::as_const(cells))
-        out += line(row, false);
+    for (const QList<QStringList> &values : std::as_const(cells))
+        out += row(values);
     if (!cells.isEmpty())
         out += border;
     return out;

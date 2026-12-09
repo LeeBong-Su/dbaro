@@ -1045,6 +1045,12 @@ void ResultPanel::copySelection(bool withHeader)
     }
     auto sourceRow = [this](int viewRow) { return m_proxy->mapToSource(m_proxy->index(viewRow, 0)).row(); };
 
+    // 칸 하나는 값 그대로 (SHOW CREATE TABLE·프로시저 소스의 줄바꿈과 탭을 살린다)
+    if (cells.size() == 1 && !withHeader) {
+        QGuiApplication::clipboard()->setText(m_model->copyText(sourceRow(top), left));
+        return;
+    }
+    // 여러 칸은 탭으로 나눈 표 (값 안의 줄바꿈·탭은 공백으로)
     QStringList lines;
     if (withHeader) {
         QStringList header;

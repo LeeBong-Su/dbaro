@@ -2732,8 +2732,8 @@ Save the file as UTF-8 instead?</source>
         <translation>이미 정렬되어 있습니다.</translation>
     </message>
     <message>
-        <source>Only SELECT, INSERT, UPDATE, DELETE, MERGE and WITH statements are formatted.</source>
-        <translation>SELECT, INSERT, UPDATE, DELETE, MERGE, WITH 문장만 정렬합니다.</translation>
+        <source>Only SELECT, INSERT, UPDATE, DELETE, MERGE, WITH, CREATE TABLE and CREATE VIEW statements are formatted.</source>
+        <translation>SELECT, INSERT, UPDATE, DELETE, MERGE, WITH, CREATE TABLE, CREATE VIEW 문장만 정렬합니다.</translation>
     </message>
     <message>
         <source>Execution History</source>

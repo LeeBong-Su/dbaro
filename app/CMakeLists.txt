@@ -394,5 +394,13 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_inspect_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_inspect_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_inspect_tests COMMAND dbaro_inspect_tests)
+
+        # SQL 정렬의 CREATE TABLE·VIEW, CLI 글자 표의 여러 줄 값
+        qt_add_executable(dbaro_formatter_tests
+            tests/SqlFormatterTest.cpp
+        )
+        target_link_libraries(dbaro_formatter_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_formatter_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_formatter_tests COMMAND dbaro_formatter_tests)
     endif()
 endif()
