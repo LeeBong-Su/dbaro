@@ -49,6 +49,22 @@ class Session(val id: String, private val type: String, private val connection: 
         executor.execute { task() }
     }
 
+    // 마지막으로 DB와 주고받은 때. 오래 쉰 연결은 방화벽·DB의 유휴 시간 제한으로 끊겼을 수 있다
+    @Volatile
+    private var lastUsedNanos = System.nanoTime()
+
+    fun idleMillis(): Long = (System.nanoTime() - lastUsedNanos) / 1_000_000
+
+    fun touch() {
+        lastUsedNanos = System.nanoTime()
+    }
+
+    /** 연결이 살아 있는지 DB에 한 번 묻는다 (최대 5초). 세션 스레드에서 부른다 */
+    fun isAlive(): Boolean = runCatching { !connection.isClosed && connection.isValid(5) }.getOrDefault(false)
+
+    /** 열린 커서가 있는지: MariaDB는 남은 행을 다 읽어야 다른 명령(ping)을 보낼 수 있다 */
+    val hasOpenCursors: Boolean get() = cursors.isNotEmpty()
+
     // 스키마 비교 ([SchemaCompare]): 두 세션 스레드에서 함께 읽는다
     internal val dbType: String get() = type
     internal val cancelled: Boolean get() = cancelRequested

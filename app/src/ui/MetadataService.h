@@ -57,6 +57,10 @@ private:
 
     static QString cacheKey(const QString &profileId, const QString &method, const QCborMap &params);
     void withSession(const QString &profileId, bool interactive, SessionCallback callback);
+    // 메타데이터 세션으로 요청을 보낸다. 연결이 끊겼으면 세션을 버리고 다시 접속해서 한 번 더 보낸다 (retried면 안 함)
+    void send(const QString &profileId, const QString &method, const QCborMap &params, bool interactive, bool retried,
+              Callback finish);
+    void dropSession(const QString &profileId, const QString &sessionId); // 끊긴 세션을 버린다 (다음 요청 때 다시 접속)
     void disconnectAll();
 
     QPointer<EngineClient> m_engine;

@@ -78,6 +78,8 @@ EngineError EngineError::fromCbor(const QCborMap &map)
     error.vendorCode = int(map.value(QStringLiteral("vendorCode")).toInteger());
     error.position = int(map.value(QStringLiteral("position")).toInteger(-1));
     error.line = int(map.value(QStringLiteral("line")).toInteger(-1));
+    error.connectionLost = map.value(QStringLiteral("connectionLost")).toBool();
+    error.notRun = map.value(QStringLiteral("notRun")).toBool();
     return error;
 }
 

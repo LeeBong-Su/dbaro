@@ -4625,8 +4625,20 @@ Current schema: %2</source>
         <translation>문장 %1/%2 실행 중</translation>
     </message>
     <message>
+        <source>Reconnected. Running the statement again.</source>
+        <translation>다시 접속했습니다. 문장을 다시 실행합니다.</translation>
+    </message>
+    <message>
         <source>%1 Error: %2</source>
         <translation>%1 오류: %2</translation>
+    </message>
+    <message>
+        <source>Reconnected. It is not known whether the statement ran: check before running it again.</source>
+        <translation>다시 접속했습니다. 문장이 실행됐는지 알 수 없습니다: 확인한 뒤 다시 실행하세요.</translation>
+    </message>
+    <message>
+        <source>Reconnected. Run the statement again.</source>
+        <translation>다시 접속했습니다. 문장을 다시 실행하세요.</translation>
     </message>
     <message numerus="yes">
         <source>%1 %n row(s) fetched in %2 ms%3</source>
@@ -4717,6 +4729,14 @@ Current schema: %2</source>
     <message>
         <source>Actual plan in %1 ms. The statement ran.</source>
         <translation>실제 실행 계획 (%1 ms). 문장이 실행되었습니다.</translation>
+    </message>
+    <message>
+        <source>The connection to the database was lost. The database rolled back the uncommitted changes. Reconnecting ...</source>
+        <translation>DB 연결이 끊겼습니다. 커밋하지 않은 변경은 DB가 되돌렸습니다. 다시 접속합니다 ...</translation>
+    </message>
+    <message>
+        <source>The connection to the database was lost. Reconnecting ...</source>
+        <translation>DB 연결이 끊겼습니다. 다시 접속합니다 ...</translation>
     </message>
 </context>
 <context>

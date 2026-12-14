@@ -32,7 +32,10 @@ class ServerTest {
     private var nextId = 1L
 
     @BeforeTest
-    fun start() {
+    fun start() = startServer(15_000L)
+
+    /** idleCheckMillis: 이만큼 쉰 세션은 요청 전에 연결이 살아 있는지 묻는다 (0이면 매번) */
+    private fun startServer(idleCheckMillis: Long) {
         val requests = Pipe.open()
         val replies = Pipe.open()
         toServer = DataOutputStream(Channels.newOutputStream(requests.sink()))
@@ -41,6 +44,7 @@ class ServerTest {
             Channels.newInputStream(requests.source()),
             Channels.newOutputStream(replies.sink()),
             DriverRegistry(Files.createTempDirectory("dbaro-drivers")),
+            idleCheckMillis,
         )
         serverThread = Thread { server.run() }.apply {
             isDaemon = true
@@ -208,7 +212,40 @@ class ServerTest {
         call("disconnect", mapOf("sessionId" to session))
         val error = callError("execute", mapOf("sessionId" to session, "sql" to "SELECT 1"))
         assertTrue((error["message"] as String).contains("not connected"))
+        // 앱은 끊긴 연결로 보고 다시 접속한다 (요청은 실행되지 않았다)
+        assertEquals(true, error["connectionLost"])
+        assertEquals(true, error["notRun"])
         assertTrue((callError("noSuchMethod", emptyMap())["message"] as String).contains("Unknown method"))
+    }
+
+    @Test
+    fun reportsLostConnections() {
+        // 실행 중에 끊김: DB가 닫혀 문장이 실패하면 connectionLost를 붙인다 (실행됐는지 모르므로 notRun은 없다)
+        val session = connect()
+        await(send("execute", mapOf("sessionId" to session, "sql" to "SHUTDOWN"))) // 닫힌 뒤의 마무리에서 실패해도 된다
+        val lost = callError("execute", mapOf("sessionId" to session, "sql" to "SELECT 1"))
+        assertEquals(true, lost["connectionLost"], lost.toString())
+        assertNull(lost["notRun"], lost.toString())
+
+        // 보통 오류(없는 테이블)는 연결이 살아 있으므로 붙이지 않는다
+        val alive = connect()
+        val missing = callError("execute", mapOf("sessionId" to alive, "sql" to "SELECT * FROM missing_table"))
+        assertNull(missing["connectionLost"], missing.toString())
+        assertEquals(1, ((execute(alive, "SELECT 1")["rows"] as List<*>).first() as List<*>).size)
+    }
+
+    @Test
+    fun checksIdleConnectionsBeforeRunning() {
+        // 쉰 세션은 실행하기 전에 연결을 확인하고, 끊겼으면 실행하지 않았다고 알린다 (앱이 다시 접속해서 다시 보낸다)
+        stop()
+        startServer(0L)
+        val session = connect()
+        assertEquals(1, ((execute(session, "SELECT 1")["rows"] as List<*>).first() as List<*>).size)
+        await(send("execute", mapOf("sessionId" to session, "sql" to "SHUTDOWN"))) // 닫힌 뒤의 마무리에서 실패해도 된다
+        val lost = callError("execute", mapOf("sessionId" to session, "sql" to "SELECT 1"))
+        assertEquals(true, lost["connectionLost"], lost.toString())
+        assertEquals(true, lost["notRun"], lost.toString())
+        assertTrue((lost["message"] as String).contains("Nothing was run"), lost.toString())
     }
 
     @Test

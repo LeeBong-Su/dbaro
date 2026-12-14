@@ -17,6 +17,10 @@ struct EngineError
     int vendorCode = 0;
     int position = -1; // 0부터 시작하는 글자 위치
     int line = -1;     // 1부터 시작하는 줄
+    // DB 연결이 끊겼다 (세션 종료, 서버 재시작, 방화벽·유휴 시간 제한). 다시 접속해야 한다
+    bool connectionLost = false;
+    // 요청을 실행하기 전에 끊긴 것을 알았다: 다시 접속해서 그대로 다시 보내도 된다
+    bool notRun = false;
 
     bool isError() const { return !message.isEmpty(); }
     static EngineError fromCbor(const QCborMap &map);

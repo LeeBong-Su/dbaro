@@ -207,7 +207,7 @@ ObjectExplorer::ObjectExplorer(MetadataService *metadata, QWidget *parent)
     m_tree->setDragEnabled(true);
     m_tree->setDragDropMode(QAbstractItemView::DragOnly);
     m_tree->setDefaultDropAction(Qt::CopyAction);
-    m_tree->installEventFilter(this); // Ctrl+C: 고른 이름 복사
+    m_tree->installEventFilter(this); // Ctrl+C: 고른 이름 복사, F5: 새로 고침
     m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(QHeaderView::ResizeToContents); // 긴 이름은 가로 스크롤
     enableShiftWheelHorizontalScroll(m_tree);
@@ -318,6 +318,10 @@ void ObjectExplorer::reload(QStandardItem *item)
         item = item->parent(); // 폴더는 스키마 단위로 다시 불러온다
     if (!item || kindOf(item) == ColumnKind || kindOf(item) == PlaceholderKind)
         return;
+    // 연결을 새로 고치면 그 연결의 캐시를 모두 비운다: 다시 펼치는 스키마·테이블도 새로 가져온다.
+    // 메타데이터 세션이 끊겼으면 요청할 때 다시 접속한다 (MetadataService)
+    if (kindOf(item) == ConnectionKind && m_metadata)
+        m_metadata->invalidate(item->data(ConnectionIdRole).toString());
     item->setData(false, LoadedRole);
     m_refreshNext = true;
     load(item);
@@ -597,7 +601,7 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
     case ConnectionKind:
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
         menu.addAction(tr("New CLI Tab"), this, [this, connectionId] { emit consoleRequested(connectionId); });
-        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); });
+        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
         menu.addAction(tr("Disconnect"), this, [this, connectionId] { disconnectProfile(connectionId); })
             ->setEnabled(m_metadata && m_metadata->isConnected(connectionId));
         menu.addSeparator();
@@ -627,11 +631,11 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         });
         menu.addSeparator();
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
-        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); });
+        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
         break;
     case FolderKind:
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
-        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); });
+        menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
         break;
     case ObjectKind: {
         const QString schema = item->data(SchemaRole).toString();
@@ -655,7 +659,7 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Copy Name"), this, [qualified] { QGuiApplication::clipboard()->setText(qualified); });
         menu.addAction(tr("Insert Name into Editor"), this, [this, qualified] { emit insertTextRequested(qualified); });
         if (hasColumns(item->data(TypeRole).toString()))
-            menu.addAction(tr("Refresh"), this, [this, item] { reload(item); });
+            menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
         break;
     }
     case ColumnKind: {
@@ -781,8 +785,35 @@ QStringList ObjectExplorer::selectedNames() const
     return namesOf(m_tree->selectionModel()->selectedIndexes());
 }
 
+void ObjectExplorer::refreshCurrent()
+{
+    QStandardItem *item = sourceItem(m_tree->currentIndex());
+    // 다시 불러올 수 없는 항목(컬럼, 안내 줄, 컬럼이 없는 객체)은 그 위 항목을 다시 불러온다
+    while (item
+           && (kindOf(item) == ColumnKind || kindOf(item) == PlaceholderKind
+               || (kindOf(item) == ObjectKind && !hasColumns(item->data(TypeRole).toString()))))
+        item = item->parent();
+    if (item)
+        reload(item);
+}
+
+static bool isRefreshKey(QEvent *event)
+{
+    const auto *key = static_cast<QKeyEvent *>(event);
+    return key->key() == Qt::Key_F5 && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier;
+}
+
 bool ObjectExplorer::eventFilter(QObject *watched, QEvent *event)
 {
+    // F5: 고른 항목을 새로 고친다 (끊긴 연결은 다시 접속한다). 창의 F5(스크립트 실행)보다 먼저 받는다
+    if (watched == m_tree && event->type() == QEvent::ShortcutOverride && isRefreshKey(event)) {
+        event->accept();
+        return true;
+    }
+    if (watched == m_tree && event->type() == QEvent::KeyPress && isRefreshKey(event)) {
+        refreshCurrent();
+        return true;
+    }
     if (watched == m_tree && event->type() == QEvent::KeyPress
         && static_cast<QKeyEvent *>(event)->matches(QKeySequence::Copy)) {
         const QStringList names = selectedNames();

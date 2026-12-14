@@ -18,11 +18,12 @@ CBOR는 JSON처럼 다루기 쉬운 바이너리 형식이다. Qt에 기본으�
 
 ```
 요청: { id: 정수, method: 문자열, params: 맵 }
-응답: { id, result: 맵 }  또는  { id, error: { message, sqlState?, vendorCode?, position?, line? } }
+응답: { id, result: 맵 }  또는  { id, error: { message, sqlState?, vendorCode?, position?, line?, connectionLost?, notRun? } }
 ```
 
 - 응답은 요청 순서와 다르게 올 수 있다. `id`로 짝을 맞춘다.
 - `error.position`은 실행한 문장 안의 0부터 시작하는 글자 위치(PostgreSQL, Oracle), `error.line`은 1부터 시작하는 줄(MySQL, MariaDB)이다. 앱은 이 위치로 에디터 커서를 옮긴다.
+- `error.connectionLost`가 참이면 DB 연결이 끊겼다(세션 종료, DB 재시작, 유휴 시간 제한, 없는 `sessionId`). 앱은 다시 접속한다. `error.notRun`도 참이면 요청을 실행하기 전에 알았으므로(15초 넘게 쉰 세션은 요청 전에 연결을 확인한다) 다시 접속해서 그대로 다시 보내도 된다.
 
 ## 메서드
 

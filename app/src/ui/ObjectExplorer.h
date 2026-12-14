@@ -39,6 +39,8 @@ public:
     // 연결 항목을 펼친다 (스키마 목록을 가져오고 지금 스키마를 펼친다)
     void expandConnection(const QString &connectionId);
     bool isConnectionExpanded(const QString &connectionId) const;
+    // 고른 항목을 새로 고친다 (F5). 연결이면 그 연결의 캐시를 비운다. 메타데이터 세션이 끊겼으면 다시 접속한다
+    void refreshCurrent();
 
     QTreeView *tree() const { return m_tree; }
     QStandardItemModel *model() const { return m_model; }

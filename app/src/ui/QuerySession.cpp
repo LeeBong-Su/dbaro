@@ -76,6 +76,7 @@ void QuerySession::connectTo(const ConnectSpec &spec, const QString &profileId, 
         disconnectFromServer();
 
     m_connecting = true;
+    m_spec = spec;
     m_autoCommit = spec.autoCommit;
     m_dialect = sqlDialectFor(Db::typeFromKey(spec.type));
     m_openTransaction = false;
@@ -133,14 +134,32 @@ void QuerySession::setSchema(const QString &schema, std::function<void(bool)> do
     setActivity(tr("Switching the schema to %1").arg(schema));
     setBusy(true);
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("setSchema"),
                       params({{QStringLiteral("sessionId"), m_sessionId}, {QStringLiteral("schema"), schema}}),
-                      [self, schema, done](const QCborMap &result, const EngineError &error) {
+                      [self, schema, done, sessionId](const QCborMap &result, const EngineError &error) {
                           if (!self)
                               return;
+                          if (error.isError() && self->canRetryAfterLoss(sessionId, error)) {
+                              // 쉬는 동안 끊긴 것을 실행하기 전에 알았다: 다시 접속해서 다시 바꾼다
+                              self->reconnectAfterLoss(sessionId, [self, schema, done, error](bool ok) {
+                                  if (!self)
+                                      return;
+                                  self->setBusy(false);
+                                  if (ok) {
+                                      self->setSchema(schema, done);
+                                      return;
+                                  }
+                                  emit self->message(tr("Could not switch to schema %1: %2").arg(schema, error.message), true);
+                                  if (done)
+                                      done(false);
+                              });
+                              return;
+                          }
                           self->setBusy(false);
                           if (error.isError()) {
                               emit self->message(tr("Could not switch to schema %1: %2").arg(schema, error.message), true);
+                              self->recoverIfLost(sessionId, error);
                               if (done)
                                   done(false);
                               return;
@@ -162,8 +181,11 @@ void QuerySession::refreshCurrentSchema(std::function<void(const QString &)> don
     if (!isConnected() || !m_engine)
         return;
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("currentSchema"), params({{QStringLiteral("sessionId"), m_sessionId}}),
-                      [self, done](const QCborMap &result, const EngineError &error) {
+                      [self, done, sessionId](const QCborMap &result, const EngineError &error) {
+                          if (self && error.isError())
+                              self->recoverIfLost(sessionId, error);
                           if (!self || error.isError() || !self->isConnected())
                               return;
                           const QString current = result.value(QStringLiteral("schema")).toString();
@@ -197,10 +219,28 @@ void QuerySession::call(const QString &method, QCborMap params,
             done({}, EngineError::of(tr("Not connected.")));
         return;
     }
-    params.insert(QStringLiteral("sessionId"), m_sessionId);
+    const QString sessionId = m_sessionId;
+    QCborMap request = params;
+    request.insert(QStringLiteral("sessionId"), sessionId);
     QPointer<QuerySession> self(this);
-    m_engine->request(method, params, [self, done](const QCborMap &result, const EngineError &error) {
-        if (self && done)
+    m_engine->request(method, request, [self, done, method, params, sessionId](const QCborMap &result, const EngineError &error) {
+        if (!self)
+            return;
+        if (error.isError() && self->canRetryAfterLoss(sessionId, error)) {
+            // 쉬는 동안 끊긴 것을 실행하기 전에 알았다: 다시 접속해서 다시 보낸다
+            self->reconnectAfterLoss(sessionId, [self, done, method, params, error](bool ok) {
+                if (!self)
+                    return;
+                if (ok)
+                    self->call(method, params, done);
+                else if (done)
+                    done({}, error);
+            });
+            return;
+        }
+        if (error.isError())
+            self->recoverIfLost(sessionId, error);
+        if (done)
             done(result, error);
     });
 }
@@ -252,27 +292,64 @@ void QuerySession::runNext()
     // 실행하는 문장을 먼저 로그에 남긴다 (오래 걸리는 문장도 무엇이 실행 중인지 보인다).
     emit message(statementForLog(QStringLiteral("[%1/%2] SQL> ").arg(m_done + 1).arg(m_total), statement.text), false);
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("execute"),
                       params({{QStringLiteral("sessionId"), m_sessionId},
                               {QStringLiteral("sql"), statement.text},
                               {QStringLiteral("pageSize"), m_pageSize},
                               {QStringLiteral("queryTimeoutSec"), m_queryTimeoutSec}}),
-                      [self, statement](const QCborMap &result, const EngineError &error) {
+                      [self, sessionId, statement](const QCborMap &result, const EngineError &error) {
                           if (self)
-                              self->onExecuted(statement, result, error);
+                              self->onExecuted(sessionId, statement, result, error);
                       });
 }
 
-void QuerySession::onExecuted(const SqlStatement &statement, const QCborMap &result, const EngineError &error)
+void QuerySession::onExecuted(const QString &sessionId, const SqlStatement &statement, const QCborMap &result,
+                              const EngineError &error)
 {
     ++m_done;
     if (error.isError()) {
+        // 오래 쉬는 동안 끊긴 것을 실행하기 전에 알았다: 다시 접속해서 이 문장부터 이어 간다.
+        // 커밋하지 않은 변경이 있었으면 DB가 이미 되돌렸으므로 이어 가지 않고 알린다
+        if (canRetryAfterLoss(sessionId, error)) {
+            --m_done;
+            m_queue.prepend(statement);
+            QPointer<QuerySession> self(this);
+            reconnectAfterLoss(sessionId, [self, statement, error](bool ok) {
+                if (!self)
+                    return;
+                if (ok) {
+                    emit self->message(tr("Reconnected. Running the statement again."), false);
+                    self->runNext();
+                    return;
+                }
+                ++self->m_done;
+                emit self->message(tr("%1 Error: %2").arg(self->progress(), error.message), true);
+                emit self->statementFinished(statement, false, 0, -1, error.message);
+                emit self->statementFailed(statement, error);
+                self->finishRun();
+            });
+            return;
+        }
         emit message(tr("%1 Error: %2").arg(progress(), error.message), true);
         emit statementFinished(statement, false, 0, -1, error.message);
         emit statementFailed(statement, error);
         applyTransactionEffect(statement.text, false); // PostgreSQL: 실패한 트랜잭션도 롤백할 때까지 열려 있다
         m_queue.clear(); // 스크립트는 오류가 난 곳에서 멈춘다
         finishRun();
+        // 실행 중에 끊겼다: 문장이 실행됐는지 모르므로 다시 보내지 않고, 다음 실행을 위해 다시 접속해 둔다
+        if (error.connectionLost && m_sessionId == sessionId) {
+            const bool mayHaveRun = !error.notRun && SqlSafety::mayModify(statement.text);
+            QPointer<QuerySession> self(this);
+            reconnectAfterLoss(sessionId, [self, mayHaveRun](bool ok) {
+                if (!self || !ok)
+                    return;
+                emit self->message(mayHaveRun ? tr("Reconnected. It is not known whether the statement ran: check before "
+                                                   "running it again.")
+                                              : tr("Reconnected. Run the statement again."),
+                                   false);
+            });
+        }
         return;
     }
 
@@ -346,11 +423,12 @@ void QuerySession::fetchMore(int count)
     m_fetching = true;
     QPointer<QuerySession> self(this);
     const QString cursorId = m_cursorId;
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("fetch"),
                       params({{QStringLiteral("sessionId"), m_sessionId},
                               {QStringLiteral("cursorId"), cursorId},
                               {QStringLiteral("count"), count}}),
-                      [self, cursorId](const QCborMap &result, const EngineError &error) {
+                      [self, cursorId, sessionId](const QCborMap &result, const EngineError &error) {
                           if (!self || self->m_cursorId != cursorId)
                               return;
                           self->m_fetching = false;
@@ -358,6 +436,7 @@ void QuerySession::fetchMore(int count)
                               self->m_cursorId.clear();
                               emit self->message(tr("Could not load more rows: %1").arg(error.message), true);
                               emit self->rowsReceived({}, false);
+                              self->recoverIfLost(sessionId, error); // 남은 행은 사라졌다. 다시 실행할 수 있게 다시 접속한다
                               return;
                           }
                           const bool hasMore = result.value(QStringLiteral("hasMore")).toBool();
@@ -392,12 +471,14 @@ void QuerySession::commit()
     if (!isConnected() || m_busy || !m_engine)
         return;
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("commit"), params({{QStringLiteral("sessionId"), m_sessionId}}),
-                      [self](const QCborMap &, const EngineError &error) {
+                      [self, sessionId](const QCborMap &, const EngineError &error) {
                           if (!self)
                               return;
                           if (error.isError()) {
                               emit self->message(tr("Commit failed: %1").arg(error.message), true);
+                              self->recoverIfLost(sessionId, error);
                               return;
                           }
                           self->setPendingTransaction(false);
@@ -411,12 +492,14 @@ void QuerySession::rollback()
     if (!isConnected() || m_busy || !m_engine)
         return;
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("rollback"), params({{QStringLiteral("sessionId"), m_sessionId}}),
-                      [self](const QCborMap &, const EngineError &error) {
+                      [self, sessionId](const QCborMap &, const EngineError &error) {
                           if (!self)
                               return;
                           if (error.isError()) {
                               emit self->message(tr("Rollback failed: %1").arg(error.message), true);
+                              self->recoverIfLost(sessionId, error); // 끊긴 연결의 변경은 DB가 이미 되돌렸다
                               return;
                           }
                           self->setPendingTransaction(false);
@@ -437,13 +520,17 @@ void QuerySession::setAutoCommit(bool autoCommit)
     }
     // JDBC는 자동 커밋으로 바꿀 때 진행 중인 트랜잭션을 커밋한다.
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("setAutoCommit"),
                       params({{QStringLiteral("sessionId"), m_sessionId}, {QStringLiteral("autoCommit"), autoCommit}}),
-                      [self, autoCommit](const QCborMap &, const EngineError &error) {
+                      [self, autoCommit, sessionId](const QCborMap &, const EngineError &error) {
                           if (!self)
                               return;
                           if (error.isError()) {
-                              emit self->message(tr("Could not change the commit mode: %1").arg(error.message), true);
+                              // 끊겼으면 새 커밋 방식(m_autoCommit)으로 다시 접속한다
+                              if (!error.connectionLost)
+                                  emit self->message(tr("Could not change the commit mode: %1").arg(error.message), true);
+                              self->recoverIfLost(sessionId, error);
                               return;
                           }
                           if (autoCommit && self->m_pendingTransaction) {
@@ -469,14 +556,30 @@ void QuerySession::executeBatch(const QStringList &statements, bool stopOnError,
     for (const QString &sql : statements)
         list.append(sql);
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     m_engine->request(QStringLiteral("executeBatch"),
                       params({{QStringLiteral("sessionId"), m_sessionId},
                               {QStringLiteral("statements"), list},
                               {QStringLiteral("stopOnError"), stopOnError}}),
-                      [self, done](const QCborMap &result, const EngineError &error) {
+                      [self, done, sessionId, statements, stopOnError](const QCborMap &result, const EngineError &error) {
                           if (!self)
                               return;
+                          // 쉬는 동안 끊긴 것을 실행하기 전에 알았다: 다시 접속해서 다시 보낸다 (아무것도 실행되지 않았다)
+                          if (error.isError() && self->canRetryAfterLoss(sessionId, error)) {
+                              self->reconnectAfterLoss(sessionId, [self, done, error, statements, stopOnError](bool ok) {
+                                  if (!self)
+                                      return;
+                                  self->setBusy(false);
+                                  if (ok)
+                                      self->executeBatch(statements, stopOnError, done);
+                                  else
+                                      done({}, error);
+                              });
+                              return;
+                          }
                           self->setBusy(false);
+                          if (error.isError())
+                              self->recoverIfLost(sessionId, error);
                           // 수동 커밋이면 커밋하기 전까지 남는다
                           if (!error.isError() && result.value(QStringLiteral("executed")).toInteger() > 0 && !self->m_autoCommit)
                               self->setPendingTransaction(true);
@@ -492,21 +595,39 @@ void QuerySession::explain(const SqlStatement &statement, bool actual)
     setBusy(true);
     emit message(statementForLog(actual ? QStringLiteral("EXPLAIN ANALYZE> ") : QStringLiteral("EXPLAIN> "), statement.text), false);
     QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
     QCborMap request = params({{QStringLiteral("sessionId"), m_sessionId}, {QStringLiteral("sql"), statement.text}});
     if (actual)
         request.insert(QStringLiteral("actual"), true);
     m_engine->request(QStringLiteral("explain"), request,
-                      [self, statement, actual](const QCborMap &result, const EngineError &error) {
+                      [self, statement, actual, sessionId](const QCborMap &result, const EngineError &error) {
                           if (!self)
                               return;
-                          self->setBusy(false);
-                          if (error.isError()) {
+                          const auto fail = [self, statement](const EngineError &error) {
                               emit self->message(tr("Explain failed: %1").arg(error.message), true);
                               // 오류 위치는 엔진이 앞에 붙인 EXPLAIN 구문 기준이라 에디터 위치와 맞지 않는다.
                               EngineError withoutPosition = error;
                               withoutPosition.position = -1;
                               withoutPosition.line = -1;
                               emit self->statementFailed(statement, withoutPosition);
+                          };
+                          // 쉬는 동안 끊긴 것을 실행하기 전에 알았다: 다시 접속해서 다시 묻는다
+                          if (error.isError() && self->canRetryAfterLoss(sessionId, error)) {
+                              self->reconnectAfterLoss(sessionId, [self, statement, actual, error, fail](bool ok) {
+                                  if (!self)
+                                      return;
+                                  self->setBusy(false);
+                                  if (ok)
+                                      self->explain(statement, actual);
+                                  else
+                                      fail(error);
+                              });
+                              return;
+                          }
+                          self->setBusy(false);
+                          if (error.isError()) {
+                              fail(error);
+                              self->recoverIfLost(sessionId, error);
                               return;
                           }
                           const qint64 elapsed = result.value(QStringLiteral("elapsedMs")).toInteger();
@@ -555,6 +676,67 @@ void QuerySession::markDisconnected(const QString &reason)
     setCurrentSchemaValue({});
     emit message(reason, true);
     emit stateChanged();
+}
+
+void QuerySession::reconnectAfterLoss(const QString &lostSessionId, std::function<void(bool)> done)
+{
+    if (m_sessionId != lostSessionId) {
+        // 이미 다시 접속하는 중이거나 다시 접속했다
+        if (m_connecting && done)
+            m_connectWaiters.append(std::move(done));
+        else if (done)
+            done(isConnected());
+        return;
+    }
+    const bool changesLost = m_pendingTransaction;
+    m_lastLoss.start();
+    if (m_engine) // 엔진의 끊긴 세션을 닫는다 (커서·스레드 정리)
+        m_engine->request(QStringLiteral("disconnect"), params({{QStringLiteral("sessionId"), lostSessionId}}));
+    m_sessionId.clear();
+    m_cursorId.clear();
+    m_fetching = false;
+    m_pendingTransaction = false;
+    m_openTransaction = false;
+    emit message(changesLost ? tr("The connection to the database was lost. The database rolled back the uncommitted "
+                                  "changes. Reconnecting ...")
+                             : tr("The connection to the database was lost. Reconnecting ..."),
+                 true);
+    emit connectionLost(changesLost);
+    if (!m_engine || m_spec.url.isEmpty()) {
+        setCurrentSchemaValue({});
+        emit stateChanged();
+        if (done)
+            done(false);
+        return;
+    }
+    // 같은 설정으로 다시 접속한다: 지금 커밋 방식, 지금 스키마 (USE·SET search_path로 바꾼 것도)
+    ConnectSpec spec = m_spec;
+    spec.autoCommit = m_autoCommit;
+    if (!m_currentSchema.isEmpty())
+        spec.schema = m_currentSchema;
+    QPointer<QuerySession> self(this);
+    connectTo(spec, m_profileId, [self, done](bool ok) {
+        if (self && !ok)
+            self->setCurrentSchemaValue({});
+        if (done)
+            done(ok);
+    });
+}
+
+void QuerySession::recoverIfLost(const QString &sessionId, const EngineError &error)
+{
+    if (error.connectionLost)
+        reconnectAfterLoss(sessionId);
+}
+
+bool QuerySession::canRetryAfterLoss(const QString &sessionId, const EngineError &error) const
+{
+    if (!error.connectionLost || !error.notRun)
+        return false;
+    if (m_sessionId != sessionId)
+        return true; // 다른 요청이 먼저 알고 다시 접속하는 중이다 (잃은 변경은 그쪽이 알렸다)
+    // 커밋하지 않은 변경은 DB가 되돌렸다: 이어서 실행하지 않고 알린다. 다시 접속하자마자 또 끊겨도 되풀이하지 않는다
+    return !m_pendingTransaction && !(m_lastLoss.isValid() && m_lastLoss.elapsed() < 10000);
 }
 
 void QuerySession::setActivity(const QString &title, const QString &detail)

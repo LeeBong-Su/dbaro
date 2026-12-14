@@ -6,10 +6,16 @@
 #include "core/ConnectionProfile.h"
 #include "core/SqlSplitter.h"
 #include "ipc/EngineClient.h"
+#include "ui/MetadataService.h"
+#include "ui/ObjectExplorer.h"
 #include "ui/QuerySession.h"
 
+#include <QCborArray>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardItemModel>
 #include <QTest>
+#include <QTreeView>
 
 #include <optional>
 
@@ -65,6 +71,38 @@ private:
     {
         session.rollback();
         return QTest::qWaitFor([&session] { return !session.hasPendingTransaction(); }, 30000);
+    }
+
+    // 문장을 실행해 첫 행의 첫 값을 돌려준다 (오류면 빈 값)
+    static QString scalar(QuerySession &session, const QString &sql, SqlDialect dialect)
+    {
+        QString value;
+        QMetaObject::Connection rows = QObject::connect(&session, &QuerySession::rowsReceived, &session,
+                                                        [&value](const QCborArray &received, bool) {
+                                                            if (value.isEmpty() && !received.isEmpty())
+                                                                value = received.first().toArray().first().toVariant().toString();
+                                                        });
+        const QString error = run(session, sql, dialect);
+        QObject::disconnect(rows);
+        return error.isEmpty() ? value : QString();
+    }
+
+    // 세션 하나를 다른 세션(같은 사용자)에서 끊고, DB에서 사라질 때까지 기다린다
+    static bool killSession(QuerySession &killer, const QString &id, SqlDialect dialect)
+    {
+        const bool postgres = dialect == SqlDialect::PostgreSql;
+        const QString kill = postgres ? QStringLiteral("SELECT pg_terminate_backend(%1)").arg(id)
+                                      : QStringLiteral("KILL %1").arg(id);
+        const QString alive = postgres ? QStringLiteral("SELECT count(*) FROM pg_stat_activity WHERE pid = %1").arg(id)
+                                       : QStringLiteral("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = %1").arg(id);
+        if (!run(killer, kill, dialect).isEmpty())
+            return false;
+        return QTest::qWaitFor([&] { return scalar(killer, alive, dialect) == QStringLiteral("0"); }, 30000);
+    }
+
+    static QString sessionIdSql(SqlDialect dialect)
+    {
+        return dialect == SqlDialect::PostgreSql ? QStringLiteral("SELECT pg_backend_pid()") : QStringLiteral("SELECT CONNECTION_ID()");
     }
 
     // CLI에 한 줄을 넣고 끝날 때까지 기다린다. 오류 출력
@@ -274,6 +312,191 @@ private slots:
         }
         manual.disconnectFromServer();
         other.disconnectFromServer();
+    }
+
+    void reconnectAfterKill_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<QString>("env");
+        QTest::addColumn<int>("port");
+        QTest::addColumn<QString>("database");
+        QTest::addColumn<QString>("otherSchema"); // 탭에서 바꿔 두는 스키마 (다시 접속해도 이어 간다)
+        QTest::newRow("postgres") << int(DbType::PostgreSQL) << QStringLiteral("PG") << 5432 << QStringLiteral("dbaro")
+                                  << QStringLiteral("hr");
+        QTest::newRow("mysql") << int(DbType::MySQL) << QStringLiteral("MYSQL") << 3307 << QStringLiteral("dbaro")
+                               << QStringLiteral("dbaro_hr");
+        QTest::newRow("mariadb") << int(DbType::MariaDB) << QStringLiteral("MARIADB") << 3306 << QStringLiteral("dbaro")
+                                 << QStringLiteral("dbaro_hr");
+    }
+
+    // 쿼리 탭의 연결이 끊기면 (세션 종료, DB 재시작, 유휴 시간 제한) 같은 설정·스키마로 다시 접속한다.
+    // 실행 중에 끊긴 문장은 다시 보내지 않고, 쉬는 동안 끊긴 것을 실행 전에 알면 다시 접속해서 그대로 실행한다.
+    // 커밋하지 않은 변경이 있었으면 이어서 실행하지 않고 DB가 되돌렸다고 알린다
+    void reconnectAfterKill()
+    {
+        QFETCH(QString, database);
+        QFETCH(QString, otherSchema);
+        ConnectionProfile profile;
+        const std::optional<ConnectSpec> spec = realSpec(&profile);
+        if (!spec)
+            QSKIP("DBARO_TEST_<DB>_USER and DBARO_TEST_<DB>_PASSWORD are not set");
+        const SqlDialect dialect = sqlDialectFor(profile.type);
+        auto connect = [&](QuerySession &session, bool autoCommit) {
+            ConnectSpec s = *spec;
+            s.autoCommit = autoCommit;
+            bool ok = false;
+            bool done = false;
+            session.connectTo(s, profile.id, [&](bool result) {
+                ok = result;
+                done = true;
+            });
+            return QTest::qWaitFor([&done] { return done; }, 60000) && ok;
+        };
+
+        // 1) 실행 중에 끊김 (방금 쓴 연결이라 엔진이 미리 묻지 않는다): 문장은 실패하고, 탭은 저절로 다시 접속한다
+        {
+            EngineClient engine;
+            QString error;
+            if (!startEngine(&engine, &error))
+                QSKIP(qPrintable(error));
+            QuerySession tab(&engine);
+            QuerySession killer(&engine);
+            QVERIFY(connect(tab, true));
+            QVERIFY(connect(killer, true));
+            bool switched = false;
+            tab.setSchema(otherSchema, [&switched](bool ok) { switched = ok; });
+            QTRY_VERIFY_WITH_TIMEOUT(switched, 30000);
+            const QString first = scalar(tab, sessionIdSql(dialect), dialect);
+            QVERIFY(!first.isEmpty());
+            QVERIFY(killSession(killer, first, dialect));
+
+            QSignalSpy lost(&tab, &QuerySession::connectionLost);
+            QVERIFY(!run(tab, QStringLiteral("SELECT 1"), dialect).isEmpty());
+            QCOMPARE(lost.count(), 1);
+            QCOMPARE(lost.first().first().toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(tab.isConnected() && !tab.isConnecting(), 60000);
+            QCOMPARE(tab.currentSchema().toLower(), otherSchema);
+            const QString second = scalar(tab, sessionIdSql(dialect), dialect);
+            QVERIFY(!second.isEmpty());
+            QVERIFY(second != first);
+            tab.disconnectFromServer();
+            killer.disconnectFromServer();
+        }
+
+        // 2) 쉬는 동안 끊김: 엔진이 실행 전에 연결을 확인하고 (테스트는 매번), 탭은 다시 접속해서 그 문장을 실행한다
+        qputenv("DBARO_IDLE_CHECK_MS", "0");
+        auto unset = qScopeGuard([] { qunsetenv("DBARO_IDLE_CHECK_MS"); });
+        EngineClient engine;
+        QString error;
+        if (!startEngine(&engine, &error))
+            QSKIP(qPrintable(error));
+        QuerySession tab(&engine);
+        QuerySession killer(&engine);
+        QVERIFY(connect(tab, false)); // 수동 커밋
+        QVERIFY(connect(killer, true));
+        qunsetenv("DBARO_IDLE_CHECK_MS"); // 엔진은 이미 떴다
+        bool switched = false;
+        tab.setSchema(otherSchema, [&switched](bool ok) { switched = ok; });
+        QTRY_VERIFY_WITH_TIMEOUT(switched, 30000);
+        const QString first = scalar(tab, sessionIdSql(dialect), dialect);
+        QVERIFY(!first.isEmpty());
+        QVERIFY(killSession(killer, first, dialect));
+
+        QSignalSpy lost(&tab, &QuerySession::connectionLost);
+        QSignalSpy failed(&tab, &QuerySession::statementFailed);
+        const QString second = scalar(tab, sessionIdSql(dialect), dialect);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(lost.count(), 1);
+        QVERIFY(!second.isEmpty());
+        QVERIFY(second != first);
+        QVERIFY(tab.isConnected());
+        QVERIFY(!tab.autoCommit()); // 커밋 방식도 이어 간다
+        QCOMPARE(tab.currentSchema().toLower(), otherSchema);
+
+        // 3) 커밋하지 않은 변경이 있으면 다시 실행하지 않는다: DB가 되돌렸다고 알리고 다시 접속만 한다
+        // 탭은 다른 스키마에 있으므로 기본 스키마(PostgreSQL public, MySQL·MariaDB 접속한 DB)로 한정한다
+        const QString probe = (dialect == SqlDialect::PostgreSql ? QStringLiteral("public") : database)
+                              + QStringLiteral(".dbaro_reconnect_probe");
+        QCOMPARE(run(killer, QStringLiteral("DROP TABLE IF EXISTS ") + probe, dialect), QString());
+        QCOMPARE(run(killer, QStringLiteral("CREATE TABLE %1 (id INT)").arg(probe), dialect), QString());
+        QCOMPARE(run(tab, QStringLiteral("INSERT INTO %1 VALUES (1)").arg(probe), dialect), QString());
+        QVERIFY(tab.hasPendingTransaction());
+        QVERIFY(killSession(killer, second, dialect));
+        lost.clear();
+        failed.clear();
+        QVERIFY(!run(tab, QStringLiteral("SELECT * FROM ") + probe, dialect).isEmpty());
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(lost.count(), 1);
+        QCOMPARE(lost.first().first().toBool(), true);
+        QVERIFY(!tab.hasPendingTransaction());
+        QTRY_VERIFY_WITH_TIMEOUT(tab.isConnected() && !tab.isConnecting(), 60000);
+        QCOMPARE(scalar(killer, QStringLiteral("SELECT COUNT(*) FROM ") + probe, dialect), QStringLiteral("0"));
+        QCOMPARE(run(killer, QStringLiteral("DROP TABLE ") + probe, dialect), QString());
+        tab.disconnectFromServer();
+        killer.disconnectFromServer();
+    }
+
+    void explorerRefreshReconnects_data() { reconnectAfterKill_data(); }
+
+    // 탐색기 F5: 메타데이터 세션이 끊겼으면 다시 접속해서 새로 고친다
+    void explorerRefreshReconnects()
+    {
+        QFETCH(QString, otherSchema);
+        ConnectionProfile profile;
+        const std::optional<ConnectSpec> spec = realSpec(&profile);
+        if (!spec)
+            QSKIP("DBARO_TEST_<DB>_USER and DBARO_TEST_<DB>_PASSWORD are not set");
+        const SqlDialect dialect = sqlDialectFor(profile.type);
+        EngineClient engine;
+        QString error;
+        if (!startEngine(&engine, &error))
+            QSKIP(qPrintable(error));
+        MetadataService metadata(&engine);
+        metadata.setSpecProvider([&spec](const ConnectionProfile &, ConnectSpec *out, bool) {
+            *out = *spec;
+            return true;
+        });
+        metadata.setProfiles({profile});
+        ObjectExplorer explorer(&metadata);
+        explorer.setConnections({profile});
+        QStandardItem *connection = explorer.model()->item(0);
+        QVERIFY(connection);
+        const auto schemaNames = [connection] {
+            QStringList names;
+            for (int row = 0; row < connection->rowCount(); ++row)
+                names << connection->child(row)->text().toLower();
+            return names;
+        };
+        explorer.expandConnection(profile.id);
+        QTRY_VERIFY_WITH_TIMEOUT(!explorer.isLoading() && schemaNames().contains(otherSchema), 60000);
+
+        // 메타데이터 세션의 DB 세션 id (테스트만: 메타데이터 세션으로 문장을 실행한다)
+        QString metaId;
+        QCborMap params;
+        params.insert(QStringLiteral("sql"), sessionIdSql(dialect));
+        params.insert(QStringLiteral("pageSize"), 10);
+        metadata.request(profile.id, QStringLiteral("execute"), params, [&metaId](const QCborMap &result, const QString &) {
+            metaId = result.value(QStringLiteral("rows")).toArray().first().toArray().first().toVariant().toString();
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(!metaId.isEmpty(), 30000);
+        QuerySession killer(&engine);
+        ConnectSpec killerSpec = *spec;
+        killerSpec.autoCommit = true;
+        bool connected = false;
+        killer.connectTo(killerSpec, profile.id, [&connected](bool ok) { connected = ok; });
+        QTRY_VERIFY_WITH_TIMEOUT(connected, 60000);
+        QVERIFY(killSession(killer, metaId, dialect));
+
+        QSignalSpy changed(&metadata, &MetadataService::connectionChanged);
+        explorer.tree()->setCurrentIndex(explorer.tree()->model()->index(0, 0));
+        QTest::keyClick(explorer.tree(), Qt::Key_F5);
+        QTRY_VERIFY_WITH_TIMEOUT(!explorer.isLoading() && schemaNames().contains(otherSchema), 60000);
+        // 끊긴 세션을 버리고 (false) 다시 접속했다 (true)
+        QVERIFY(changed.count() >= 2);
+        QCOMPARE(changed.first().at(1).toBool(), false);
+        QCOMPARE(changed.last().at(1).toBool(), true);
+        QVERIFY(metadata.isConnected(profile.id));
+        killer.disconnectFromServer();
     }
 
     void cliShowCreateTable_data()

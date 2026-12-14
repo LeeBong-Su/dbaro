@@ -133,7 +133,15 @@ void MetadataService::request(const QString &profileId, const QString &method, c
             waiting(result, error);
     };
 
-    withSession(profileId, interactive, [self, method, params, finish](const QString &sessionId, const QString &error) {
+    send(profileId, method, params, interactive, false, finish);
+}
+
+void MetadataService::send(const QString &profileId, const QString &method, const QCborMap &params, bool interactive,
+                           bool retried, Callback finish)
+{
+    QPointer<MetadataService> self(this);
+    withSession(profileId, interactive,
+                [self, profileId, method, params, interactive, retried, finish](const QString &sessionId, const QString &error) {
         if (!self)
             return;
         if (!error.isEmpty() || !self->m_engine) {
@@ -142,10 +150,35 @@ void MetadataService::request(const QString &profileId, const QString &method, c
         }
         QCborMap withSessionId = params;
         withSessionId.insert(QStringLiteral("sessionId"), sessionId);
-        self->m_engine->request(method, withSessionId, [finish](const QCborMap &result, const EngineError &engineError) {
+        const int generation = self->m_generation;
+        self->m_engine->request(method, withSessionId,
+                                [self, profileId, method, params, interactive, retried, finish, sessionId, generation](
+                                    const QCborMap &result, const EngineError &engineError) {
+            // 메타데이터 세션이 끊겼다 (세션 종료, DB 재시작, 유휴 시간 제한): 버리고 다시 접속해서 한 번 더 묻는다.
+            // 메타데이터 조회는 읽기만 하므로 다시 보내도 된다
+            if (self && engineError.connectionLost && generation == self->m_generation) {
+                self->dropSession(profileId, sessionId);
+                if (!retried) {
+                    self->send(profileId, method, params, interactive, true, finish);
+                    return;
+                }
+            }
             finish(result, engineError.message);
         });
     });
+}
+
+void MetadataService::dropSession(const QString &profileId, const QString &sessionId)
+{
+    if (m_sessions.value(profileId) != sessionId)
+        return; // 그 사이에 이미 다시 접속했다
+    m_sessions.remove(profileId);
+    if (m_engine) {
+        QCborMap params;
+        params.insert(QStringLiteral("sessionId"), sessionId);
+        m_engine->request(QStringLiteral("disconnect"), params);
+    }
+    emit connectionChanged(profileId, false);
 }
 
 void MetadataService::withSession(const QString &profileId, bool interactive, SessionCallback callback)

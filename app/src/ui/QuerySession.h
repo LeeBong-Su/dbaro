@@ -5,6 +5,7 @@
 #include "ipc/EngineClient.h"
 
 #include <QCborArray>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 
@@ -98,10 +99,19 @@ signals:
     void planReceived(const QCborMap &plan);
     void schemaChanged(const QString &schema); // 지금 스키마가 바뀜 (끊기면 빈 값)
     void activityChanged(const QString &title, const QString &detail); // 바쁜 동안 하는 일이 바뀜
+    // DB 연결이 끊긴 것을 알았다 (곧 같은 설정으로 다시 접속한다). changesLost: 커밋하지 않은 변경을 DB가 되돌렸다
+    void connectionLost(bool changesLost);
 
 private:
     void runNext();
-    void onExecuted(const SqlStatement &statement, const QCborMap &result, const EngineError &error);
+    void onExecuted(const QString &sessionId, const SqlStatement &statement, const QCborMap &result, const EngineError &error);
+    // 끊긴 연결(lostSessionId)을 버리고 마지막 접속 설정으로 다시 접속한다. 탭의 스키마와 커밋 방식은 이어 간다.
+    // 그 사이에 이미 다시 접속했으면 그 결과로 done을 부른다
+    void reconnectAfterLoss(const QString &lostSessionId, std::function<void(bool ok)> done = {});
+    // 요청이 연결이 끊겨 실패했으면 다시 접속을 시작한다
+    void recoverIfLost(const QString &sessionId, const EngineError &error);
+    // 실행하기 전에 끊긴 것을 알았고(notRun) 잃은 변경이 없어 다시 접속한 뒤 그대로 다시 보내도 되는지
+    bool canRetryAfterLoss(const QString &sessionId, const EngineError &error) const;
     void finishRun();
     void closeCursor();
     void markDisconnected(const QString &reason);
@@ -114,6 +124,7 @@ private:
     QString progress() const;
 
     QPointer<EngineClient> m_engine;
+    ConnectSpec m_spec; // 마지막 접속 설정 (연결이 끊기면 이것으로 다시 접속한다)
     QString m_sessionId;
     QString m_profileId;
     QString m_serverInfo;
@@ -131,6 +142,7 @@ private:
     int m_done = 0;
     int m_pageSize = 500;
     int m_queryTimeoutSec = 0;
+    QElapsedTimer m_lastLoss; // 마지막으로 연결이 끊긴 것을 안 때 (다시 접속하자마자 또 끊기면 다시 보내지 않는다)
     QString m_cursorId;
     bool m_fetching = false;
     ExecutionInfo m_info;

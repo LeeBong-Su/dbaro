@@ -32,7 +32,15 @@ import java.util.concurrent.atomic.AtomicLong
  * - 세션마다 전용 스레드가 있어서 한 세션의 작업은 순서대로, 세션끼리는 동시에 실행된다.
  * - 응답은 여러 스레드에서 오므로 쓰기는 잠금으로 묶는다.
  */
-class Server(input: InputStream, output: OutputStream, private val drivers: DriverRegistry) {
+// 이만큼 쉰 세션은 요청을 실행하기 전에 연결이 살아 있는지 묻는다 (테스트는 DBARO_IDLE_CHECK_MS로 줄인다)
+private val IDLE_CHECK_MILLIS: Long = System.getenv("DBARO_IDLE_CHECK_MS")?.toLongOrNull() ?: 15_000L
+
+class Server(
+    input: InputStream,
+    output: OutputStream,
+    private val drivers: DriverRegistry,
+    private val idleCheckMillis: Long = IDLE_CHECK_MILLIS,
+) {
     private val reader = DataInputStream(BufferedInputStream(input))
     private val writer = DataOutputStream(BufferedOutputStream(output))
     private val writeLock = Any()
@@ -97,8 +105,8 @@ class Server(input: InputStream, output: OutputStream, private val drivers: Driv
                 }
                 it.execute(params.string("sql"), params.int("pageSize", 500), params.int("queryTimeoutSec", 0), binds)
             }
-            "fetch" -> withSession(id, params) { it.fetch(params.string("cursorId"), params.int("count", 500)) }
-            "closeCursor" -> withSession(id, params) { it.closeCursor(params.string("cursorId")); emptyMap() }
+            "fetch" -> withSession(id, params, checkIdle = false) { it.fetch(params.string("cursorId"), params.int("count", 500)) }
+            "closeCursor" -> withSession(id, params, checkIdle = false) { it.closeCursor(params.string("cursorId")); emptyMap() }
             "commit" -> withSession(id, params) { it.commit(); emptyMap() }
             "rollback" -> withSession(id, params) { it.rollback(); emptyMap() }
             "setAutoCommit" -> withSession(id, params) { it.setAutoCommit(params.bool("autoCommit", false)); emptyMap() }
@@ -207,10 +215,32 @@ class Server(input: InputStream, output: OutputStream, private val drivers: Driv
     private fun only(params: Map<String, Any?>): Set<String>? =
         params.stringList("tables").takeIf { it.isNotEmpty() }?.toSet()
 
-    private fun withSession(id: Long, params: Map<String, Any?>, work: (Session) -> Map<String, Any?>) {
+    /**
+     * 세션 스레드에서 work를 실행한다.
+     * - 오래 쉰 연결(방화벽·DB의 유휴 시간 제한으로 끊겼을 수 있다)은 먼저 살아 있는지 묻고, 끊겼으면 실행하지 않고
+     *   connectionLost·notRun 오류를 보낸다 (앱이 다시 접속해서 같은 요청을 다시 보내도 된다).
+     * - DB 오류가 나면 연결이 끊긴 탓인지 확인해 connectionLost를 붙인다.
+     * checkIdle: fetch처럼 열린 커서를 이어 읽는 요청은 먼저 묻지 않는다 (MariaDB는 ping 전에 남은 행을 다 읽는다).
+     */
+    private fun withSession(id: Long, params: Map<String, Any?>, checkIdle: Boolean = true, work: (Session) -> Map<String, Any?>) {
         val session = sessions[params.string("sessionId")]
-            ?: return replyError(id, ErrorInfo.of("The session is not connected."))
-        session.submit { respond(id) { work(session) } }
+            ?: return replyError(id, ErrorInfo.lost("The session is not connected."))
+        session.submit {
+            try {
+                if (checkIdle && session.idleMillis() >= idleCheckMillis && !session.isAlive()) {
+                    replyError(id, ErrorInfo.lost("The connection to the database was lost while it was idle. Nothing was run."))
+                    return@submit
+                }
+                reply(id, work(session))
+            } catch (e: Throwable) {
+                val info = ErrorInfo.from(e)
+                val lost = ErrorInfo.isDatabaseError(e) &&
+                    (ErrorInfo.isConnectionLost(e) || (!session.hasOpenCursors && !session.isAlive()))
+                replyError(id, if (lost) info + ("connectionLost" to true) else info)
+            } finally {
+                session.touch()
+            }
+        }
     }
 
     private fun respond(id: Long, work: () -> Map<String, Any?>) {
