@@ -64,6 +64,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/SqlRename.h
     src/core/SqlSafety.cpp
     src/core/SqlSafety.h
+    src/core/SqlSnippets.cpp
+    src/core/SqlSnippets.h
     src/core/SqlSplitter.cpp
     src/core/SqlSplitter.h
     src/core/TextDiff.cpp
@@ -166,6 +168,8 @@ qt_add_library(dbaro_lib STATIC
     src/ui/ScriptFoldersDialog.h
     src/ui/SingleInstance.cpp
     src/ui/SingleInstance.h
+    src/ui/SnippetDialog.cpp
+    src/ui/SnippetDialog.h
     src/ui/SqlCompleter.cpp
     src/ui/SqlCompleter.h
     src/ui/SqlEditor.cpp
@@ -210,6 +214,7 @@ qt_add_resources(dbaro_lib "icons"
         resources/icons/run-script.svg
         resources/icons/run.svg
         resources/icons/schema.svg
+        resources/icons/snippet.svg
         resources/icons/stop.svg
         resources/icons/table.svg
         resources/icons/view.svg
@@ -342,6 +347,14 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_editor_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_editor_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_editor_tests COMMAND dbaro_editor_tests)
+
+        # SQL 스니펫: 자리 표시, 저장·불러오기, 줄임말 + Tab으로 펼치기·자리 옮기기, 자동완성 목록, 관리 창
+        qt_add_executable(dbaro_snippet_tests
+            tests/SqlSnippetTest.cpp
+        )
+        target_link_libraries(dbaro_snippet_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_snippet_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_snippet_tests COMMAND dbaro_snippet_tests)
 
         # 쿼리 탭 세션: 수동 커밋의 "커밋 안 된 변경" 표시 (SELECT ... FOR UPDATE 포함, 실제 DB가 있으면)
         qt_add_executable(dbaro_session_tests

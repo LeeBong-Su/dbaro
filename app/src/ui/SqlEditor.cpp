@@ -2,6 +2,8 @@
 #include "Theme.h"
 
 #include "SqlCompleter.h"
+#include "SnippetDialog.h"
+#include "core/SqlSnippets.h"
 
 #include "FontZoom.h"
 #include "ScrollHelpers.h"
@@ -14,6 +16,8 @@
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QMap>
+#include <QTextDocumentFragment>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -117,6 +121,7 @@ SqlEditor::SqlEditor(QWidget *parent)
     connect(this, &QPlainTextEdit::blockCountChanged, this, &SqlEditor::updateLineNumberAreaWidth);
     connect(this, &QPlainTextEdit::updateRequest, this, &SqlEditor::updateLineNumberArea);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &SqlEditor::onCursorPositionChanged);
+    connect(document(), &QTextDocument::contentsChanged, this, &SqlEditor::syncSnippetMirrors);
     connect(this, &QPlainTextEdit::textChanged, this, [this] {
         m_statementsDirty = true;
         m_parseTimer->start();
@@ -280,6 +285,20 @@ void SqlEditor::updateExtraSelections()
 
     appendBracketMatch(selections);
 
+    // 펼친 스니펫의 채울 자리
+    for (int i = 0; i < m_snippetStops.size(); ++i) {
+        QList<SnippetRange> ranges = m_snippetStops[i].mirrors;
+        ranges.prepend(m_snippetStops[i].main);
+        for (const SnippetRange &range : std::as_const(ranges)) {
+            QTextEdit::ExtraSelection field;
+            field.cursor = QTextCursor(document());
+            field.cursor.setPosition(range.start.position());
+            field.cursor.setPosition(qMax(range.start.position(), range.end.position()), QTextCursor::KeepAnchor);
+            field.format.setBackground(i == m_snippetIndex ? Theme::snippetCurrentFieldColor() : Theme::snippetFieldColor());
+            selections.append(field);
+        }
+    }
+
     for (const QTextCursor &cursor : m_cursors) {
         if (!cursor.hasSelection())
             continue;
@@ -388,6 +407,15 @@ void SqlEditor::onCursorPositionChanged()
         m_columnRect = false;
         viewport()->update();
     }
+    // 채우는 자리 밖으로 커서를 옮기면 스니펫을 끝낸다
+    if (isSnippetActive() && !m_snippetMoving && !m_snippetSyncing) {
+        const SnippetRange &range = m_snippetStops[m_snippetIndex].main;
+        const int start = range.start.position();
+        const int end = qMax(start, range.end.position());
+        const QTextCursor cursor = textCursor();
+        if (hasExtraCursors() || cursor.position() < start || cursor.position() > end || cursor.anchor() < start || cursor.anchor() > end)
+            endSnippet();
+    }
     updateCurrentStatement();
     updateExtraSelections();
     m_lineNumberArea->update();
@@ -448,9 +476,29 @@ void SqlEditor::keyPressEvent(QKeyEvent *event)
         event->ignore();
         return;
     }
+    // 줄임말 뒤의 Tab: 스니펫을 펼친다 (목록이 열려 있어도. 단 목록에서 고른 것이 같은 이름의 컬럼이면 목록)
+    if (event->key() == Qt::Key_Tab && event->modifiers() == Qt::NoModifier && !isSnippetActive() && expandSnippetAtCursor())
+        return;
     // 자동완성 목록이 열려 있으면 Enter/Tab/Esc는 목록이 처리한다.
     if (m_completer->keyPressBefore(event))
         return;
+    // 펼친 스니펫: Tab·Shift+Tab으로 자리를 옮기고 Esc로 끝낸다
+    if (isSnippetActive()) {
+        if (event->key() == Qt::Key_Tab && event->modifiers() == Qt::NoModifier) {
+            selectSnippetField(m_snippetIndex + 1);
+            return;
+        }
+        if (event->key() == Qt::Key_Backtab && !(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
+            selectSnippetField(qMax(0, m_snippetIndex - 1));
+            return;
+        }
+        if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+            endSnippet();
+            return;
+        }
+        if (event->matches(QKeySequence::Undo) || event->matches(QKeySequence::Redo))
+            endSnippet(); // 되돌린 글과 자리가 맞지 않을 수 있다
+    }
     if (event->key() == Qt::Key_Space && (event->modifiers() & Qt::ControlModifier)) {
         m_completer->trigger(true);
         return;
@@ -741,6 +789,22 @@ QMenu *SqlEditor::createEditorContextMenu(const QPoint &position)
         menu->insertSeparator(first);
     }
     const bool canChange = !isReadOnly() && hasSelectedText();
+    // 스니펫: 넣기, 고른 SQL을 스니펫으로 저장
+    auto *insertSnippetAction = new QAction(tr("Insert Snippet..."), menu);
+    insertSnippetAction->setObjectName(QStringLiteral("insertSnippet"));
+    insertSnippetAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J)); // 메뉴에 보이는 키 (처리는 창의 메뉴)
+    insertSnippetAction->setEnabled(m_snippetsEnabled && !isReadOnly() && !hasExtraCursors());
+    connect(insertSnippetAction, &QAction::triggered, this, [this] {
+        setFocus();
+        showSnippetList();
+    });
+    auto *saveSnippetAction = new QAction(tr("Save as Snippet..."), menu);
+    saveSnippetAction->setObjectName(QStringLiteral("saveAsSnippet"));
+    saveSnippetAction->setEnabled(m_snippetsEnabled && textCursor().hasSelection() && !hasExtraCursors());
+    connect(saveSnippetAction, &QAction::triggered, this, [this] {
+        SnippetDialog dialog(m_dialect, textCursor().selection().toPlainText(), window());
+        dialog.exec();
+    });
     auto *upper = new QAction(tr("To Uppercase"), menu);
     upper->setObjectName(QStringLiteral("toUppercase"));
     upper->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U)); // 메뉴에 보이는 키 (처리는 keyPressEvent)
@@ -764,9 +828,13 @@ QMenu *SqlEditor::createEditorContextMenu(const QPoint &position)
     if (before) {
         menu->insertSeparator(before);
         menu->insertActions(before, {upper, lower});
+        menu->insertSeparator(before);
+        menu->insertActions(before, {insertSnippetAction, saveSnippetAction});
     } else {
         menu->addSeparator();
         menu->addActions({upper, lower});
+        menu->addSeparator();
+        menu->addActions({insertSnippetAction, saveSnippetAction});
     }
     return menu;
 }
@@ -1219,4 +1287,182 @@ void SqlEditor::toggleLineComment()
             break;
     }
     edit.endEditBlock();
+}
+
+// ---------------------------------------------------------------------------
+// 스니펫
+
+SqlEditor::SnippetRange SqlEditor::snippetRange(int from, int to) const
+{
+    SnippetRange range{QTextCursor(document()), QTextCursor(document())};
+    range.start.setPosition(from);
+    range.start.setKeepPositionOnInsert(true); // 자리 맨 앞에 친 글자도 자리 안에
+    range.end.setPosition(to);
+    return range;
+}
+
+QString SqlEditor::snippetText(const SnippetRange &range) const
+{
+    QTextCursor cursor(document());
+    cursor.setPosition(range.start.position());
+    cursor.setPosition(qMax(range.start.position(), range.end.position()), QTextCursor::KeepAnchor);
+    return cursor.selection().toPlainText();
+}
+
+void SqlEditor::insertSnippet(const SqlSnippet &snippet, int from, int to)
+{
+    if (isReadOnly())
+        return;
+    endSnippet();
+    m_completer->hide();
+    clearExtraCursors();
+
+    QTextCursor cursor(document());
+    cursor.setPosition(qBound(0, from, document()->characterCount() - 1));
+    const int start = cursor.position();
+    const SqlSnippets::Expansion expansion = SqlSnippets::expand(snippet.body, leadingWhitespace(cursor.block().text()));
+    cursor.beginEditBlock();
+    cursor.setPosition(qBound(start, to, document()->characterCount() - 1), QTextCursor::KeepAnchor);
+    cursor.insertText(expansion.text);
+    cursor.endEditBlock();
+
+    // 번호 순서로 자리를 모은다: 같은 번호의 첫 자리가 채울 곳, 나머지는 따라 바뀌는 자리
+    QMap<int, SnippetStop> stops;
+    int exit = start + int(expansion.text.size());
+    bool exitSet = false;
+    for (const SqlSnippets::Field &field : expansion.fields) {
+        const int fieldStart = start + field.start;
+        if (field.number == 0) {
+            if (!exitSet)
+                exit = fieldStart;
+            exitSet = true;
+            continue;
+        }
+        const SnippetRange range = snippetRange(fieldStart, fieldStart + field.length);
+        auto it = stops.find(field.number);
+        if (it == stops.end())
+            stops.insert(field.number, SnippetStop{range, {}});
+        else
+            it->mirrors.append(range);
+    }
+    m_snippetExit = QTextCursor(document());
+    m_snippetExit.setPosition(exit);
+    m_snippetStops = stops.values();
+    m_snippetUndoSteps = document()->availableUndoSteps();
+    if (m_snippetStops.isEmpty()) {
+        QTextCursor at = textCursor();
+        at.setPosition(exit);
+        setTextCursor(at);
+        m_snippetExit = QTextCursor();
+        return;
+    }
+    selectSnippetField(0);
+}
+
+bool SqlEditor::expandSnippetAtCursor()
+{
+    if (!m_snippetsEnabled || isReadOnly() || hasExtraCursors())
+        return false;
+    const QTextCursor cursor = textCursor();
+    if (cursor.hasSelection())
+        return false;
+    const QString line = cursor.block().text();
+    const int column = cursor.positionInBlock();
+    auto asciiWord = [](QChar c) { return c.unicode() < 128 && (c.isLetterOrNumber() || c == u'_'); };
+    int start = column;
+    while (start > 0 && asciiWord(line.at(start - 1)))
+        --start;
+    if (start == column)
+        return false;
+    // 이름의 일부가 아니어야 한다 (e.sel, V$sel, "sel, :sel, sel뒤글자)
+    if (start > 0) {
+        const QChar before = line.at(start - 1);
+        if (before.isLetterOrNumber() || QStringLiteral("_$#.\"`'@:&").contains(before))
+            return false;
+    }
+    if (column < line.size()) {
+        const QChar after = line.at(column);
+        if (after.isLetterOrNumber() || after == u'_' || after == u'$' || after == u'#')
+            return false;
+    }
+    const QString word = line.mid(start, column - start);
+    const SqlSnippet *found = SqlSnippets::find(SqlSnippets::library(), word, m_dialect);
+    if (!found || !m_completer->allowsSnippetAt(word))
+        return false;
+    const SqlSnippet snippet = *found;
+    const int blockStart = cursor.block().position();
+    insertSnippet(snippet, blockStart + start, blockStart + column);
+    return true;
+}
+
+void SqlEditor::showSnippetList()
+{
+    if (!m_snippetsEnabled || isReadOnly() || hasExtraCursors())
+        return;
+    m_completer->showSnippets();
+}
+
+void SqlEditor::selectSnippetField(int index)
+{
+    if (!isSnippetActive() && index != 0)
+        return;
+    QTextCursor cursor = textCursor();
+    m_snippetMoving = true;
+    if (index >= m_snippetStops.size()) {
+        // 마지막 자리 다음: $0(없으면 끝)으로 가고 끝낸다
+        cursor.setPosition(m_snippetExit.isNull() ? m_snippetStops.last().main.end.position() : m_snippetExit.position());
+        setTextCursor(cursor);
+        m_snippetMoving = false;
+        endSnippet();
+        return;
+    }
+    m_snippetIndex = index;
+    const SnippetRange &range = m_snippetStops[index].main;
+    cursor.setPosition(range.start.position());
+    cursor.setPosition(qMax(range.start.position(), range.end.position()), QTextCursor::KeepAnchor);
+    setTextCursor(cursor);
+    m_snippetMoving = false;
+    updateExtraSelections();
+}
+
+void SqlEditor::endSnippet()
+{
+    if (m_snippetStops.isEmpty() && m_snippetIndex < 0)
+        return;
+    m_snippetStops.clear();
+    m_snippetExit = QTextCursor();
+    m_snippetIndex = -1;
+    updateExtraSelections();
+}
+
+void SqlEditor::syncSnippetMirrors()
+{
+    // 채우는 자리에 친 글자를 같은 번호의 다른 자리에도 (친 것과 같은 실행 취소 단계로)
+    if (!isSnippetActive() || m_snippetSyncing)
+        return;
+    // 실행 취소(메뉴, Ctrl+Z 등): 되돌린 글과 자리가 맞지 않으므로 끝낸다
+    const int undoSteps = document()->availableUndoSteps();
+    if (undoSteps < m_snippetUndoSteps) {
+        endSnippet();
+        return;
+    }
+    m_snippetUndoSteps = undoSteps;
+    m_snippetSyncing = true;
+    for (const SnippetStop &stop : std::as_const(m_snippetStops)) {
+        if (stop.mirrors.isEmpty())
+            continue;
+        const QString text = snippetText(stop.main);
+        for (const SnippetRange &mirror : stop.mirrors) {
+            if (snippetText(mirror) == text)
+                continue;
+            QTextCursor cursor(document());
+            cursor.joinPreviousEditBlock();
+            cursor.setPosition(mirror.start.position());
+            cursor.setPosition(qMax(mirror.start.position(), mirror.end.position()), QTextCursor::KeepAnchor);
+            cursor.insertText(text);
+            cursor.endEditBlock();
+        }
+    }
+    m_snippetSyncing = false;
+    updateExtraSelections();
 }

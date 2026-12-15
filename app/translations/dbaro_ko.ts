@@ -2555,6 +2555,22 @@ Drag a column to move it, drag its edge to resize it. Right-click to reset the c
         <translation>선택한 SQL(없으면 커서 위치의 문장) 정렬</translation>
     </message>
     <message>
+        <source>Insert Snippet...</source>
+        <translation>스니펫 넣기...</translation>
+    </message>
+    <message>
+        <source>Pick a saved SQL snippet to put at the cursor. Typing its abbreviation and Tab does the same</source>
+        <translation>저장해 둔 SQL 스니펫을 골라 커서 자리에 넣습니다. 줄임말을 치고 Tab을 눌러도 됩니다</translation>
+    </message>
+    <message>
+        <source>Manage Snippets...</source>
+        <translation>스니펫 관리...</translation>
+    </message>
+    <message>
+        <source>Add, change and delete SQL snippets</source>
+        <translation>SQL 스니펫을 추가하고 고치고 지웁니다</translation>
+    </message>
+    <message>
         <source>Save As...</source>
         <translation>다른 이름으로 저장...</translation>
     </message>
@@ -6528,6 +6544,79 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     </message>
 </context>
 <context>
+    <name>SnippetDialog</name>
+    <message>
+        <source>All databases</source>
+        <translation>모든 DB</translation>
+    </message>
+    <message>
+        <source>SQL Snippets</source>
+        <translation>SQL 스니펫</translation>
+    </message>
+    <message>
+        <source>Filter snippets</source>
+        <translation>스니펫 거르기</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>새로 만들기</translation>
+    </message>
+    <message>
+        <source>Make a new snippet</source>
+        <translation>새 스니펫을 만듭니다</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Restore Built-in</source>
+        <translation>기본 스니펫 되돌리기</translation>
+    </message>
+    <message>
+        <source>Put the snippets that come with DBaro back as they were. Your own snippets stay.</source>
+        <translation>DBaro에 들어 있는 스니펫을 처음 내용으로 되돌립니다. 직접 만든 스니펫은 그대로 둡니다.</translation>
+    </message>
+    <message>
+        <source>e.g. sel</source>
+        <translation>예: sel</translation>
+    </message>
+    <message>
+        <source>Type it in the editor and press Tab. Letters, digits and _.</source>
+        <translation>에디터에서 이것을 치고 Tab을 누릅니다. 영문자, 숫자, _.</translation>
+    </message>
+    <message>
+        <source>${1:table} is a place to fill in: Tab moves to the next one. The same number again repeats what you type there. $0 is where the cursor ends up. Write \$ for a $ before a digit or {.</source>
+        <translation>${1:table}은 채울 자리입니다. Tab으로 다음 자리로 옮겨 갑니다. 같은 번호를 다시 쓰면 그곳에 친 글자가 똑같이 들어갑니다. $0은 다 채운 뒤 커서가 갈 곳입니다. 숫자나 { 앞의 $는 \$로 씁니다.</translation>
+    </message>
+    <message>
+        <source>Abbreviation:</source>
+        <translation>줄임말:</translation>
+    </message>
+    <message>
+        <source>Description:</source>
+        <translation>설명:</translation>
+    </message>
+    <message>
+        <source>Database:</source>
+        <translation>DB:</translation>
+    </message>
+    <message>
+        <source>SQL:</source>
+        <translation>SQL:</translation>
+    </message>
+    <message>
+        <source>(no abbreviation)</source>
+        <translation>(줄임말 없음)</translation>
+    </message>
+    <message>
+        <source>Could not save the snippets.
+%1</source>
+        <translation>스니펫을 저장하지 못했습니다.
+%1</translation>
+    </message>
+</context>
+<context>
     <name>SqlCompleter</name>
     <message>
         <source>schema</source>
@@ -6551,6 +6640,14 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     <message>
         <source>Alt+Enter: quick fixes</source>
         <translation>Alt+Enter: 빠른 수정</translation>
+    </message>
+    <message>
+        <source>Insert Snippet...</source>
+        <translation>스니펫 넣기...</translation>
+    </message>
+    <message>
+        <source>Save as Snippet...</source>
+        <translation>스니펫으로 저장...</translation>
     </message>
     <message>
         <source>To Uppercase</source>
@@ -6621,6 +6718,89 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     <message>
         <source>No quick fixes here.</source>
         <translation>여기에는 빠른 수정이 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>SqlSnippets</name>
+    <message>
+        <source>SELECT ... FROM</source>
+        <translation>SELECT ... FROM</translation>
+    </message>
+    <message>
+        <source>SELECT ... WHERE</source>
+        <translation>SELECT ... WHERE</translation>
+    </message>
+    <message>
+        <source>Count the rows of a table</source>
+        <translation>테이블 행 수</translation>
+    </message>
+    <message>
+        <source>Count rows by value</source>
+        <translation>값마다 행 수</translation>
+    </message>
+    <message>
+        <source>Find duplicate values</source>
+        <translation>겹치는 값 찾기</translation>
+    </message>
+    <message>
+        <source>INSERT INTO ... VALUES</source>
+        <translation>INSERT INTO ... VALUES</translation>
+    </message>
+    <message>
+        <source>UPDATE ... SET ... WHERE</source>
+        <translation>UPDATE ... SET ... WHERE</translation>
+    </message>
+    <message>
+        <source>DELETE FROM ... WHERE</source>
+        <translation>DELETE FROM ... WHERE</translation>
+    </message>
+    <message>
+        <source>Only the first rows</source>
+        <translation>앞의 몇 행만</translation>
+    </message>
+    <message>
+        <source>Active sessions</source>
+        <translation>실행 중인 세션</translation>
+    </message>
+    <message>
+        <source>Sessions waiting for a lock and who blocks them</source>
+        <translation>락을 기다리는 세션과 막고 있는 세션</translation>
+    </message>
+    <message>
+        <source>Largest tables and indexes of the schema</source>
+        <translation>스키마에서 큰 테이블·인덱스</translation>
+    </message>
+    <message>
+        <source>Tablespace size and free space</source>
+        <translation>테이블스페이스 크기와 빈 공간</translation>
+    </message>
+    <message>
+        <source>Plan and statistics of a statement by SQL_ID</source>
+        <translation>SQL_ID로 문장의 실행 계획과 통계</translation>
+    </message>
+    <message>
+        <source>Largest tables of the schema</source>
+        <translation>스키마에서 큰 테이블</translation>
+    </message>
+    <message>
+        <source>Largest tables of the database</source>
+        <translation>데이터베이스에서 큰 테이블</translation>
+    </message>
+    <message>
+        <source>Give every snippet an abbreviation.</source>
+        <translation>모든 스니펫에 줄임말을 넣으세요.</translation>
+    </message>
+    <message>
+        <source>Abbreviation &quot;%1&quot;: use letters, digits and _ only, not starting with a digit.</source>
+        <translation>줄임말 "%1": 영문자, 숫자, _만 쓰고 숫자로 시작하지 마세요.</translation>
+    </message>
+    <message>
+        <source>Snippet &quot;%1&quot; has no SQL.</source>
+        <translation>스니펫 "%1"에 SQL이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Abbreviation &quot;%1&quot; is used twice for the same database.</source>
+        <translation>줄임말 "%1"을(를) 같은 DB에 두 번 썼습니다.</translation>
     </message>
 </context>
 <context>

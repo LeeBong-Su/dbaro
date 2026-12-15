@@ -4,6 +4,7 @@
 #include "MetadataService.h"
 #include "SqlEditor.h"
 #include "core/SqlIdentifiers.h"
+#include "core/SqlSnippets.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -22,9 +23,9 @@
 
 namespace {
 
-enum Role { InsertRole = Qt::UserRole + 1, DetailRole, CaretBackRole };
+enum Role { InsertRole = Qt::UserRole + 1, DetailRole, CaretBackRole, KindRole };
 enum Kind { ColumnKind, KeyColumnKind, AliasKind, TableKind, ViewKind, SchemaKind, FunctionKind, RoutineKind, ObjectKind, KeywordKind,
-            JoinKind };
+            JoinKind, SnippetKind };
 
 constexpr int kMaxItems = 300;
 constexpr qint64 kRetryAfterMs = 30'000;
@@ -47,6 +48,7 @@ QIcon iconFor(int kind)
     case FunctionKind:
     case RoutineKind: return Icons::get(QStringLiteral("routine"));
     case ObjectKind: return Icons::get(QStringLiteral("object"));
+    case SnippetKind: return Icons::get(QStringLiteral("snippet"));
     default: return {};
     }
 }
@@ -243,6 +245,7 @@ QStringList SqlCompleter::suggestions() const
 void SqlCompleter::hide()
 {
     m_explicit = false;
+    m_snippetsOnly = false;
     m_joinOnly = false;
     m_waitingForMetadata = false;
     m_completer->popup()->hide();
@@ -293,6 +296,8 @@ void SqlCompleter::keyPressAfter(QKeyEvent *event)
                         && (isWordChar(text.at(0)) || text.at(0) == u'.' || text.at(0) == u'"' || text.at(0) == u'`');
     if (typing) {
         m_joinOnly = false; // 글자를 치기 시작하면 보통 목록 (외래 키 제안은 그대로 맨 위)
+        if (!isPopupVisible())
+            m_snippetsOnly = false;
         update(m_explicit && isPopupVisible());
     } else if (text == QStringLiteral(" ") && plain) {
         // "ON ", "JOIN " 다음: 외래 키로 잇는 조건·테이블이 있으면 목록을 연다
@@ -308,16 +313,38 @@ void SqlCompleter::keyPressAfter(QKeyEvent *event)
 
 void SqlCompleter::trigger(bool explicitRequest)
 {
+    m_snippetsOnly = false;
     update(explicitRequest);
 }
 
-void SqlCompleter::update(bool explicitRequest)
+void SqlCompleter::showSnippets()
 {
-    if (m_editor->hasExtraCursors() || m_editor->textCursor().hasSelection()) {
-        hide();
-        return;
-    }
+    hide();
+    m_snippetsOnly = true;
+    update(true);
+    if (!isPopupVisible())
+        m_snippetsOnly = false;
+}
 
+bool SqlCompleter::allowsSnippetAt(const QString &word)
+{
+    int regionStart = 0;
+    const SqlCompletionContext context = analyzeAtCursor(&regionStart);
+    if (context.kind == SqlCompletionContext::Kind::None || context.quoted || !context.qualifier.isEmpty()
+        || context.prefix.compare(word, Qt::CaseInsensitive) != 0)
+        return false; // 문자열·주석 안, "별칭." 뒤
+    // 목록에서 고른 것이 같은 이름의 컬럼·테이블이면 그것을 넣는다 (size, lock 같은 컬럼 이름)
+    if (isPopupVisible()) {
+        const QModelIndex current = m_completer->popup()->currentIndex();
+        if (current.isValid() && current.data(KindRole).toInt() != SnippetKind
+            && current.data(Qt::DisplayRole).toString().compare(word, Qt::CaseInsensitive) == 0)
+            return false;
+    }
+    return true;
+}
+
+SqlCompletionContext SqlCompleter::analyzeAtCursor(int *regionStart)
+{
     // 커서가 있는 문장(없으면 앞 문장 끝부터 커서까지)을 분석한다.
     const int cursor = m_editor->textCursor().position();
     const QString document = m_editor->toPlainText();
@@ -336,8 +363,17 @@ void SqlCompleter::update(bool explicitRequest)
         if (statement.terminatorEnd <= cursor)
             start = qMax(start, statement.terminatorEnd);
     }
-    m_regionStart = start;
-    m_context = SqlCompletion::analyze(document.mid(start, end - start), cursor - start, m_editor->dialect());
+    *regionStart = start;
+    return SqlCompletion::analyze(document.mid(start, end - start), cursor - start, m_editor->dialect());
+}
+
+void SqlCompleter::update(bool explicitRequest)
+{
+    if (m_editor->hasExtraCursors() || m_editor->textCursor().hasSelection()) {
+        hide();
+        return;
+    }
+    m_context = analyzeAtCursor(&m_regionStart);
 
     const SqlCompletionContext &context = m_context;
     // ON·JOIN 바로 뒤(띄어쓰기로 연 목록): 외래 키로 잇는 제안이 있을 때만
@@ -373,6 +409,7 @@ void SqlCompleter::update(bool explicitRequest)
         row->setData(item.insert, InsertRole);
         row->setData(item.detail, DetailRole);
         row->setData(item.caretBack, CaretBackRole);
+        row->setData(item.kind, KindRole);
         row->setEditable(false);
         m_model->appendRow(row);
     }
@@ -402,6 +439,16 @@ void SqlCompleter::insert(const QModelIndex &index)
     const QString text = index.data(InsertRole).toString();
     if (text.isEmpty())
         return;
+    if (index.data(KindRole).toInt() == SnippetKind) {
+        // 스니펫: 입력한 줄임말 자리를 펼친 글로 바꾼다
+        const SqlSnippet *snippet = SqlSnippets::find(SqlSnippets::library(), text, m_editor->dialect());
+        const int from = m_regionStart + m_context.prefixStart;
+        const int to = m_editor->textCursor().position();
+        hide();
+        if (snippet)
+            m_editor->insertSnippet(SqlSnippet(*snippet), from, to);
+        return;
+    }
     const int caretBack = index.data(CaretBackRole).toInt();
     QTextCursor cursor = m_editor->textCursor();
     const int end = cursor.position();
@@ -432,14 +479,24 @@ QList<SqlCompleter::Item> SqlCompleter::collect(const SqlCompletionContext &cont
     QList<Item> items;
     using Kind = SqlCompletionContext::Kind;
 
-    // 외래 키로 JOIN 잇기 (맨 위)
-    if (context.qualifier.isEmpty() && context.joinTable >= 0)
+    // 스니펫: 줄임말이 입력한 글자로 시작하면 목록 끝에 (Ctrl+J로 연 목록은 스니펫만, 설명으로도 찾는다)
+    if (m_editor->snippetsEnabled() && context.qualifier.isEmpty() && !context.quoted && (m_snippetsOnly || !context.prefix.isEmpty())) {
+        for (const SqlSnippet &snippet : SqlSnippets::available(SqlSnippets::library(), m_editor->dialect())) {
+            QString detail = snippet.description;
+            if (detail.isEmpty())
+                detail = snippet.body.section(u'\n', 0, 0);
+            items.append({snippet.trigger, snippet.trigger, detail, SnippetKind, 5, 0});
+        }
+    }
+    if (m_snippetsOnly) {
+        // 스니펫만
+    } else if (context.qualifier.isEmpty() && context.joinTable >= 0)
         addJoinConditions(items, context, -1);
     else if (context.qualifier.isEmpty() && context.afterJoin)
         addJoinTables(items, context, -1);
 
-    if (m_joinOnly) {
-        // 띄어쓰기로 연 목록은 외래 키 제안만
+    if (m_joinOnly || m_snippetsOnly) {
+        // 띄어쓰기로 연 목록은 외래 키 제안만, Ctrl+J로 연 목록은 스니펫만
     } else if (!context.qualifier.isEmpty()) {
         if (!context.outerQualifier.isEmpty()) {
             addColumns(items, context.outerQualifier, context.qualifier, 0); // schema.table.|
@@ -484,7 +541,13 @@ QList<SqlCompleter::Item> SqlCompleter::collect(const SqlCompletionContext &cont
     QList<Ranked> ranked;
     QSet<QString> unique;
     for (const Item &item : std::as_const(items)) {
-        const int match = matchClass(item.text, context.prefix);
+        int match = matchClass(item.text, context.prefix);
+        if (item.kind == SnippetKind) {
+            if (context.prefix.isEmpty() || item.text.startsWith(context.prefix, Qt::CaseInsensitive))
+                match = 0;
+            else
+                match = m_snippetsOnly && context.prefix.size() >= 2 && item.detail.contains(context.prefix, Qt::CaseInsensitive) ? 1 : -1;
+        }
         if (match < 0)
             continue;
         const QString key = QString::number(item.kind) + u'|' + item.text.toUpper() + u'|' + item.detail;

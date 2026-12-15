@@ -15,6 +15,7 @@ class QTimer;
 class SqlCompleter;
 class SqlHighlighter;
 class SqlInspector;
+struct SqlSnippet;
 
 // SQL 에디터. QPlainTextEdit 위에 다음을 더한다.
 // - 줄 번호와 현재 문장 표시(줄 번호 옆 막대), 현재 줄·괄호 짝 강조
@@ -25,6 +26,8 @@ class SqlInspector;
 // - 고른 글자 대문자로(Ctrl+Shift+U)·소문자로(Ctrl+Shift+L): 오른쪽 클릭 메뉴에도 있다
 // - 자동완성 (SqlCompleter): 입력 중 또는 Ctrl+Space
 // - SQL 검사 (SqlInspector): 없는 테이블·컬럼 등에 물결 밑줄, 마우스를 올리면 설명, Alt+Enter로 빠른 수정
+// - 스니펫 (SqlSnippets): 줄임말 뒤에서 Tab을 누르면 펼친다. 채울 자리는 Tab·Shift+Tab으로 옮겨 다니고,
+//   같은 번호의 자리에는 친 글자가 함께 들어간다. Esc나 자리 밖으로 커서를 옮기면 끝난다. Ctrl+J는 스니펫 목록
 class SqlEditor : public QPlainTextEdit
 {
     Q_OBJECT
@@ -73,6 +76,17 @@ public:
     bool hasSelectedText() const;
     // 오른쪽 클릭 메뉴: 기본 편집 메뉴에 대문자로·소문자로를 더한다 (부른 쪽이 지운다)
     QMenu *createEditorContextMenu(const QPoint &position);
+
+    // 스니펫: from..to(문서 위치)의 글자를 펼친 글로 바꾸고 첫 자리를 고른다 (실행 취소 한 번에 되돌아간다)
+    void insertSnippet(const SqlSnippet &snippet, int from, int to);
+    bool expandSnippetAtCursor(); // 커서 앞 줄임말을 펼쳤으면 true
+    void showSnippetList();       // 스니펫만 보이는 자동완성 목록
+    bool isSnippetActive() const { return m_snippetIndex >= 0; }
+    // 스니펫 본문을 쓰는 에디터처럼 줄임말을 펼치지 않을 때 false
+    void setSnippetsEnabled(bool enabled) { m_snippetsEnabled = enabled; }
+    bool snippetsEnabled() const { return m_snippetsEnabled; }
+    int currentSnippetField() const { return m_snippetIndex; } // 채우는 자리 (0부터), 없으면 -1
+    void endSnippet();
 
     int lineNumberAreaWidth() const;
     void paintLineNumberArea(QPaintEvent *event);
@@ -125,6 +139,22 @@ private:
     int positionAt(int line, qreal x) const;
     qreal xOf(const QTextCursor &cursor) const;
 
+    // 스니펫 자리: 앞 커서는 그 자리에 글을 넣어도 움직이지 않아서 자리 맨 앞에 친 글자도 자리 안에 든다
+    struct SnippetRange
+    {
+        QTextCursor start;
+        QTextCursor end;
+    };
+    struct SnippetStop
+    {
+        SnippetRange main;
+        QList<SnippetRange> mirrors; // 같은 번호의 다른 자리
+    };
+    SnippetRange snippetRange(int from, int to) const;
+    QString snippetText(const SnippetRange &range) const;
+    void selectSnippetField(int index);
+    void syncSnippetMirrors();
+
     // 편집 도우미
     bool selectionSpansLines() const;
     void indentLines(bool outdent);
@@ -146,6 +176,14 @@ private:
     int m_currentSearchMatch = -1;
     QList<QTextCursor> m_wordMarks;
     QString m_markedWord;
+
+    QList<SnippetStop> m_snippetStops;
+    QTextCursor m_snippetExit; // $0: 다 채운 뒤 커서가 갈 곳
+    int m_snippetIndex = -1;
+    bool m_snippetsEnabled = true;
+    int m_snippetUndoSteps = 0; // 실행 취소 단계 수: 줄면 되돌린 것이라 스니펫을 끝낸다
+    bool m_snippetMoving = false;
+    bool m_snippetSyncing = false;
 
     QList<QTextCursor> m_cursors; // 세로 커서 (2개 이상일 때만 사용)
     int m_primaryIndex = 0;       // m_cursors 중 주 커서 (깜빡이는 커서, 한글 조합 위치)

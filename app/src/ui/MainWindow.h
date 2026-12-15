@@ -197,6 +197,8 @@ private:
     QAction *m_reverseAction = nullptr;
     QAction *m_schemaCompareAction = nullptr;
     QAction *m_dataCompareAction = nullptr;
+    QAction *m_insertSnippetAction = nullptr;
+    QAction *m_manageSnippetsAction = nullptr;
     QAction *m_aiAction = nullptr;
     QAction *m_claudeCodeAction = nullptr;
     QAction *m_openClaudeAction = nullptr;

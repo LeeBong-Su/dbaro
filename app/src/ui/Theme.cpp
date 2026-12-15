@@ -312,3 +312,13 @@ QColor Theme::warningUnderlineColor()
 {
     return g_current == Kind::Dark ? QColor(0xcc, 0xa7, 0x00) : QColor(0xbf, 0x88, 0x03);
 }
+
+QColor Theme::snippetFieldColor()
+{
+    return g_current == Kind::Dark ? QColor(0x26, 0x3d, 0x52) : QColor(0xe1, 0xec, 0xfa);
+}
+
+QColor Theme::snippetCurrentFieldColor()
+{
+    return g_current == Kind::Dark ? QColor(0x1f, 0x5a, 0x8c) : QColor(0xb9, 0xd4, 0xf5);
+}

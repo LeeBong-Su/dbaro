@@ -26,6 +26,7 @@
 #include "DataCompareTab.h"
 #include "SchemaCompareDialog.h"
 #include "SchemaCompareTab.h"
+#include "SnippetDialog.h"
 #include "TableDetailTab.h"
 #include "Icons.h"
 #include "Language.h"
@@ -394,6 +395,25 @@ void MainWindow::createActions()
                                             m_formatAction->shortcut()));
     connect(m_formatAction, &QAction::triggered, this, &MainWindow::formatCurrent);
 
+    m_insertSnippetAction = new QAction(tr("Insert Snippet..."), this);
+    m_insertSnippetAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+    m_insertSnippetAction->setToolTip(withShortcut(tr("Pick a saved SQL snippet to put at the cursor. Typing its abbreviation and Tab does "
+                                                      "the same"),
+                                                   m_insertSnippetAction->shortcut()));
+    connect(m_insertSnippetAction, &QAction::triggered, this, [this] {
+        if (QueryTab *tab = currentQueryTab()) {
+            tab->editor()->setFocus();
+            tab->editor()->showSnippetList();
+        }
+    });
+    m_manageSnippetsAction = new QAction(tr("Manage Snippets..."), this);
+    m_manageSnippetsAction->setToolTip(tr("Add, change and delete SQL snippets"));
+    connect(m_manageSnippetsAction, &QAction::triggered, this, [this] {
+        QueryTab *tab = currentQueryTab();
+        SnippetDialog dialog(tab ? tab->editor()->dialect() : SqlDialect::Generic, {}, this);
+        dialog.exec();
+    });
+
     m_saveAsAction = new QAction(tr("Save As..."), this);
     m_saveAsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
     connect(m_saveAsAction, &QAction::triggered, this, [this] {
@@ -677,6 +697,9 @@ void MainWindow::createMenus()
     editMenu->addAction(m_findPreviousAction);
     editMenu->addSeparator();
     editMenu->addAction(m_formatAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_insertSnippetAction);
+    editMenu->addAction(m_manageSnippetsAction);
 
     QMenu *databaseMenu = menuBar()->addMenu(tr("&Database"));
     databaseMenu->addAction(m_manageConnectionsAction);
