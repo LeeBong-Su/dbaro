@@ -1634,6 +1634,269 @@ in other sessions waits. Nothing was changed.</source>
     </message>
 </context>
 <context>
+    <name>DataCompareTab</name>
+    <message>
+        <source>Same</source>
+        <translation>같음</translation>
+    </message>
+    <message>
+        <source>Different</source>
+        <translation>다름</translation>
+    </message>
+    <message>
+        <source>No key</source>
+        <translation>키 없음</translation>
+    </message>
+    <message>
+        <source>Not in target</source>
+        <translation>대상에 없음</translation>
+    </message>
+    <message>
+        <source>Not in source</source>
+        <translation>원본에 없음</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>취소함</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <comment>data change</comment>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <comment>data change</comment>
+        <translation>수정</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <comment>data change</comment>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Only in the source: INSERT into the target</source>
+        <translation>원본에만 있음: 대상에 INSERT</translation>
+    </message>
+    <message>
+        <source>Different values: UPDATE the target</source>
+        <translation>값이 다름: 대상을 UPDATE</translation>
+    </message>
+    <message>
+        <source>Only in the target: DELETE from the target</source>
+        <translation>대상에만 있음: 대상에서 DELETE</translation>
+    </message>
+    <message>
+        <source>The statements make the rows of the target (right) match the source (left).</source>
+        <translation>문장은 대상(오른쪽)의 행을 원본(왼쪽)에 맞춥니다.</translation>
+    </message>
+    <message>
+        <source>Comparing...</source>
+        <translation>비교하는 중...</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>새로 고침</translation>
+    </message>
+    <message>
+        <source>Read both sides again and compare</source>
+        <translation>두 쪽을 다시 읽어 비교합니다</translation>
+    </message>
+    <message>
+        <source>Sync Script</source>
+        <translation>맞추는 스크립트</translation>
+    </message>
+    <message>
+        <source>Open the statements of the selected rows in a new query tab of the target connection. Nothing is run.</source>
+        <translation>선택한 행의 문장을 대상 연결의 새 쿼리 탭에 엽니다. 아무것도 실행하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>테이블</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>결과</translation>
+    </message>
+    <message>
+        <source>Source rows</source>
+        <translation>원본 행</translation>
+    </message>
+    <message>
+        <source>Target rows</source>
+        <translation>대상 행</translation>
+    </message>
+    <message>
+        <source>Only in source</source>
+        <translation>원본에만</translation>
+    </message>
+    <message>
+        <source>Only in target</source>
+        <translation>대상에만</translation>
+    </message>
+    <message>
+        <source>All differences</source>
+        <translation>다른 행 모두</translation>
+    </message>
+    <message>
+        <source>Only in source (insert)</source>
+        <translation>원본에만 (추가)</translation>
+    </message>
+    <message>
+        <source>Different (update)</source>
+        <translation>값이 다름 (수정)</translation>
+    </message>
+    <message>
+        <source>Only in target (delete)</source>
+        <translation>대상에만 (삭제)</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>컬럼</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>원본</translation>
+    </message>
+    <message>
+        <source>Target</source>
+        <translation>대상</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>보기:</translation>
+    </message>
+    <message>
+        <source>Comparing rows</source>
+        <translation>행 비교하는 중</translation>
+    </message>
+    <message>
+        <source>Could not connect.</source>
+        <translation>접속하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Could not compare the data.</source>
+        <translation>데이터를 비교하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Compared in %1 s</source>
+        <translation>%1초 걸림</translation>
+    </message>
+    <message>
+        <source>No tables to compare.</source>
+        <translation>비교할 테이블이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>변경</translation>
+    </message>
+    <message>
+        <source>Key: %1</source>
+        <translation>키: %1</translation>
+    </message>
+    <message>
+        <source>generated</source>
+        <translation>생성 컬럼</translation>
+    </message>
+    <message>
+        <source>type not supported</source>
+        <translation>지원하지 않는 타입</translation>
+    </message>
+    <message>
+        <source>Not compared: %1</source>
+        <translation>비교 안 함: %1</translation>
+    </message>
+    <message>
+        <source>Left out: %1</source>
+        <translation>뺀 컬럼: %1</translation>
+    </message>
+    <message>
+        <source>Columns only in source: %1</source>
+        <translation>원본에만 있는 컬럼: %1</translation>
+    </message>
+    <message>
+        <source>Columns only in target: %1</source>
+        <translation>대상에만 있는 컬럼: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>주의: %1</translation>
+    </message>
+    <message>
+        <source>All %1 rows are the same.</source>
+        <translation>%1행이 모두 같습니다.</translation>
+    </message>
+    <message>
+        <source>Source: %1
+Target: %2</source>
+        <translation>원본: %1
+대상: %2</translation>
+    </message>
+    <message>
+        <source>%1 table(s) different · %2 same</source>
+        <translation>다른 테이블 %1개 · 같음 %2개</translation>
+    </message>
+    <message>
+        <source>%1 not compared</source>
+        <translation>비교 못 함 %1개</translation>
+    </message>
+    <message>
+        <source>%1 row(s) selected</source>
+        <translation>선택한 행 %1개</translation>
+    </message>
+    <message>
+        <source>Data Sync %1</source>
+        <translation>데이터 맞추기: %1</translation>
+    </message>
+</context>
+<context>
+    <name>DataSync</name>
+    <message>
+        <source>%1: insert %2 row(s)</source>
+        <translation>%1: %2행 추가</translation>
+    </message>
+    <message>
+        <source>%1: update %2 row(s)</source>
+        <translation>%1: %2행 수정</translation>
+    </message>
+    <message>
+        <source>%1: delete %2 row(s)</source>
+        <translation>%1: %2행 삭제</translation>
+    </message>
+    <message>
+        <source>%1: move the identity sequence past the inserted values</source>
+        <translation>%1: 자동 증가 시퀀스를 넣은 값 뒤로 옮김</translation>
+    </message>
+    <message>
+        <source>Data sync: make the rows of %1 match %2</source>
+        <translation>데이터 맞추기: %1의 행을 %2에 맞춥니다</translation>
+    </message>
+    <message>
+        <source>Generated by DBaro at %1.</source>
+        <translation>DBaro가 %1에 만들었습니다.</translation>
+    </message>
+    <message>
+        <source>Nothing has been run. Review the statements, run the script on the target, then commit.</source>
+        <translation>아무것도 실행하지 않았습니다. 문장을 검토하고 대상에서 실행한 뒤 커밋하세요.</translation>
+    </message>
+    <message>
+        <source>%1 row(s) selected.</source>
+        <translation>선택한 행 %1개.</translation>
+    </message>
+    <message>
+        <source>%1 other row(s) were not selected.</source>
+        <translation>선택하지 않은 다른 행 %1개.</translation>
+    </message>
+    <message>
+        <source>Note: %1</source>
+        <translation>참고: %1</translation>
+    </message>
+</context>
+<context>
     <name>DdlDiffView</name>
     <message>
         <source>Source</source>
@@ -2224,6 +2487,14 @@ Drag a column to move it, drag its edge to resize it. Right-click to reset the c
         <translation>두 스키마를 비교해 대상을 원본에 맞추는 스크립트를 만듭니다</translation>
     </message>
     <message>
+        <source>Data Compare...</source>
+        <translation>데이터 비교...</translation>
+    </message>
+    <message>
+        <source>Compare the rows of tables in two schemas and make a script that changes the target to match the source</source>
+        <translation>두 스키마에 있는 테이블의 행을 비교하고, 대상을 원본에 맞추는 스크립트를 만듭니다</translation>
+    </message>
+    <message>
         <source>Top SQL</source>
         <translation>Top SQL</translation>
     </message>
@@ -2634,6 +2905,16 @@ Save the file as UTF-8 instead?</source>
     <message>
         <source>Schema compare: %1 → %2</source>
         <translation>스키마 비교: %1 → %2</translation>
+    </message>
+    <message>
+        <source>Data: %1</source>
+        <translation>데이터: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Data compare: %1 → %2 (%n table(s))</source>
+        <translation>
+            <numerusform>데이터 비교: %1 → %2 (테이블 %n개)</numerusform>
+        </translation>
     </message>
     <message>
         <source>Values the database captured for %1. Run the statement (Ctrl+Enter) to use them.</source>
@@ -4161,6 +4442,12 @@ Run it anyway?</source>
             <numerusform>이름 %n개를 편집기에 넣기</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Compare Data of %n Table(s)...</source>
+        <translation>
+            <numerusform>테이블 %n개 데이터 비교...</numerusform>
+        </translation>
+    </message>
     <message>
         <source>New Query Tab</source>
         <translation>새 SQL 탭</translation>
@@ -4200,6 +4487,10 @@ Run it anyway?</source>
     <message>
         <source>Compare Schema...</source>
         <translation>스키마 비교...</translation>
+    </message>
+    <message>
+        <source>Compare Data...</source>
+        <translation>데이터 비교...</translation>
     </message>
     <message>
         <source>Select Rows</source>
@@ -5703,6 +5994,46 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <translation>테이블</translation>
     </message>
     <message>
+        <source>Data Compare</source>
+        <translation>데이터 비교</translation>
+    </message>
+    <message>
+        <source>Compare the rows of tables in two schemas by their primary key and make a script of INSERT, UPDATE and DELETE statements that changes the target to match the source. The script opens in a query tab of the target connection; nothing is run.</source>
+        <translation>두 스키마에 있는 테이블의 행을 기본 키로 맞대어 비교하고, 대상을 원본에 맞추는 INSERT·UPDATE·DELETE 스크립트를 만듭니다. 스크립트는 대상 연결의 쿼리 탭에 열리며, 아무것도 실행하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Filter tables</source>
+        <translation>테이블 필터</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>모두 선택</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>e.g. %_DT, UPDATED_AT</source>
+        <translation>예: %_DT, UPDATED_AT</translation>
+    </message>
+    <message>
+        <source>Columns not to compare (and to leave out of the statements), separated by commas. % or * matches any text, _ or ? one character. Key columns are always compared.</source>
+        <translation>비교하지 않을(문장에서도 뺄) 컬럼을 쉼표로 구분해 적습니다. % 또는 *는 아무 글자들, _ 또는 ?는 한 글자입니다. 키 컬럼은 항상 비교합니다.</translation>
+    </message>
+    <message>
+        <source>Differences are always counted; this many rows per table are listed and go into the script</source>
+        <translation>다른 행 수는 모두 셉니다. 테이블마다 이만큼의 행을 목록에 보이고 스크립트에 넣습니다</translation>
+    </message>
+    <message>
+        <source>Leave out columns:</source>
+        <translation>뺄 컬럼:</translation>
+    </message>
+    <message>
+        <source>Rows per table:</source>
+        <translation>테이블당 행:</translation>
+    </message>
+    <message>
         <source>Views</source>
         <translation>뷰</translation>
     </message>
@@ -5791,6 +6122,14 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <translation>스키마:</translation>
     </message>
     <message>
+        <source>Loading...</source>
+        <translation>불러오는 중...</translation>
+    </message>
+    <message>
+        <source>%1 of %2 tables selected</source>
+        <translation>테이블 %2개 중 %1개 선택</translation>
+    </message>
+    <message>
         <source>The target is a production database. Review the script carefully before you run it.</source>
         <translation>대상이 운영 데이터베이스입니다. 스크립트를 실행하기 전에 꼼꼼히 검토하세요.</translation>
     </message>
@@ -5821,6 +6160,10 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
     <message>
         <source>Pick at least one kind of object.</source>
         <translation>비교할 객체 종류를 하나 이상 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Pick at least one table.</source>
+        <translation>테이블을 하나 이상 선택하세요.</translation>
     </message>
 </context>
 <context>

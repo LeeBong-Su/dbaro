@@ -4,6 +4,7 @@ import dbaro.engine.driver.DriverRegistry
 import dbaro.engine.exec.Connector
 import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.PlanObject
+import dbaro.engine.exec.DataCompare
 import dbaro.engine.exec.SchemaCompare
 import dbaro.engine.exec.Session
 import dbaro.engine.exec.TopSql
@@ -1016,6 +1017,94 @@ abstract class RealDbTest(
             assertTrue(left.isEmpty(), "$type: " + left.joinToString("; ") { o ->
                 "${o["kind"]} ${o["name"]} ${o["status"]} " + (o["changes"] as List<Map<String, Any?>>).map { "${it["what"]} ${it["name"]} ${it["change"]}" }
             })
+        } finally {
+            target.close()
+            source.close()
+            admin.close()
+        }
+    }
+
+    /** 데이터 비교 결과로 맞추는 스크립트를 앱과 같은 순서로: INSERT·UPDATE는 부모 테이블부터, DELETE는 자식부터 */
+    private fun dataSyncScript(result: Map<String, Any?>): List<String> {
+        val tables = (result["tables"] as List<Map<String, Any?>>).filter { it["rows"] != null }.sortedBy { it["order"] as Int }
+        fun rows(table: Map<String, Any?>, change: String) =
+            (table["rows"] as List<Map<String, Any?>>).filter { it["change"] == change }.map { it["sql"] as String }
+        return result["prologue"] as List<String> +
+            tables.flatMap { rows(it, "insert") } +
+            tables.flatMap { rows(it, "update") } +
+            tables.reversed().flatMap { rows(it, "delete") } +
+            tables.filter { rows(it, "insert").isNotEmpty() }.flatMap { it["after"] as List<String> } +
+            result["epilogue"] as List<String>
+    }
+
+    @Test
+    fun dataCompareRoundTrip() {
+        val repo = generateSequence(Paths.get(System.getProperty("user.dir")).toAbsolutePath()) { it.parent }
+            .first { Files.isDirectory(it.resolve("dev").resolve("seed")) }
+        val family = if (catalogs) "mysql" else type
+        val admin = connect(autoCommit = true, admin = true)
+        val source = connect(autoCommit = true, admin = true)
+        val target = connect(autoCommit = true, admin = true)
+        try {
+            for (sql in splitScript(Files.readString(repo.resolve("dev/seed/compare/data-$family.sql")))) admin.execute(sql, 10, 0)
+            val names = listOf("emp_role", "emp", "dept", "codes", "lobs", "same_t", "nokey_log", "only_src").map { n(it) }
+            val params = mapOf("sessionId" to source.id, "schema" to n("dbaro_dc_src"), "targetSchema" to n("dbaro_dc_dst"), "tables" to names)
+            val first = DataCompare.run(source, target, params)
+            val tables = first["tables"] as List<Map<String, Any?>>
+            fun summary(t: Map<String, Any?>) =
+                "${t["status"]} ${t["name"]} +${t["sourceOnly"]} -${t["targetOnly"]} ~${t["different"]} =${t["same"]} ${t["message"] ?: ""}"
+            dump("dataCompare", tables.map { summary(it) })
+            fun table(name: String) = tables.single { it["name"] == n(name) }
+            fun counts(name: String) = table(name).let { listOf(it["sourceOnly"], it["targetOnly"], it["different"]) }
+
+            assertEquals(listOf(1L, 1L, 1L), counts("dept"), summary(table("dept")))
+            assertEquals(listOf(1L, 1L, 3L), counts("emp"), summary(table("emp")))
+            assertEquals(listOf(2L, 1L, 0L), counts("emp_role"), summary(table("emp_role")))
+            assertEquals(listOf(2L, 1L, 1L), counts("codes"), summary(table("codes")))
+            assertEquals(listOf(1L, 0L, 1L), counts("lobs"), summary(table("lobs")))
+            assertEquals("same", table("same_t")["status"])
+            assertEquals("noKey", table("nokey_log")["status"])
+            assertEquals("targetMissing", table("only_src")["status"])
+            val emp = table("emp")
+            assertEquals(listOf(n("email")), emp["sourceOnlyColumns"])
+            assertEquals(listOf(n("legacy")), emp["targetOnlyColumns"])
+            assertEquals(listOf(mapOf("name" to n("bonus"), "reason" to "generated")), emp["skippedColumns"])
+            // 부모 테이블이 먼저
+            assertTrue((table("dept")["order"] as Int) < (emp["order"] as Int))
+            assertTrue((emp["order"] as Int) < (table("emp_role")["order"] as Int))
+
+            // 뺀 컬럼은 비교하지 않는다: emp 3번은 note만 다르다
+            val excluded = DataCompare.run(source, target, params + ("excludeColumns" to listOf("NOTE")))
+            val empExcluded = (excluded["tables"] as List<Map<String, Any?>>).single { it["name"] == n("emp") }
+            assertEquals(2L, empExcluded["different"])
+            assertEquals(listOf(n("note")), empExcluded["excludedColumns"])
+            // 차이를 다 담지 않아도 개수는 정확하다
+            val limited = DataCompare.run(source, target, params + ("maxRows" to 1))
+            val codesLimited = (limited["tables"] as List<Map<String, Any?>>).single { it["name"] == n("codes") }
+            assertEquals(true, codesLimited["truncated"])
+            assertEquals(1, (codesLimited["rows"] as List<*>).size)
+            assertEquals(2L, codesLimited["sourceOnly"])
+
+            val script = dataSyncScript(first)
+            dump("data sync script", script.joinToString("\n"))
+            for (sql in script) {
+                val text = executable(sql) ?: continue
+                try {
+                    target.execute(text, 10, 0)
+                } catch (e: Exception) {
+                    fail("$type: ${text.take(300)}\n→ ${e.message}")
+                }
+            }
+            val again = DataCompare.run(source, target, params)
+            val left = (again["tables"] as List<Map<String, Any?>>).filter { it["status"] == "different" || it["status"] == "error" }
+            dump("dataCompare after sync", left.map { t ->
+                summary(t) + "\n" + (t["rows"] as List<Map<String, Any?>>? ?: emptyList()).joinToString("\n") { r ->
+                    "  ${r["change"]} ${r["changed"]} ${r["source"]} / ${r["target"]}"
+                }
+            })
+            assertTrue(left.isEmpty(), "$type: " + left.joinToString("; ") { summary(it) })
+            // identity·serial 시퀀스가 넣은 값 뒤로 갔는지: 키 없이 넣어도 겹치지 않아야 한다
+            if (type == "postgres") target.execute("INSERT INTO dbaro_dc_dst.emp (dept_id, ename) VALUES (10, 'next')", 10, 0)
         } finally {
             target.close()
             source.close()

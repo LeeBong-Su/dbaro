@@ -6,6 +6,7 @@ import dbaro.engine.bool
 import dbaro.engine.daemonThreads
 import dbaro.engine.driver.DriverRegistry
 import dbaro.engine.exec.Connector
+import dbaro.engine.exec.DataCompare
 import dbaro.engine.exec.Ddl
 import dbaro.engine.exec.ErrorInfo
 import dbaro.engine.exec.PlanObject
@@ -160,6 +161,12 @@ class Server(
                 val target = sessions[params.string("targetSessionId")]
                 if (source == null || target == null) replyError(id, ErrorInfo.of("The session is not connected."))
                 else workers.execute { respond(id) { SchemaCompare.run(source, target, params) } }
+            }
+            "dataCompare" -> {
+                val source = sessions[params.string("sessionId")]
+                val target = sessions[params.string("targetSessionId")]
+                if (source == null || target == null) replyError(id, ErrorInfo.lost("The session is not connected."))
+                else workers.execute { respond(id) { DataCompare.run(source, target, params) } }
             }
             "schemaDdl" -> withSession(id, params) {
                 it.schemaDdl(params.string("schema"), only(params), params.bool("includeViews", true), params.bool("includeRoutines", true))

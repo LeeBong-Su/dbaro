@@ -4,6 +4,7 @@
 #include "core/QueryHistory.h"
 #include "core/SqlBinds.h"
 #include "core/WorkspaceStore.h"
+#include "SchemaCompareDialog.h"
 
 #include <QCborMap>
 #include <QElapsedTimer>
@@ -26,6 +27,8 @@ class MonitorTab;
 class AiPanel;
 class ReverseTab;
 class SchemaCompareTab;
+class DataCompareTab;
+struct SchemaCompareSide;
 class ObjectExplorer;
 class PlanObjectWindow;
 class QueryTab;
@@ -73,6 +76,8 @@ protected:
     void paintEvent(QPaintEvent *event) override;
 
 private:
+    bool compareSide(const SchemaCompareDialog::Side &chosen, SchemaCompareSide *out);
+    void openCompareScript(const QString &sql, const QString &title, const QString &connectionId, const QString &database);
     void createActions();
     void createDocks();
     void createMenus();
@@ -105,6 +110,7 @@ private:
     // 스키마 비교: 원본(이 연결·스키마)과 대상을 묻고 비교 탭을 이 창에 연다.
     // 맞추는 스크립트는 대상 연결 창의 새 쿼리 탭에 열린다 (실행하지 않는다).
     SchemaCompareTab *openSchemaCompare(const QString &metadataId, const QString &schema);
+    DataCompareTab *openDataCompare(const QString &metadataId, const QString &schema, const QStringList &tables);
     // 이름 바꾸기 리팩토링 (column이 비면 테이블). 파일·열린 탭은 바로 고치고, DB는 스크립트를 새 쿼리 탭에 연다.
     void openRename(const QString &metadataId, const QString &schema, const QString &table, const QString &column);
     // 이 연결·스키마로 사용자의 Claude Code를 새 터미널에서 연다 (ClaudeCodeLauncher)
@@ -190,6 +196,7 @@ private:
     QAction *m_topSqlAction = nullptr;
     QAction *m_reverseAction = nullptr;
     QAction *m_schemaCompareAction = nullptr;
+    QAction *m_dataCompareAction = nullptr;
     QAction *m_aiAction = nullptr;
     QAction *m_claudeCodeAction = nullptr;
     QAction *m_openClaudeAction = nullptr;

@@ -1,5 +1,6 @@
 #include "SchemaCompareDialog.h"
 
+#include "Icons.h"
 #include "MetadataService.h"
 #include "Theme.h"
 
@@ -12,8 +13,11 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -23,6 +27,25 @@ const auto kTargetKey = QStringLiteral("schemaCompare/target/%1");
 const auto kKindsKey = QStringLiteral("schemaCompare/kinds");
 const auto kOptionsKey = QStringLiteral("schemaCompare/options");
 const auto kExcludeKey = QStringLiteral("schemaCompare/exclude");
+const auto kDataTargetKey = QStringLiteral("dataCompare/target/%1");
+const auto kExcludeColumnsKey = QStringLiteral("dataCompare/excludeColumns");
+const auto kMaxRowsKey = QStringLiteral("dataCompare/maxRows");
+
+bool isTable(const QString &type)
+{
+    return type.contains(QLatin1String("TABLE"), Qt::CaseInsensitive) && !type.contains(QLatin1String("TEMPORARY"), Qt::CaseInsensitive)
+           && type.compare(QLatin1String("SYSTEM TABLE"), Qt::CaseInsensitive) != 0;
+}
+
+QStringList splitPatterns(const QString &text)
+{
+    QStringList list;
+    for (const QString &part : text.split(u',', Qt::SkipEmptyParts)) {
+        if (!part.trimmed().isEmpty())
+            list << part.trimmed();
+    }
+    return list;
+}
 
 // 같이 비교할 수 있는 DB 종류
 int family(DbType type)
@@ -43,16 +66,23 @@ int family(DbType type)
 } // namespace
 
 SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profiles, MetadataService *metadata,
-                                         const QString &metadataId, const QString &schema, QWidget *parent)
+                                         const QString &metadataId, const QString &schema, QWidget *parent, Mode mode,
+                                         const QStringList &tables)
     : QDialog(parent)
     , m_profiles(profiles)
     , m_metadata(metadata)
+    , m_mode(mode)
+    , m_wantedTables(tables)
 {
-    setWindowTitle(tr("Schema Compare"));
-    setObjectName(QStringLiteral("schemaCompareDialog"));
+    const bool data = mode == Mode::Data;
+    setWindowTitle(data ? tr("Data Compare") : tr("Schema Compare"));
+    setObjectName(data ? QStringLiteral("dataCompareDialog") : QStringLiteral("schemaCompareDialog"));
 
-    auto *intro = new QLabel(tr("Compare two schemas and make a script that changes the target to match the source. "
-                                "The script opens in a query tab of the target connection; nothing is run."),
+    auto *intro = new QLabel(data ? tr("Compare the rows of tables in two schemas by their primary key and make a script of INSERT, UPDATE "
+                                       "and DELETE statements that changes the target to match the source. "
+                                       "The script opens in a query tab of the target connection; nothing is run.")
+                                  : tr("Compare two schemas and make a script that changes the target to match the source. "
+                                       "The script opens in a query tab of the target connection; nothing is run."),
                              this);
     intro->setWordWrap(true);
 
@@ -67,66 +97,131 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
     grid->setColumnStretch(1, 1);
     grid->setColumnStretch(4, 1);
 
-    // 비교할 종류
-    auto *kindsBox = new QGroupBox(tr("Compare"), this);
-    auto *kindsLayout = new QHBoxLayout(kindsBox);
     const QSettings settings;
-    const QStringList savedKinds = settings.value(kKindsKey).toStringList();
-    const QList<QPair<QString, QString>> kinds = {
-        {QStringLiteral("TABLE"), tr("Tables")},
-        {QStringLiteral("VIEW"), tr("Views")},
-        {QStringLiteral("SEQUENCE"), tr("Sequences")},
-        {QStringLiteral("ROUTINE"), tr("Procedures, functions, packages")},
-        {QStringLiteral("TRIGGER"), tr("Triggers")},
-    };
-    for (const auto &[key, label] : kinds) {
-        auto *box = new QCheckBox(label, kindsBox);
-        box->setChecked(savedKinds.isEmpty() || savedKinds.contains(key));
-        kindsLayout->addWidget(box);
-        m_kinds.append({key, box});
-        connect(box, &QCheckBox::toggled, this, &SchemaCompareDialog::validate);
-    }
-    kindsLayout->addStretch();
-
-    // 옵션
-    auto *optionsBox = new QGroupBox(tr("Options"), this);
-    auto *optionsLayout = new QGridLayout(optionsBox);
-    const QVariantMap savedOptions = settings.value(kOptionsKey).toMap();
-    struct Option
-    {
-        QString key;
-        QString label;
-        QString tip;
-        bool on;
-    };
-    const QList<Option> options = {
-        {QStringLiteral("ignoreSystemNames"), tr("Ignore system-generated names"),
-         tr("Constraints and indexes the database named (SYS_C…, emp_pkey, emp_ibfk_1) are matched by their definition"), true},
-        {QStringLiteral("ignoreColumnOrder"), tr("Ignore column order"),
-         tr("Only MySQL and MariaDB can move a column; other databases need the table to be created again"), true},
-        {QStringLiteral("compareComments"), tr("Compare comments"), QString(), true},
-        {QStringLiteral("ignoreWhitespace"), tr("Ignore whitespace in views and routines"), QString(), true},
-        {QStringLiteral("ignoreCase"), tr("Ignore case in views and routines"), tr("Strings and quoted names are always compared as they are"), false},
-        {QStringLiteral("includeStorage"), tr("Include storage clauses in new tables (Oracle)"),
-         tr("TABLESPACE, STORAGE and segment attributes from the source"), false},
-        {QStringLiteral("ignoreDefiner"), tr("Ignore DEFINER (MySQL, MariaDB)"), QString(), true},
-    };
-    for (int i = 0; i < options.size(); ++i) {
-        const Option &option = options[i];
-        auto *box = new QCheckBox(option.label, optionsBox);
-        box->setToolTip(option.tip);
-        box->setChecked(savedOptions.value(option.key, option.on).toBool());
-        optionsLayout->addWidget(box, i / 2, i % 2);
-        m_options.append({option.key, box});
-    }
-
-    m_exclude = new QLineEdit(this);
-    m_exclude->setPlaceholderText(tr("e.g. TMP_%, %_BAK"));
-    m_exclude->setToolTip(tr("Names to leave out, separated by commas. % or * matches any text, _ or ? one character."));
-    m_exclude->setText(settings.value(kExcludeKey).toString());
+    QGroupBox *kindsBox = nullptr;
+    QGroupBox *optionsBox = nullptr;
+    QGroupBox *tablesBox = nullptr;
     auto *excludeRow = new QHBoxLayout;
-    excludeRow->addWidget(new QLabel(tr("Leave out:"), this));
-    excludeRow->addWidget(m_exclude, 1);
+    if (data) {
+        // 비교할 테이블 (원본 스키마)
+        tablesBox = new QGroupBox(tr("Tables"), this);
+        auto *tablesLayout = new QVBoxLayout(tablesBox);
+        m_tableFilter = new QLineEdit(tablesBox);
+        m_tableFilter->setPlaceholderText(tr("Filter tables"));
+        m_tableFilter->setClearButtonEnabled(true);
+        connect(m_tableFilter, &QLineEdit::textChanged, this, &SchemaCompareDialog::applyTableFilter);
+        auto *all = new QPushButton(tr("Select All"), tablesBox);
+        auto *none = new QPushButton(tr("Clear"), tablesBox);
+        auto *filterRow = new QHBoxLayout;
+        filterRow->addWidget(m_tableFilter, 1);
+        filterRow->addWidget(all);
+        filterRow->addWidget(none);
+        m_tables = new QListWidget(tablesBox);
+        m_tables->setObjectName(QStringLiteral("dataCompareTables"));
+        m_tables->setMinimumHeight(180);
+        m_tableCount = new QLabel(tablesBox);
+        m_tableCount->setForegroundRole(QPalette::PlaceholderText);
+        tablesLayout->addLayout(filterRow);
+        tablesLayout->addWidget(m_tables, 1);
+        tablesLayout->addWidget(m_tableCount);
+        auto checkVisible = [this](Qt::CheckState state) {
+            m_tables->blockSignals(true);
+            for (int i = 0; i < m_tables->count(); ++i) {
+                if (!m_tables->item(i)->isHidden())
+                    m_tables->item(i)->setCheckState(state);
+            }
+            m_tables->blockSignals(false);
+            updateTableCount();
+            validate();
+        };
+        connect(all, &QPushButton::clicked, this, [checkVisible] { checkVisible(Qt::Checked); });
+        connect(none, &QPushButton::clicked, this, [checkVisible] { checkVisible(Qt::Unchecked); });
+        connect(m_tables, &QListWidget::itemChanged, this, [this] {
+            updateTableCount();
+            validate();
+        });
+
+        m_excludeColumns = new QLineEdit(this);
+        m_excludeColumns->setObjectName(QStringLiteral("dataCompareExcludeColumns"));
+        m_excludeColumns->setPlaceholderText(tr("e.g. %_DT, UPDATED_AT"));
+        m_excludeColumns->setToolTip(tr("Columns not to compare (and to leave out of the statements), separated by commas. "
+                                        "% or * matches any text, _ or ? one character. Key columns are always compared."));
+        m_excludeColumns->setText(settings.value(kExcludeColumnsKey).toString());
+        m_maxRows = new QSpinBox(this);
+        m_maxRows->setRange(1, 100000);
+        m_maxRows->setValue(settings.value(kMaxRowsKey, 1000).toInt());
+        m_maxRows->setToolTip(tr("Differences are always counted; this many rows per table are listed and go into the script"));
+        excludeRow->addWidget(new QLabel(tr("Leave out columns:"), this));
+        excludeRow->addWidget(m_excludeColumns, 1);
+        excludeRow->addSpacing(12);
+        excludeRow->addWidget(new QLabel(tr("Rows per table:"), this));
+        excludeRow->addWidget(m_maxRows);
+
+        m_tablesTimer = new QTimer(this);
+        m_tablesTimer->setSingleShot(true);
+        m_tablesTimer->setInterval(300);
+        connect(m_tablesTimer, &QTimer::timeout, this, &SchemaCompareDialog::loadTables);
+        connect(m_source.schema, &QComboBox::currentTextChanged, m_tablesTimer, qOverload<>(&QTimer::start));
+    } else {
+        // 비교할 종류
+        kindsBox = new QGroupBox(tr("Compare"), this);
+        auto *kindsLayout = new QHBoxLayout(kindsBox);
+        const QStringList savedKinds = settings.value(kKindsKey).toStringList();
+        const QList<QPair<QString, QString>> kinds = {
+            {QStringLiteral("TABLE"), tr("Tables")},
+            {QStringLiteral("VIEW"), tr("Views")},
+            {QStringLiteral("SEQUENCE"), tr("Sequences")},
+            {QStringLiteral("ROUTINE"), tr("Procedures, functions, packages")},
+            {QStringLiteral("TRIGGER"), tr("Triggers")},
+        };
+        for (const auto &[key, label] : kinds) {
+            auto *box = new QCheckBox(label, kindsBox);
+            box->setChecked(savedKinds.isEmpty() || savedKinds.contains(key));
+            kindsLayout->addWidget(box);
+            m_kinds.append({key, box});
+            connect(box, &QCheckBox::toggled, this, &SchemaCompareDialog::validate);
+        }
+        kindsLayout->addStretch();
+
+        // 옵션
+        optionsBox = new QGroupBox(tr("Options"), this);
+        auto *optionsLayout = new QGridLayout(optionsBox);
+        const QVariantMap savedOptions = settings.value(kOptionsKey).toMap();
+        struct Option
+        {
+            QString key;
+            QString label;
+            QString tip;
+            bool on;
+        };
+        const QList<Option> options = {
+            {QStringLiteral("ignoreSystemNames"), tr("Ignore system-generated names"),
+             tr("Constraints and indexes the database named (SYS_C…, emp_pkey, emp_ibfk_1) are matched by their definition"), true},
+            {QStringLiteral("ignoreColumnOrder"), tr("Ignore column order"),
+             tr("Only MySQL and MariaDB can move a column; other databases need the table to be created again"), true},
+            {QStringLiteral("compareComments"), tr("Compare comments"), QString(), true},
+            {QStringLiteral("ignoreWhitespace"), tr("Ignore whitespace in views and routines"), QString(), true},
+            {QStringLiteral("ignoreCase"), tr("Ignore case in views and routines"), tr("Strings and quoted names are always compared as they are"), false},
+            {QStringLiteral("includeStorage"), tr("Include storage clauses in new tables (Oracle)"),
+             tr("TABLESPACE, STORAGE and segment attributes from the source"), false},
+            {QStringLiteral("ignoreDefiner"), tr("Ignore DEFINER (MySQL, MariaDB)"), QString(), true},
+        };
+        for (int i = 0; i < options.size(); ++i) {
+            const Option &option = options[i];
+            auto *box = new QCheckBox(option.label, optionsBox);
+            box->setToolTip(option.tip);
+            box->setChecked(savedOptions.value(option.key, option.on).toBool());
+            optionsLayout->addWidget(box, i / 2, i % 2);
+            m_options.append({option.key, box});
+        }
+
+        m_exclude = new QLineEdit(this);
+        m_exclude->setPlaceholderText(tr("e.g. TMP_%, %_BAK"));
+        m_exclude->setToolTip(tr("Names to leave out, separated by commas. % or * matches any text, _ or ? one character."));
+        m_exclude->setText(settings.value(kExcludeKey).toString());
+        excludeRow->addWidget(new QLabel(tr("Leave out:"), this));
+        excludeRow->addWidget(m_exclude, 1);
+    }
 
     m_message = new QLabel(this);
     m_message->setWordWrap(true);
@@ -141,8 +236,12 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(intro);
     layout->addLayout(grid);
-    layout->addWidget(kindsBox);
-    layout->addWidget(optionsBox);
+    if (tablesBox)
+        layout->addWidget(tablesBox, 1);
+    if (kindsBox)
+        layout->addWidget(kindsBox);
+    if (optionsBox)
+        layout->addWidget(optionsBox);
     layout->addLayout(excludeRow);
     layout->addWidget(m_message);
     layout->addWidget(buttons);
@@ -151,11 +250,13 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
     // 원본: 부른 곳의 연결·DB·스키마. 대상: 이 원본으로 마지막에 비교한 대상 (없으면 같은 연결)
     const QString connectionId = Db::baseProfileId(metadataId);
     selectConnection(m_source, connectionId, Db::databaseOf(metadataId), schema);
-    const QStringList last = settings.value(kTargetKey.arg(connectionId)).toString().split(u'\n');
+    const QStringList last = settings.value((data ? kDataTargetKey : kTargetKey).arg(connectionId)).toString().split(u'\n');
     if (last.size() == 3 && std::any_of(m_profiles.cbegin(), m_profiles.cend(), [&](const ConnectionProfile &p) { return p.id == last[0]; }))
         selectConnection(m_target, last[0], last[1], last[2]);
     else
         selectConnection(m_target, connectionId, Db::databaseOf(metadataId), QString());
+    if (data)
+        loadTables();
     validate();
 }
 
@@ -305,6 +406,8 @@ void SchemaCompareDialog::loadSchemas(Picker &picker, const QString &preferred)
         p->schema->addItems(names);
         p->schema->setCurrentText(current);
         p->schema->blockSignals(false);
+        if (p == &self->m_source && self->m_tablesTimer)
+            self->m_tablesTimer->start();
         if (!error.isEmpty())
             self->m_message->setText(error.section(u'\n', 0, 0));
         self->validate();
@@ -340,12 +443,102 @@ QCborMap SchemaCompareDialog::options() const
 
 QStringList SchemaCompareDialog::exclude() const
 {
+    return m_exclude ? splitPatterns(m_exclude->text()) : QStringList();
+}
+
+QStringList SchemaCompareDialog::tables() const
+{
     QStringList list;
-    for (const QString &part : m_exclude->text().split(u',', Qt::SkipEmptyParts)) {
-        if (!part.trimmed().isEmpty())
-            list << part.trimmed();
+    if (!m_tables)
+        return list;
+    for (int i = 0; i < m_tables->count(); ++i) {
+        if (m_tables->item(i)->checkState() == Qt::Checked)
+            list << m_tables->item(i)->text();
     }
     return list;
+}
+
+QStringList SchemaCompareDialog::excludeColumns() const
+{
+    return m_excludeColumns ? splitPatterns(m_excludeColumns->text()) : QStringList();
+}
+
+int SchemaCompareDialog::maxRows() const
+{
+    return m_maxRows ? m_maxRows->value() : 1000;
+}
+
+void SchemaCompareDialog::loadTables()
+{
+    if (!m_tables)
+        return;
+    const QString metadataId = metadataIdOf(m_source);
+    const QString schema = m_source.schema->currentText().trimmed();
+    const QString key = metadataId + u'\n' + schema;
+    if (key == m_tablesFor)
+        return;
+    // 고른 테이블은 다른 스키마로 바꿔도 같은 이름이면 그대로
+    if (m_wantedTables.isEmpty())
+        m_wantedTables = tables();
+    m_tablesFor = key;
+    m_tables->clear();
+    updateTableCount();
+    validate();
+    if (!m_metadata || metadataId.isEmpty() || schema.isEmpty())
+        return;
+    m_tableCount->setText(tr("Loading..."));
+    const int generation = ++m_tablesGeneration;
+    QCborMap params;
+    params.insert(QStringLiteral("schema"), schema);
+    QPointer<SchemaCompareDialog> self(this);
+    m_metadata->request(metadataId, QStringLiteral("metaObjects"), params, [self, generation](const QCborMap &result, const QString &error) {
+        if (!self || generation != self->m_tablesGeneration)
+            return;
+        if (!error.isEmpty()) {
+            self->m_tableCount->setText(error.section(u'\n', 0, 0));
+            return;
+        }
+        QStringList wanted;
+        for (const QString &name : std::as_const(self->m_wantedTables))
+            wanted << name.toLower();
+        self->m_tables->blockSignals(true);
+        for (const QCborValue &value : result.value(QStringLiteral("objects")).toArray()) {
+            const QCborMap object = value.toMap();
+            if (!isTable(object.value(QStringLiteral("type")).toString()))
+                continue;
+            const QString name = object.value(QStringLiteral("name")).toString();
+            auto *item = new QListWidgetItem(Icons::get(QStringLiteral("table")), name, self->m_tables);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(wanted.contains(name.toLower()) ? Qt::Checked : Qt::Unchecked);
+            const QString remarks = object.value(QStringLiteral("remarks")).toString();
+            if (!remarks.isEmpty())
+                item->setToolTip(remarks);
+        }
+        self->m_tables->sortItems();
+        self->m_tables->blockSignals(false);
+        self->m_wantedTables.clear();
+        self->applyTableFilter();
+        self->validate();
+    });
+}
+
+void SchemaCompareDialog::applyTableFilter()
+{
+    if (!m_tables)
+        return;
+    const QString filter = m_tableFilter->text().trimmed();
+    for (int i = 0; i < m_tables->count(); ++i) {
+        QListWidgetItem *item = m_tables->item(i);
+        item->setHidden(!filter.isEmpty() && !item->text().contains(filter, Qt::CaseInsensitive));
+    }
+    updateTableCount();
+}
+
+void SchemaCompareDialog::updateTableCount()
+{
+    if (!m_tableCount)
+        return;
+    m_tableCount->setText(m_tables->count() == 0 ? QString() : tr("%1 of %2 tables selected").arg(tables().size()).arg(m_tables->count()));
 }
 
 QString SchemaCompareDialog::warning() const
@@ -376,8 +569,10 @@ void SchemaCompareDialog::validate()
         m_problem = tr("Pick a source and a target schema.");
     else if (s.connectionId == t.connectionId && s.database == t.database && s.schema == t.schema)
         m_problem = tr("The source and the target are the same schema.");
-    else if (kinds().isEmpty())
+    else if (m_mode == Mode::Schema && kinds().isEmpty())
         m_problem = tr("Pick at least one kind of object.");
+    else if (m_mode == Mode::Data && tables().isEmpty())
+        m_problem = tr("Pick at least one table.");
     else
         m_problem.clear();
     m_ok->setEnabled(m_problem.isEmpty());
@@ -394,7 +589,15 @@ void SchemaCompareDialog::accept()
     QSettings settings;
     const Side s = source();
     const Side t = target();
-    settings.setValue(kTargetKey.arg(s.connectionId), QStringList{t.connectionId, t.database, t.schema}.join(u'\n'));
+    const QString target = QStringList{t.connectionId, t.database, t.schema}.join(u'\n');
+    if (m_mode == Mode::Data) {
+        settings.setValue(kDataTargetKey.arg(s.connectionId), target);
+        settings.setValue(kExcludeColumnsKey, m_excludeColumns->text());
+        settings.setValue(kMaxRowsKey, m_maxRows->value());
+        QDialog::accept();
+        return;
+    }
+    settings.setValue(kTargetKey.arg(s.connectionId), target);
     settings.setValue(kKindsKey, kinds());
     QVariantMap saved;
     for (const auto &[key, box] : m_options)

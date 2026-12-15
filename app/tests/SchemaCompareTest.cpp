@@ -1,7 +1,10 @@
 // 스키마 비교: 줄 맞춤 diff, 고른 변경으로 스크립트 만들기, 비교 탭(목록·체크·DDL 나란히·스크립트 열기)
+// 데이터 비교: 고른 행으로 스크립트 만들기(외래 키 순서), 비교 탭(테이블·행·값), 비교 창의 Data 모드
+#include "core/DataSync.h"
 #include "core/SchemaSync.h"
 #include "core/TextDiff.h"
 #include "ipc/EngineClient.h"
+#include "ui/DataCompareTab.h"
 #include "ui/DdlDiffView.h"
 #include "ui/SchemaCompareDialog.h"
 #include "ui/Language.h"
@@ -9,7 +12,9 @@
 
 #include <QCborArray>
 #include <QFile>
+#include <QComboBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
@@ -98,6 +103,84 @@ QCborMap sampleResult()
     result.insert(QStringLiteral("prologue"), QCborArray{QStringLiteral("SET search_path TO tgt, public;")});
     result.insert(QStringLiteral("epilogue"), QCborArray{});
     result.insert(QStringLiteral("notes"), QCborArray{QStringLiteral("Source: PostgreSQL 17.2\n(dev)")});
+    return result;
+}
+
+QCborMap dataRow(qint64 id, const QString &change, const QCborArray &source, const QCborArray &target, const QList<int> &changed,
+                 const QString &sql)
+{
+    QCborMap row;
+    row.insert(QStringLiteral("id"), id);
+    row.insert(QStringLiteral("change"), change);
+    row.insert(QStringLiteral("source"), source.isEmpty() ? QCborValue(QCborValue::Null) : QCborValue(source));
+    row.insert(QStringLiteral("target"), target.isEmpty() ? QCborValue(QCborValue::Null) : QCborValue(target));
+    QCborArray list;
+    for (int c : changed)
+        list.append(c);
+    row.insert(QStringLiteral("changed"), list);
+    row.insert(QStringLiteral("sql"), sql);
+    return row;
+}
+
+QCborMap dataTable(const QString &name, const QString &status, int order, const QStringList &columns, const QList<QCborMap> &rows,
+                   const QStringList &after = {}, const QStringList &warnings = {})
+{
+    QCborMap t;
+    t.insert(QStringLiteral("name"), name);
+    t.insert(QStringLiteral("targetName"), name);
+    t.insert(QStringLiteral("status"), status);
+    t.insert(QStringLiteral("order"), order);
+    QCborArray cols;
+    for (int i = 0; i < columns.size(); ++i)
+        cols.append(QCborMap{{QStringLiteral("name"), columns[i]}, {QStringLiteral("type"), QStringLiteral("integer")}, {QStringLiteral("key"), i == 0}});
+    t.insert(QStringLiteral("columns"), cols);
+    t.insert(QStringLiteral("key"), QCborArray{columns.value(0)});
+    qint64 inserts = 0, updates = 0, deletes = 0;
+    QCborArray list;
+    for (const QCborMap &row : rows) {
+        list.append(row);
+        const QString change = row.value(QStringLiteral("change")).toString();
+        inserts += change == QLatin1String("insert");
+        updates += change == QLatin1String("update");
+        deletes += change == QLatin1String("delete");
+    }
+    if (status == QLatin1String("same") || status == QLatin1String("different")) {
+        t.insert(QStringLiteral("rows"), list);
+        t.insert(QStringLiteral("sourceOnly"), inserts);
+        t.insert(QStringLiteral("different"), updates);
+        t.insert(QStringLiteral("targetOnly"), deletes);
+        t.insert(QStringLiteral("same"), 5);
+        t.insert(QStringLiteral("sourceRows"), 5 + inserts + updates);
+        t.insert(QStringLiteral("targetRows"), 5 + deletes + updates);
+    } else {
+        t.insert(QStringLiteral("message"), QStringLiteral("The table has no primary key."));
+    }
+    t.insert(QStringLiteral("after"), QCborArray::fromStringList(after));
+    t.insert(QStringLiteral("warnings"), QCborArray::fromStringList(warnings));
+    return t;
+}
+
+// 데이터 비교 결과 흉내: emp(dept를 가리킴, 원본에만·다름·대상에만), dept(원본에만·대상에만), log(키 없음), codes(같음)
+QCborMap sampleDataResult()
+{
+    QCborArray tables;
+    tables.append(dataTable(QStringLiteral("emp"), QStringLiteral("different"), 1, {QStringLiteral("id"), QStringLiteral("name")},
+                            {dataRow(10, QStringLiteral("insert"), {4, QStringLiteral("Choi")}, {}, {}, QStringLiteral("INSERT INTO emp VALUES (4, 'Choi');")),
+                             dataRow(11, QStringLiteral("update"), {2, QStringLiteral("Lee")}, {2, QStringLiteral("Lee2")}, {1},
+                                     QStringLiteral("UPDATE emp SET name = 'Lee' WHERE id = 2;")),
+                             dataRow(12, QStringLiteral("delete"), {}, {6, QCborValue(QCborValue::Null)}, {}, QStringLiteral("DELETE FROM emp WHERE id = 6;"))},
+                            {QStringLiteral("SELECT setval('emp_id_seq', 5);")}, {QStringLiteral("Only the first 3 of 9 differences are listed.")}));
+    tables.append(dataTable(QStringLiteral("dept"), QStringLiteral("different"), 0, {QStringLiteral("id"), QStringLiteral("name")},
+                            {dataRow(20, QStringLiteral("insert"), {30, QStringLiteral("Ops")}, {}, {}, QStringLiteral("INSERT INTO dept VALUES (30, 'Ops');")),
+                             dataRow(21, QStringLiteral("delete"), {}, {40, QStringLiteral("Legacy")}, {}, QStringLiteral("DELETE FROM dept WHERE id = 40;"))}));
+    tables.append(dataTable(QStringLiteral("log"), QStringLiteral("noKey"), 2, {}, {}));
+    tables.append(dataTable(QStringLiteral("codes"), QStringLiteral("same"), 3, {QStringLiteral("code"), QStringLiteral("label")}, {}));
+    QCborMap result;
+    result.insert(QStringLiteral("tables"), tables);
+    result.insert(QStringLiteral("prologue"), QCborArray{QStringLiteral("SET FOREIGN_KEY_CHECKS = 0;")});
+    result.insert(QStringLiteral("epilogue"), QCborArray{QStringLiteral("SET FOREIGN_KEY_CHECKS = 1;")});
+    result.insert(QStringLiteral("notes"), QCborArray{});
+    result.insert(QStringLiteral("elapsedMs"), 1500);
     return result;
 }
 
@@ -459,6 +542,225 @@ private slots:
         QCOMPARE(again.target().schema, QStringLiteral("tgt"));
     }
 
+    void dataSyncScriptOrdersTables()
+    {
+        const QCborMap result = sampleDataResult();
+        // 대상에만 있는 행을 지우는 DELETE는 처음에 빠져 있다
+        QCOMPARE(DataSync::defaultSelection(result), (QSet<qint64>{10, 11, 20}));
+        // INSERT·UPDATE는 가리켜지는 dept부터, DELETE는 가리키는 emp부터, 시퀀스는 INSERT 뒤
+        QCOMPARE(DataSync::statements(result, {10, 11, 12, 20, 21}),
+                 (QStringList{QStringLiteral("SET FOREIGN_KEY_CHECKS = 0;"), QStringLiteral("INSERT INTO dept VALUES (30, 'Ops');"),
+                              QStringLiteral("INSERT INTO emp VALUES (4, 'Choi');"), QStringLiteral("UPDATE emp SET name = 'Lee' WHERE id = 2;"),
+                              QStringLiteral("DELETE FROM emp WHERE id = 6;"), QStringLiteral("DELETE FROM dept WHERE id = 40;"),
+                              QStringLiteral("SELECT setval('emp_id_seq', 5);"), QStringLiteral("SET FOREIGN_KEY_CHECKS = 1;")}));
+        // emp의 INSERT를 고르지 않으면 시퀀스 문장도 없다
+        QVERIFY(!DataSync::statements(result, {11, 20}).contains(QStringLiteral("SELECT setval('emp_id_seq', 5);")));
+        QVERIFY(DataSync::statements(result, {}).isEmpty());
+
+        DataSync::Header header{QStringLiteral("dev · src"), QStringLiteral("test · tgt"), QStringLiteral("2026-12-15T10:00:00")};
+        const QString script = DataSync::script(result, {20, 21}, header);
+        QVERIFY(script.startsWith(QStringLiteral("-- Data sync: make the rows of test · tgt match dev · src\n")));
+        QVERIFY(script.contains(QStringLiteral("-- 2 row(s) selected.")));
+        QVERIFY(script.contains(QStringLiteral("-- 3 other row(s) were not selected.")));
+        QVERIFY(script.contains(QStringLiteral("-- dept: insert 1 row(s)\nINSERT INTO dept VALUES (30, 'Ops');")));
+        QVERIFY(script.contains(QStringLiteral("-- dept: delete 1 row(s)\nDELETE FROM dept WHERE id = 40;")));
+        // 고른 행이 없는 emp의 알릴 것은 넣지 않는다
+        QVERIFY(!script.contains(QStringLiteral("WARNING")));
+        QVERIFY(DataSync::script(result, {10}, header).contains(QStringLiteral("-- WARNING: emp: Only the first 3 of 9 differences are listed.")));
+        QVERIFY(!DataSync::script(result, {}, header).contains(QStringLiteral("INSERT")));
+    }
+
+    void dataTabListsTablesAndOpensScript()
+    {
+        EngineClient engine; // 띄우지 않는다: 결과는 showResult로 넣는다
+        DataCompareTab tab(&engine, side(QStringLiteral("c1"), QStringLiteral("dev"), {}, QStringLiteral("src")),
+                           side(QStringLiteral("c2"), QStringLiteral("test"), QStringLiteral("hr"), QStringLiteral("tgt")),
+                           {QStringLiteral("emp"), QStringLiteral("dept"), QStringLiteral("log"), QStringLiteral("codes")}, {}, 1000);
+        tab.resize(1300, 800);
+        tab.showResult(sampleDataResult());
+        QVERIFY(tab.isLoaded());
+        QCOMPARE(tab.selectedRows(), (QSet<qint64>{10, 11, 20}));
+        QVERIFY2(tab.summaryText().contains(QStringLiteral("2 table(s) different · 1 same · 1 not compared · 3 row(s) selected")),
+                 qPrintable(tab.summaryText()));
+        QVERIFY(tab.scriptButton()->isEnabled());
+
+        QTreeWidget *tables = tab.tableTree();
+        QCOMPARE(tables->topLevelItemCount(), 4);
+        QTreeWidgetItem *emp = findItem(tables, QStringLiteral("emp"));
+        QTreeWidgetItem *dept = findItem(tables, QStringLiteral("dept"));
+        QTreeWidgetItem *log = findItem(tables, QStringLiteral("log"));
+        QVERIFY(emp && dept && log);
+        QCOMPARE(emp->text(1), QStringLiteral("Different"));
+        QCOMPARE(log->text(1), QStringLiteral("No key"));
+        QCOMPARE(emp->text(4), QStringLiteral("1")); // 원본에만
+        QCOMPARE(emp->text(6), QStringLiteral("1")); // 대상에만
+        QCOMPARE(emp->checkState(0), Qt::PartiallyChecked); // DELETE만 빠짐
+        QVERIFY(!(log->flags() & Qt::ItemIsUserCheckable));
+
+        // 처음에는 다른 첫 테이블: 행과 값
+        QCOMPARE(tables->currentItem(), emp);
+        QTreeWidget *rows = tab.rowList();
+        QCOMPARE(rows->topLevelItemCount(), 3);
+        QCOMPARE(rows->headerItem()->text(1), QStringLiteral("id"));
+        QCOMPARE(rows->topLevelItem(0)->text(0), QStringLiteral("Insert"));
+        QCOMPARE(rows->topLevelItem(1)->text(2), QStringLiteral("Lee"));
+        QVERIFY(rows->topLevelItem(1)->toolTip(2).contains(QStringLiteral("Target: Lee2")));
+        QCOMPARE(rows->topLevelItem(2)->text(2), QStringLiteral("NULL")); // 지울 행은 대상 값
+        QCOMPARE(rows->topLevelItem(2)->checkState(0), Qt::Unchecked);
+        QVERIFY(tab.tableText().contains(QStringLiteral("Key: id")));
+        QVERIFY(tab.tableText().contains(QStringLiteral("Only the first 3 of 9")));
+
+        // 다른 행을 고르면 컬럼별 원본·대상 값
+        rows->setCurrentItem(rows->topLevelItem(1));
+        QTreeWidget *detail = tab.detailList();
+        QCOMPARE(detail->topLevelItemCount(), 2);
+        QCOMPARE(detail->topLevelItem(1)->text(1), QStringLiteral("Lee"));
+        QCOMPARE(detail->topLevelItem(1)->text(2), QStringLiteral("Lee2"));
+        QVERIFY(detail->topLevelItem(1)->font(0).bold());
+
+        // 거르기: 대상에만 있는 행
+        tab.setRowFilter(DataCompareTab::RowFilter::Delete);
+        QCOMPARE(rows->topLevelItemCount(), 1);
+        rows->topLevelItem(0)->setCheckState(0, Qt::Checked);
+        QCOMPARE(tab.selectedRows(), (QSet<qint64>{10, 11, 12, 20}));
+        QCOMPARE(emp->checkState(0), Qt::Checked);
+        tab.setRowFilter(DataCompareTab::RowFilter::All);
+        // 테이블 체크를 풀면 그 행이 모두 빠진다
+        emp->setCheckState(0, Qt::Unchecked);
+        QCOMPARE(tab.selectedRows(), (QSet<qint64>{20}));
+        QCOMPARE(rows->topLevelItem(0)->checkState(0), Qt::Unchecked);
+
+        // 키 없는 테이블은 까닭을 보인다
+        tab.selectTable(QStringLiteral("log"));
+        QCOMPARE(rows->topLevelItemCount(), 0);
+        QVERIFY(tab.tableText().contains(QStringLiteral("no primary key")));
+
+        // 스크립트: 대상 연결·DB로
+        QSignalSpy opened(&tab, &DataCompareTab::openSqlRequested);
+        tab.setTableSelected(QStringLiteral("dept"), true);
+        tab.openScript();
+        QCOMPARE(opened.count(), 1);
+        const QString script = opened.at(0).at(0).toString();
+        QVERIFY(script.startsWith(QStringLiteral("-- Data sync: make the rows of test/hr · tgt match dev · src")));
+        QVERIFY(script.contains(QStringLiteral("DELETE FROM dept WHERE id = 40;")));
+        QVERIFY(!script.contains(QStringLiteral("emp")));
+        QCOMPARE(opened.at(0).at(1).toString(), QStringLiteral("Data Sync tgt"));
+        QCOMPARE(opened.at(0).at(2).toString(), QStringLiteral("c2"));
+        QCOMPARE(opened.at(0).at(3).toString(), QStringLiteral("hr"));
+
+        tab.setTableSelected(QStringLiteral("dept"), false);
+        QVERIFY(!tab.scriptButton()->isEnabled());
+        tab.openScript();
+        QCOMPARE(opened.count(), 1);
+    }
+
+    void dataDialogNeedsTables()
+    {
+        ConnectionProfile dev = ConnectionProfile::create(DbType::MySQL);
+        dev.id = QStringLiteral("m1");
+        dev.name = QStringLiteral("dev-my");
+        ConnectionProfile test = ConnectionProfile::create(DbType::MariaDB);
+        test.id = QStringLiteral("m2");
+        test.name = QStringLiteral("test-maria");
+        const QList<ConnectionProfile> profiles = {dev, test};
+
+        SchemaCompareDialog dialog(profiles, nullptr, QStringLiteral("m1"), QStringLiteral("shop"), nullptr, SchemaCompareDialog::Mode::Data,
+                                   {QStringLiteral("orders")});
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("Data Compare"));
+        QVERIFY(dialog.tableList());
+        QVERIFY(dialog.kinds().isEmpty());
+        dialog.setTarget(QStringLiteral("m2"), {}, QStringLiteral("shop"));
+        QVERIFY2(dialog.problem().contains(QStringLiteral("table")), qPrintable(dialog.problem()));
+
+        // 목록(메타데이터가 없어 직접 넣는다)에서 테이블을 체크하면 비교할 수 있다
+        for (const QString &name : {QStringLiteral("orders"), QStringLiteral("items")}) {
+            auto *item = new QListWidgetItem(name, dialog.tableList());
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(Qt::Unchecked);
+        }
+        dialog.tableList()->item(0)->setCheckState(Qt::Checked);
+        QVERIFY2(dialog.problem().isEmpty(), qPrintable(dialog.problem()));
+        QCOMPARE(dialog.tables(), QStringList{QStringLiteral("orders")});
+        auto *exclude = dialog.findChild<QLineEdit *>(QStringLiteral("dataCompareExcludeColumns"));
+        QVERIFY(exclude);
+        exclude->setText(QStringLiteral("%_dt, updated_at ,"));
+        QCOMPARE(dialog.excludeColumns(), (QStringList{QStringLiteral("%_dt"), QStringLiteral("updated_at")}));
+        QCOMPARE(dialog.maxRows(), 1000);
+        dialog.accept();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+
+        // 데이터 비교의 마지막 대상과 뺀 컬럼을 기억한다 (스키마 비교와 따로)
+        SchemaCompareDialog again(profiles, nullptr, QStringLiteral("m1"), QStringLiteral("shop"), nullptr, SchemaCompareDialog::Mode::Data);
+        QCOMPARE(again.target().connectionId, QStringLiteral("m2"));
+        QCOMPARE(again.excludeColumns(), (QStringList{QStringLiteral("%_dt"), QStringLiteral("updated_at")}));
+        SchemaCompareDialog schema(profiles, nullptr, QStringLiteral("m1"), QStringLiteral("shop"));
+        QCOMPARE(schema.target().connectionId, QStringLiteral("m1"));
+    }
+
+    // 실제 엔진과 개발용 docker PostgreSQL (dev/seed/compare/data-postgres.sql을 넣은 뒤).
+    // DBARO_TEST_PG_USER·DBARO_TEST_PG_PASSWORD가 없으면 건너뛴다. DBARO_TEST_SHOT이 있으면 탭 화면을 그 PNG로 남긴다.
+    void realPostgresData()
+    {
+        const QString user = qEnvironmentVariable("DBARO_TEST_PG_USER");
+        if (user.isEmpty())
+            QSKIP("DBARO_TEST_PG_USER and DBARO_TEST_PG_PASSWORD are not set");
+        QString program;
+        QStringList arguments;
+        QString error;
+        if (!EngineClient::locateDefault(&program, &arguments, &error))
+            QSKIP(qPrintable(error));
+        EngineClient engine;
+        engine.setCommand(program, arguments);
+        const bool korean = qEnvironmentVariable("DBARO_TEST_LANGUAGE") == QLatin1String("ko") && Language::install(QStringLiteral("ko"));
+
+        ConnectionProfile profile = ConnectionProfile::create(DbType::PostgreSQL);
+        profile.id = QStringLiteral("pg");
+        profile.name = QStringLiteral("dev-pg");
+        profile.host = QStringLiteral("localhost");
+        profile.port = 5432;
+        profile.database = QStringLiteral("dbaro");
+        profile.user = user;
+        const ConnectSpec spec = ConnectSpec::fromProfile(profile, qEnvironmentVariable("DBARO_TEST_PG_PASSWORD"), true);
+        const SchemaCompareSide source{profile, profile.id, {}, QStringLiteral("dbaro_dc_src"), spec};
+        const SchemaCompareSide target{profile, profile.id, {}, QStringLiteral("dbaro_dc_dst"), spec};
+        DataCompareTab tab(&engine, source, target,
+                           {QStringLiteral("emp"), QStringLiteral("dept"), QStringLiteral("emp_role"), QStringLiteral("codes"),
+                            QStringLiteral("same_t"), QStringLiteral("nokey_log")},
+                           {}, 1000);
+        tab.setAttribute(Qt::WA_DontShowOnScreen);
+        tab.resize(1500, 900);
+        tab.show();
+        tab.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!tab.isLoading(), 120000);
+        QVERIFY2(tab.isLoaded(), qPrintable(tab.statusText()));
+
+        QHash<QString, QCborMap> tables;
+        for (const QCborValue &value : tab.result().value(QStringLiteral("tables")).toArray())
+            tables.insert(value.toMap().value(QStringLiteral("name")).toString(), value.toMap());
+        QCOMPARE(tables.value(QStringLiteral("emp")).value(QStringLiteral("different")).toInteger(), 3);
+        QCOMPARE(tables.value(QStringLiteral("dept")).value(QStringLiteral("status")).toString(), QStringLiteral("different"));
+        QCOMPARE(tables.value(QStringLiteral("same_t")).value(QStringLiteral("status")).toString(), QStringLiteral("same"));
+        QCOMPARE(tables.value(QStringLiteral("nokey_log")).value(QStringLiteral("status")).toString(), QStringLiteral("noKey"));
+
+        tab.selectTable(QStringLiteral("emp"));
+        QCOMPARE(tab.rowList()->topLevelItemCount(), 5);
+        QVERIFY(tab.tableText().contains(korean ? QStringLiteral("email") : QStringLiteral("Columns only in source: email")));
+
+        const QString script = tab.script();
+        const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
+        if (!shot.isEmpty()) {
+            QTest::qWait(100); // 글이 바뀐 라벨의 자리를 다시 잡는다
+            QVERIFY(tab.grab().save(shot));
+            QFile file(shot + QStringLiteral(".sql"));
+            if (file.open(QIODevice::WriteOnly))
+                file.write(script.toUtf8());
+        }
+        QVERIFY(script.contains(QStringLiteral("INSERT INTO dbaro_dc_dst.dept (id, name) VALUES (30, 'Ops');")));
+        QVERIFY(script.contains(QStringLiteral("OVERRIDING SYSTEM VALUE")));
+        QVERIFY(script.contains(QStringLiteral("SELECT setval(pg_get_serial_sequence('dbaro_dc_dst.emp', 'id')")));
+        QVERIFY(!script.contains(QStringLiteral("DELETE FROM"))); // 지우기는 처음에 빠져 있다
+    }
+
     // 실제 엔진과 개발용 docker PostgreSQL (dev/seed/compare/postgres.sql을 넣은 뒤).
     // DBARO_TEST_PG_USER·DBARO_TEST_PG_PASSWORD가 없으면 건너뛴다. DBARO_TEST_SHOT이 있으면 탭 화면을 그 PNG로 남긴다.
     // DBARO_TEST_LANGUAGE=ko면 한국어 화면으로 (글이 넘치지 않는지 볼 때).
@@ -523,6 +825,7 @@ private slots:
         const QString script = tab.script();
         const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
         if (!shot.isEmpty()) {
+            QTest::qWait(100); // 글이 바뀐 라벨의 자리를 다시 잡는다
             QVERIFY(tab.grab().save(shot));
             QFile file(shot + QStringLiteral(".sql"));
             if (file.open(QIODevice::WriteOnly))

@@ -592,6 +592,27 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
                            [text] { QGuiApplication::clipboard()->setText(text); });
             menu.addAction(tr("Insert %n Name(s) into Editor", nullptr, int(names.size())), this,
                            [this, text] { emit insertTextRequested(text); });
+            // 같은 스키마의 테이블만 골랐으면 그 테이블들의 데이터 비교
+            QStringList tables;
+            QString schema;
+            bool allTables = true;
+            for (const QModelIndex &index : selected) {
+                QStandardItem *picked = sourceItem(index);
+                const QString type = picked ? picked->data(TypeRole).toString() : QString();
+                if (!picked || kindOf(picked) != ObjectKind || picked->data(ConnectionIdRole).toString() != connectionId
+                    || !type.contains(u"TABLE") || type.contains(u"SYSTEM")
+                    || (!schema.isEmpty() && picked->data(SchemaRole).toString() != schema)) {
+                    allTables = false;
+                    break;
+                }
+                schema = picked->data(SchemaRole).toString();
+                tables << picked->data(NameRole).toString();
+            }
+            if (allTables && !tables.isEmpty()) {
+                menu.addSeparator();
+                menu.addAction(tr("Compare Data of %n Table(s)...", nullptr, int(tables.size())), this,
+                               [this, connectionId, schema, tables] { emit compareDataRequested(connectionId, schema, tables); });
+            }
             menu.exec(m_tree->viewport()->mapToGlobal(position));
             return;
         }
@@ -629,6 +650,9 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Compare Schema..."), this, [this, connectionId, item] {
             emit compareSchemaRequested(connectionId, item->data(SchemaRole).toString());
         });
+        menu.addAction(tr("Compare Data..."), this, [this, connectionId, item] {
+            emit compareDataRequested(connectionId, item->data(SchemaRole).toString(), {});
+        });
         menu.addSeparator();
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
         menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
@@ -654,6 +678,8 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         if (objectType.contains(u"TABLE") && !objectType.contains(u"SYSTEM")) {
             menu.addAction(tr("Rename Table..."), this,
                            [this, connectionId, schema, name] { emit renameRequested(connectionId, schema, name, QString()); });
+            menu.addAction(tr("Compare Data..."), this,
+                           [this, connectionId, schema, name] { emit compareDataRequested(connectionId, schema, {name}); });
         }
         const QString qualified = qualifiedName(item);
         menu.addAction(tr("Copy Name"), this, [qualified] { QGuiApplication::clipboard()->setText(qualified); });

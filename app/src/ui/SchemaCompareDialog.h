@@ -11,16 +11,22 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
+class QSpinBox;
+class QTimer;
 
 // 스키마 비교 대상 고르기: 원본·대상 (연결, PostgreSQL은 데이터베이스, 스키마), 비교할 종류, 옵션, 뺄 이름.
 // 같은 DB 종류끼리만 비교한다 (Oracle·Tibero, PostgreSQL, MySQL·MariaDB). 스키마 목록은 탐색기와 같은 메타데이터 캐시에서 읽는다.
 // 원본 연결마다 마지막 대상을 기억한다.
+// Data 모드(데이터 비교)는 종류·옵션 대신 원본 스키마의 테이블 목록(체크), 뺄 컬럼, 테이블마다 담을 행 수를 고른다.
 class SchemaCompareDialog : public QDialog
 {
     Q_OBJECT
 
 public:
+    enum class Mode { Schema, Data };
+
     struct Side
     {
         QString connectionId;
@@ -29,7 +35,7 @@ public:
     };
 
     SchemaCompareDialog(const QList<ConnectionProfile> &profiles, MetadataService *metadata, const QString &metadataId,
-                        const QString &schema, QWidget *parent = nullptr);
+                        const QString &schema, QWidget *parent = nullptr, Mode mode = Mode::Schema, const QStringList &tables = {});
 
     Side source() const { return side(m_source); }
     Side target() const { return side(m_target); }
@@ -37,6 +43,11 @@ public:
     QStringList kinds() const;
     QCborMap options() const;
     QStringList exclude() const;
+    // Data 모드
+    QStringList tables() const;         // 체크한 테이블 (원본 이름)
+    QStringList excludeColumns() const; // 비교하지 않을 컬럼 (LIKE 패턴)
+    int maxRows() const;                // 테이블마다 목록·스크립트에 담을 차이 행 수
+    QListWidget *tableList() const { return m_tables; }
     // Compare를 누를 수 없는 이유 (없으면 빈 값)
     QString problem() const { return m_problem; }
     QString warning() const;
@@ -64,6 +75,9 @@ private:
     void loadSchemas(Picker &picker, const QString &preferred);
     void swap();
     void validate();
+    void loadTables();
+    void applyTableFilter();
+    void updateTableCount();
 
     QList<ConnectionProfile> m_profiles;
     QPointer<MetadataService> m_metadata;
@@ -75,4 +89,15 @@ private:
     QLabel *m_message = nullptr;
     QPushButton *m_ok = nullptr;
     QString m_problem;
+
+    Mode m_mode = Mode::Schema;
+    QListWidget *m_tables = nullptr;
+    QLineEdit *m_tableFilter = nullptr;
+    QLabel *m_tableCount = nullptr;
+    QLineEdit *m_excludeColumns = nullptr;
+    QSpinBox *m_maxRows = nullptr;
+    QTimer *m_tablesTimer = nullptr;
+    QStringList m_wantedTables; // 목록이 오면 체크할 테이블
+    QString m_tablesFor;        // 지금 목록의 (메타데이터 id, 스키마)
+    int m_tablesGeneration = 0;
 };

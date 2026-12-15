@@ -147,20 +147,26 @@ internal object SchemaModel {
         /** 빼는 이름 (LIKE 패턴, 대소문자 무시) */
         val exclude: List<String> = emptyList(),
         val cancelled: () -> Boolean = { false },
+        /** 이 이름만 읽는다 (대소문자 무시, 데이터 비교). null이면 모두 */
+        only: Collection<String>? = null,
         val track: (Statement?) -> Unit = {},
     ) {
-        private val patterns = exclude.map { it.trim() }.filter { it.isNotEmpty() }.map { like ->
-            Regex(like.map { ch ->
-                when (ch) {
-                    '%', '*' -> ".*"
-                    '_', '?' -> "."
-                    else -> Regex.escape(ch.toString())
-                }
-            }.joinToString(""), RegexOption.IGNORE_CASE)
-        }
+        private val patterns = likePatterns(exclude)
+        private val only = only?.map { it.lowercase() }?.toSet()
 
-        fun keep(name: String) = patterns.none { it.matches(name) }
+        fun keep(name: String) = (only == null || name.lowercase() in only) && patterns.none { it.matches(name) }
         fun wants(kind: String) = kind in kinds
+    }
+
+    /** LIKE 패턴 (`%`·`*` 아무 글자들, `_`·`?` 한 글자) → 정규식, 대소문자 무시 */
+    fun likePatterns(likes: List<String>): List<Regex> = likes.map { it.trim() }.filter { it.isNotEmpty() }.map { like ->
+        Regex(like.map { ch ->
+            when (ch) {
+                '%', '*' -> ".*"
+                '_', '?' -> "."
+                else -> Regex.escape(ch.toString())
+            }
+        }.joinToString(""), RegexOption.IGNORE_CASE)
     }
 
     class Cancelled : RuntimeException("Cancelled")

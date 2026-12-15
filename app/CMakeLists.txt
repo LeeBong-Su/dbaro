@@ -58,6 +58,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/SqlLexer.h
     src/core/SchemaSync.cpp
     src/core/SchemaSync.h
+    src/core/DataSync.cpp
+    src/core/DataSync.h
     src/core/SqlRename.cpp
     src/core/SqlRename.h
     src/core/SqlSafety.cpp
@@ -142,6 +144,8 @@ qt_add_library(dbaro_lib STATIC
     src/ui/SchemaCompareDialog.h
     src/ui/SchemaCompareTab.cpp
     src/ui/SchemaCompareTab.h
+    src/ui/DataCompareTab.cpp
+    src/ui/DataCompareTab.h
     src/ui/ObjectExplorer.cpp
     src/ui/ObjectExplorer.h
     src/ui/PlanView.cpp
