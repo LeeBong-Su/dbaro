@@ -1,6 +1,7 @@
 #include "MonitorTab.h"
 
 #include "QuerySession.h"
+#include "MonitorTrendPanel.h"
 #include "SqlHighlighter.h"
 #include "Theme.h"
 #include "core/CapturedSql.h"
@@ -46,6 +47,7 @@ constexpr int kIdRole = Qt::UserRole + 2;       // 세션 id
 constexpr int kFractionRole = Qt::UserRole + 3; // 사용률 0..1 (막대)
 constexpr int kBlockerRole = Qt::UserRole + 4;  // 다른 세션을 막고 있음
 const auto kAutoRefreshKey = QStringLiteral("monitor/autoRefreshSeconds");
+const auto kShowTrendKey = QStringLiteral("monitor/showTrend");
 const auto kTopOrderKey = QStringLiteral("monitor/topSqlOrder");
 const auto kTopLimitKey = QStringLiteral("monitor/topSqlLimit");
 
@@ -334,6 +336,16 @@ QWidget *MonitorTab::buildSessionsPage()
     m_showBackground = new QCheckBox(tr("Background"), page);
     m_showBackground->setToolTip(tr("Show the database's own background processes"));
     m_sessionCount = new QLabel(page);
+    m_showTrend = new QCheckBox(tr("Trend"), page);
+    m_showTrend->setObjectName(QStringLiteral("monitorShowTrend"));
+    m_showTrend->setToolTip(tr("Chart the number of sessions over time (collected each time the list is read, while this tab is open)"));
+    m_showTrend->setChecked(QSettings().value(kShowTrendKey, true).toBool());
+    m_trend = new MonitorTrendPanel(page);
+    m_trend->setVisible(m_showTrend->isChecked());
+    connect(m_showTrend, &QCheckBox::toggled, this, [this](bool on) {
+        QSettings().setValue(kShowTrendKey, on);
+        m_trend->setVisible(on);
+    });
     connect(m_filter, &QLineEdit::textChanged, this, &MonitorTab::applySessionFilter);
     connect(m_activeOnly, &QCheckBox::toggled, this, &MonitorTab::applySessionFilter);
     connect(m_showBackground, &QCheckBox::toggled, this, &MonitorTab::applySessionFilter);
@@ -343,6 +355,7 @@ QWidget *MonitorTab::buildSessionsPage()
     bar->addWidget(m_filter, 1);
     bar->addWidget(m_activeOnly);
     bar->addWidget(m_showBackground);
+    bar->addWidget(m_showTrend);
     bar->addSpacing(8);
     bar->addWidget(m_sessionCount);
 
@@ -417,10 +430,13 @@ QWidget *MonitorTab::buildSessionsPage()
     detailLayout->addWidget(m_sessionSql, 1);
 
     auto *splitter = new QSplitter(Qt::Vertical, page);
+    splitter->addWidget(m_trend);
     splitter->addWidget(m_sessions);
     splitter->addWidget(detail);
-    splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 1);
+    splitter->setStretchFactor(0, 2);
+    splitter->setStretchFactor(1, 6);
+    splitter->setStretchFactor(2, 2);
+    splitter->setChildrenCollapsible(false);
 
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -800,6 +816,7 @@ void MonitorTab::showSessions(const QCborMap &result)
     if (waiting > 0)
         text += tr(" · %n waiting for a lock", nullptr, waiting);
     setStatus(text + tr(" · %1 ms").arg(result.value(QStringLiteral("elapsedMs")).toInteger()), waiting > 0);
+    m_trend->addSessions(result, m_autoRefresh->currentData().toInt()); // 숨겨 두어도 모은다
 }
 
 void MonitorTab::applySessionFilter()
@@ -1506,12 +1523,20 @@ QWidget *MonitorTab::buildTopSqlPage()
             QApplication::clipboard()->setText(sql);
     });
     m_topOpen->setEnabled(false);
+    // 계획이 둘 이상인 SQL_ID: 계획 비교 탭에서 나란히 (갑자기 느려진 문장의 계획이 바뀌었는지)
+    m_topCompare = new QPushButton(tr("Compare Plans"), page);
+    m_topCompare->setObjectName(QStringLiteral("topSqlComparePlans"));
+    m_topCompare->setToolTip(tr("This SQL_ID has more than one plan in the shared pool: compare them side by side, step by step"));
+    m_topCompare->setVisible(oracleLike);
+    m_topCompare->setEnabled(false);
+    connect(m_topCompare, &QPushButton::clicked, this, &MonitorTab::compareTopSqlPlans);
 
     auto *detail = new QWidget(page);
     auto *detailLayout = new QVBoxLayout(detail);
     detailLayout->setContentsMargins(0, 4, 0, 0);
     auto *buttons = new QHBoxLayout;
     buttons->addStretch();
+    buttons->addWidget(m_topCompare);
     buttons->addWidget(copy);
     buttons->addWidget(m_topOpen);
     detailLayout->addLayout(buttons);
@@ -1744,6 +1769,8 @@ void MonitorTab::updateTopSqlDetails()
     const QString id = selectedStatementId();
     const QCborMap s = m_topData.value(id);
     m_topOpen->setEnabled(!s.value(QStringLiteral("sql")).toString().isEmpty());
+    m_topCompare->setEnabled((m_profile.type == DbType::Oracle || m_profile.type == DbType::Tibero)
+                             && s.value(QStringLiteral("plans")).toInteger() > 1);
     if (id.isEmpty()) {
         m_topSqlText->clear();
         m_topSqlPlan->clear();
@@ -1882,6 +1909,42 @@ void MonitorTab::loadTopSqlPlan()
                 self->m_topSqlPlan->setPlainText(text);
         });
     }, failed);
+}
+
+void MonitorTab::compareTopSqlPlans()
+{
+    const QCborMap s = m_topData.value(selectedStatementId());
+    const QString sqlId = s.value(QStringLiteral("sqlId")).toString();
+    if (sqlId.isEmpty())
+        return;
+    // 자식 커서 하나만이 아니라 그 SQL_ID의 모든 계획 (SQL_ID로 찾은 목록의 줄은 자식 커서다)
+    QCborMap params;
+    params.insert(QStringLiteral("sqlId"), sqlId);
+    setStatus(tr("Reading the plans of %1...").arg(sqlId));
+    QPointer<MonitorTab> self(this);
+    connectThen([self, params, s, sqlId] {
+        if (!self)
+            return;
+        self->m_session->call(QStringLiteral("monitorSqlPlan"), params, [self, s, sqlId](const QCborMap &result, const EngineError &error) {
+            if (!self)
+                return;
+            if (error.isError()) {
+                self->setStatus(tr("Could not read the plans of %1: %2").arg(sqlId, error.message.section(u'\n', 0, 0)), true);
+                return;
+            }
+            QCborArray plans;
+            for (const QCborValue &plan : result.value(QStringLiteral("plans")).toArray()) {
+                if (!plan.toMap().value(QStringLiteral("nodes")).toArray().isEmpty())
+                    plans.append(plan);
+            }
+            if (plans.size() < 2) {
+                self->setStatus(tr("%1 has only one plan in the shared pool now.").arg(sqlId), true);
+                return;
+            }
+            self->setStatus(tr("Comparing %n plan(s) of %1", nullptr, int(plans.size())).arg(sqlId));
+            emit self->comparePlansRequested(s, plans);
+        });
+    });
 }
 
 void MonitorTab::openStatement(const QString &id)

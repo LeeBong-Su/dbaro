@@ -79,6 +79,9 @@ public:
     // 결과: executed, failed, skipped, affected, stoppedAt, cancelled, errors[{index, message}], elapsedMs
     void executeBatch(const QStringList &statements, bool stopOnError,
                       std::function<void(const QCborMap &result, const EngineError &error)> done);
+    // 테스트 데이터 한 묶음을 넣는다 (엔진 testData, mode insert). 바쁜 동안은 다른 문장을 실행하지 않는다.
+    // 결과: inserted, cancelled, error(넣지 못한 까닭, 그 묶음은 되돌림), failedRow, failedValues
+    void insertTestData(QCborMap params, std::function<void(const QCborMap &result, const EngineError &error)> done);
 
     ExecutionInfo executionInfo() const { return m_info; }
     // 바쁜 동안 하는 일 ("Running statement 2 of 5")과 그 문장. 실행 중 표시에 쓴다
@@ -96,7 +99,7 @@ signals:
     // 실행한 문장 하나가 끝남 (실행 기록용). rows는 가져온 행 수나 영향 받은 행 수, 모르면 -1
     void statementFinished(const SqlStatement &statement, bool ok, qint64 elapsedMs, qint64 rows, const QString &error);
     void executionInfoChanged(const ExecutionInfo &info);
-    void planReceived(const QCborMap &plan);
+    void planReceived(const QCborMap &plan); // 엔진 explain 결과 + sql(계획을 얻은 문장)
     void schemaChanged(const QString &schema); // 지금 스키마가 바뀜 (끊기면 빈 값)
     void activityChanged(const QString &title, const QString &detail); // 바쁜 동안 하는 일이 바뀜
     // DB 연결이 끊긴 것을 알았다 (곧 같은 설정으로 다시 접속한다). changesLost: 커밋하지 않은 변경을 DB가 되돌렸다

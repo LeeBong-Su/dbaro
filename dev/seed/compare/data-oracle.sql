@@ -1,6 +1,6 @@
 -- 데이터 비교 테스트용 두 스키마 (SYSTEM으로 실행한다). 엔진 테스트(RealDbTest.dataCompareRoundTrip)가 시작할 때 다시 만든다.
 -- DBARO_DC_SRC(원본)와 DBARO_DC_DST(대상)의 행이 일부러 다르다:
---   dept·emp·emp_role·codes·lobs: 원본에만·대상에만·값이 다른 행 / same_t: 같음 / nokey_log: 키 없음 / only_src: 원본에만
+--   dept·emp·emp_role·codes·lobs: 원본에만·대상에만·값이 다른 행 / same_t: 같음 / nokey_log: 키 없음(같은 행 여럿·NULL, 모든 컬럼으로 짝짓는다) / only_src: 원본에만
 BEGIN
   FOR u IN (SELECT username FROM dba_users WHERE username IN ('DBARO_DC_SRC', 'DBARO_DC_DST')) LOOP
     EXECUTE IMMEDIATE 'DROP USER ' || u.username || ' CASCADE';
@@ -37,7 +37,7 @@ CREATE TABLE dbaro_dc_src.emp_role (
 CREATE TABLE dbaro_dc_src.codes (code NVARCHAR2(10) PRIMARY KEY, label VARCHAR2(40));
 CREATE TABLE dbaro_dc_src.lobs (id NUMBER PRIMARY KEY, data BLOB, body CLOB, tag RAW(16));
 CREATE TABLE dbaro_dc_src.same_t (id NUMBER PRIMARY KEY, v VARCHAR2(10));
-CREATE TABLE dbaro_dc_src.nokey_log (line VARCHAR2(100));
+CREATE TABLE dbaro_dc_src.nokey_log (line VARCHAR2(100), n NUMBER);
 CREATE TABLE dbaro_dc_src.only_src (id NUMBER PRIMARY KEY);
 
 INSERT INTO dbaro_dc_src.dept VALUES (10, 'Sales');
@@ -74,7 +74,12 @@ INSERT INTO dbaro_dc_src.lobs VALUES (2, HEXTORAW('DEADBEEF'), 'short', NULL);
 
 INSERT INTO dbaro_dc_src.same_t VALUES (1, 'x');
 INSERT INTO dbaro_dc_src.same_t VALUES (2, 'y');
-INSERT INTO dbaro_dc_src.nokey_log VALUES ('line 1');
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('line 1', 1);
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('dup', 2);
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('dup', 2);
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('dup', 2);
+INSERT INTO dbaro_dc_src.nokey_log VALUES (NULL, 3);
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('nul', NULL);
 INSERT INTO dbaro_dc_src.only_src VALUES (1);
 
 -- 대상 ------------------------------------------------------------------
@@ -104,7 +109,7 @@ CREATE TABLE dbaro_dc_dst.emp_role (
 CREATE TABLE dbaro_dc_dst.codes (code NVARCHAR2(10) PRIMARY KEY, label VARCHAR2(40));
 CREATE TABLE dbaro_dc_dst.lobs (id NUMBER PRIMARY KEY, data BLOB, body CLOB, tag RAW(16));
 CREATE TABLE dbaro_dc_dst.same_t (id NUMBER PRIMARY KEY, v VARCHAR2(10));
-CREATE TABLE dbaro_dc_dst.nokey_log (line VARCHAR2(100));
+CREATE TABLE dbaro_dc_dst.nokey_log (line VARCHAR2(100), n NUMBER);
 
 INSERT INTO dbaro_dc_dst.dept VALUES (10, 'Sales');
 INSERT INTO dbaro_dc_dst.dept VALUES (20, 'Research');
@@ -137,4 +142,10 @@ INSERT INTO dbaro_dc_dst.lobs VALUES (1, HEXTORAW('00'), 'old', HEXTORAW('00FF')
 
 INSERT INTO dbaro_dc_dst.same_t VALUES (1, 'x');
 INSERT INTO dbaro_dc_dst.same_t VALUES (2, 'y');
-INSERT INTO dbaro_dc_dst.nokey_log VALUES ('line 2');
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('line 2', 1);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('dup', 2);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('dup', 2);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES (NULL, 3);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('nul', NULL);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('gone', NULL);
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('gone', NULL);

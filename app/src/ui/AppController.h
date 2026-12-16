@@ -2,6 +2,7 @@
 
 #include "core/ConnectSpec.h"
 #include "core/ConnectionStore.h"
+#include "core/PlanStore.h"
 #include "core/QueryHistory.h"
 #include "core/SqlBinds.h"
 #include "core/WorkspaceStore.h"
@@ -56,6 +57,7 @@ public:
     EngineClient *engine() const { return m_engine; }
     MetadataService *metadata() const { return m_metadata; }
     QueryHistory &history() { return m_history; }
+    PlanStore *plans() { return &m_plans; } // 받은 실행 계획 (계획 비교, 모든 창이 함께)
     WorkspaceStore &workspaceStore() { return m_workspace; }
     QHash<QString, SqlBinds::Value> &bindValues() { return m_bindValues; }
 
@@ -102,6 +104,7 @@ private:
     EngineClient *m_engine = nullptr;
     MetadataService *m_metadata = nullptr;
     QueryHistory m_history;
+    PlanStore m_plans;
     WorkspaceStore m_workspace;
     QHash<QString, SqlBinds::Value> m_bindValues; // 바인드 변수마다 마지막에 넣은 값 (앱이 켜져 있는 동안)
     QHash<QString, QString> m_sessionPasswords;   // 저장하지 않은 비밀번호 (앱이 켜져 있는 동안)

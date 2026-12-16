@@ -4,6 +4,7 @@
 #include "core/ConnectionProfile.h"
 #include "core/SqlBinds.h"
 
+#include <QCborArray>
 #include <QCborMap>
 #include <QHash>
 #include <QWidget>
@@ -11,6 +12,7 @@
 #include <functional>
 
 class EngineClient;
+class MonitorTrendPanel;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -27,6 +29,7 @@ struct EngineError;
 // 모니터 탭: 세션, 락 대기, Top SQL(많이 쓴 SQL, SQL_ID로 찾기), 용량(테이블스페이스·DB·큰 객체).
 // 자기 DB 세션을 따로 열어(자동 커밋) 쿼리 탭이 실행 중이어도 본다. 세션·락은 정한 간격마다 다시 읽고
 // (탭이 보일 때만), Top SQL과 용량은 처음 볼 때와 Refresh를 누를 때 읽는다.
+// 세션 페이지 위의 추이 차트(Trend)는 세션 목록을 읽을 때마다 세션 수·실행 중·락 대기·대기별 수를 모아 시간에 따라 그린다.
 // Top SQL의 SQL ID를 누르면 그 SQL을 새 쿼리 탭에 연다 (Oracle은 DB가 잡아 둔 바인드 값과 파싱한 스키마까지).
 // 세션 종료·문장 취소는 확인을 받고 하며, 읽기 전용 연결에서는 막는다 (엔진 Monitor: protocol/README.md).
 class MonitorTab : public QWidget
@@ -47,6 +50,8 @@ public:
 
     QuerySession *session() const { return m_session; }
     QTableWidget *sessionsTable() const { return m_sessions; }
+    MonitorTrendPanel *trendPanel() const { return m_trend; }
+    QCheckBox *trendToggle() const { return m_showTrend; }
     QTreeWidget *waitsTree() const { return m_waits; }
     QTableWidget *heldTable() const { return m_held; }
     QTableWidget *tablespacesTable() const { return m_tablespaces; }
@@ -60,6 +65,8 @@ public:
     QTableWidget *topSqlTable() const { return m_topSql; }
     QPlainTextEdit *topSqlText() const { return m_topSqlText; }
     QPlainTextEdit *topSqlPlan() const { return m_topSqlPlan; }
+    QPushButton *topSqlCompareButton() const { return m_topCompare; }
+    void compareTopSqlPlans(); // 고른 SQL_ID의 계획들을 읽어 comparePlansRequested
     QTabWidget *topSqlDetail() const { return m_topDetail; }
     QWidget *topSqlSetup() const { return m_topSetup; }
     QString topSqlSummary() const;
@@ -74,6 +81,9 @@ signals:
     // schema는 그 SQL을 파싱한 스키마
     void openSqlWithBindsRequested(const QString &sql, const QString &title, const QString &schema,
                                    const QHash<QString, SqlBinds::Value> &binds);
+    // Oracle·Tibero Top SQL: 한 SQL_ID의 공유 풀 계획들을 견준다. statement는 Top SQL 한 줄(sqlId, sql, schema ...),
+    // plans는 monitorSqlPlan의 plans 중 단계(nodes)가 있는 것 (둘 이상)
+    void comparePlansRequested(const QCborMap &statement, const QCborArray &plans);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -121,6 +131,8 @@ private:
     QLineEdit *m_filter = nullptr;
     QCheckBox *m_activeOnly = nullptr;
     QCheckBox *m_showBackground = nullptr;
+    QCheckBox *m_showTrend = nullptr;
+    MonitorTrendPanel *m_trend = nullptr;
     QLabel *m_sessionCount = nullptr;
     QLabel *m_sessionNotes = nullptr;
     QTableWidget *m_sessions = nullptr;
@@ -161,6 +173,7 @@ private:
     QTabWidget *m_topDetail = nullptr;
     QPlainTextEdit *m_topSqlText = nullptr;
     QPlainTextEdit *m_topSqlPlan = nullptr;
+    QPushButton *m_topCompare = nullptr;
     QPushButton *m_topOpen = nullptr;
     QHash<QString, QCborMap> m_topData;  // 문장 id → 엔진이 준 값
     QHash<QString, QString> m_planCache; // 문장 id → 계획 글

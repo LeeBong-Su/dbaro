@@ -1,6 +1,7 @@
 #pragma once
 
 #include "QuerySession.h"
+#include "core/ResultChart.h"
 #include "core/ResultExport.h"
 
 #include <QCborArray>
@@ -8,6 +9,7 @@
 #include <QTabWidget>
 
 class BusyOverlay;
+class ChartPanel;
 class PlanView;
 class QAction;
 class QLabel;
@@ -15,6 +17,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QSortFilterProxyModel;
 class QSplitter;
+class QStackedWidget;
 class QTableView;
 class QTableWidget;
 class QTimer;
@@ -29,6 +32,7 @@ class ResultProxyModel;
 // - 필터: 입력한 단어가 모두 들어 있는 행만 (셀 오른쪽 클릭 → 이 값으로 거르기). 머리글을 누르면 정렬 (오름 → 내림 → 원래 순서)
 //   거르기·정렬은 가져온 행 안에서 한다. Fetch All로 남은 행을 모두 가져온다
 // - Record: 오른쪽에 지금 행을 세로로(컬럼 | 값), 지금 셀의 긴 값을 통째로(JSON은 보기 좋게) 보여 준다
+// - Chart: 표 대신 차트 (막대·선·원 ...). 거르기·정렬한 행을 그리고, 차트에서 두 번 누르면 표의 그 행으로
 // - Edit: 테이블 하나에서 나온 결과면 셀을 고치고 행을 더하거나 지운 뒤 UPDATE·INSERT·DELETE로 반영한다
 // - Export: Excel, CSV, SQL INSERT, JSON, Markdown
 class ResultPanel : public QTabWidget
@@ -74,6 +78,13 @@ public:
     void setRecordViewVisible(bool visible);
     QSortFilterProxyModel *viewModel() const;
     QTableWidget *recordView() const { return m_record; }
+
+    // 차트
+    void setChartVisible(bool visible);
+    bool isChartVisible() const;
+    ChartPanel *chartPanel() const { return m_chart; }
+    QAction *chartAction() const { return m_chartAction; }
+    QTableView *grid() const { return m_grid; }
     QPlainTextEdit *valueView() const { return m_value; }
 
     // 편집. Edit을 누르면 editRequested가 나가고, QueryTab이 테이블·기본 키를 알아낸 뒤 beginEditing을 부른다.
@@ -97,6 +108,7 @@ signals:
     void editRequested();
     void applyEditsRequested(const QStringList &statements);
     void planObjectRequested(const QCborMap &object); // 실행 계획에서 오퍼레이션을 눌렀다
+    void planCompareRequested();                      // 계획 탭의 Compare
     void cancelRequested(); // 실행 중 표시의 Cancel
 
 protected:
@@ -121,6 +133,10 @@ private:
     void addRow();
     void deleteRows();
     void setSelectedNull();
+    void scheduleChart();
+    void refreshChart();
+    ResultChart::Table chartTable() const;
+    void showRowFromChart(int row);
 
     ResultModel *m_model = nullptr;
     ResultProxyModel *m_proxy = nullptr;
@@ -134,6 +150,10 @@ private:
     QPlainTextEdit *m_value = nullptr;
     QAction *m_fetchAllAction = nullptr;
     QAction *m_recordAction = nullptr;
+    QAction *m_chartAction = nullptr;
+    QStackedWidget *m_views = nullptr; // 표 | 차트
+    ChartPanel *m_chart = nullptr;
+    QTimer *m_chartTimer = nullptr;
     QAction *m_editAction = nullptr;
     QAction *m_addRowAction = nullptr;
     QAction *m_deleteRowsAction = nullptr;

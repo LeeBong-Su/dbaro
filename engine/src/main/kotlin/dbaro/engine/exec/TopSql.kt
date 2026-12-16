@@ -518,13 +518,39 @@ object TopSql {
                 cursor.str("last_active")?.let { append(", last active $it") }
             }
             text.append(summary).append('\n').append(output.trimEnd()).append("\n\n")
+            // 계획 비교용 트리 (쿼리 탭의 예상 계획과 같은 모양). 읽지 못하면 글만
+            val tree = cursorPlan(c, id, childNumber, cursor.str("plan_hash_value"))?.let { Explain.oraclePlan(it, null) }
             plans += mapOf(
                 "planHash" to cursor.str("plan_hash_value"), "child" to childNumber, "children" to cursor.long("children"),
                 "executions" to executions, "elapsedMs" to elapsed, "avgElapsedMs" to average(elapsed, executions),
                 "lastActive" to cursor.str("last_active"), "text" to output,
+                "columns" to tree?.get("columns"), "nodes" to tree?.get("nodes"),
             )
         }
         return mapOf("text" to text.toString().trimEnd(), "plans" to plans, "found" to true)
+    }
+
+    /**
+     * 자식 커서의 계획 단계 (V$SQL_PLAN, 컬럼 이름은 대문자). 같은 자식 번호가 둘 남은 드문 경우(무효가 된 커서)에도
+     * 한 커서만 쓰도록 계획 해시로 거르고 ID가 겹치면 처음 것만. Tibero처럼 컬럼이 조금 달라도 되게 실패하면 *로 한 번 더
+     */
+    private fun cursorPlan(c: Connection, sqlId: String, child: Long?, planHash: String?): List<Map<String, Any?>>? {
+        if (child == null) return null
+        val columns = "ID, PARENT_ID, OPERATION, OPTIONS, OBJECT_OWNER, OBJECT_NAME, OBJECT_TYPE, CARDINALITY, BYTES, COST, TIME, " +
+            "PARTITION_START, PARTITION_STOP, ACCESS_PREDICATES, FILTER_PREDICATES"
+        val hash = planHash?.toLongOrNull()
+        fun read(select: String): List<Map<String, Any?>> =
+            c.prepareStatement(
+                "SELECT $select FROM V\$SQL_PLAN WHERE SQL_ID = ? AND CHILD_NUMBER = ?${if (hash != null) " AND PLAN_HASH_VALUE = ?" else ""} ORDER BY ID",
+            ).use { st ->
+                st.queryTimeout = 30
+                st.setString(1, sqlId)
+                st.setLong(2, child)
+                if (hash != null) st.setLong(3, hash)
+                st.executeQuery().use { Explain.readRows(it) }
+            }
+        val rows = runCatching { read(columns) }.recoverCatching { read("*") }.getOrNull() ?: return null
+        return rows.distinctBy { it["ID"]?.toString() }.takeIf { it.isNotEmpty() }
     }
 
     private fun postgresPlan(c: Connection, sql: String?, database: String?): Map<String, Any?> {

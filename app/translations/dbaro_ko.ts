@@ -605,6 +605,106 @@ NULL: NULL.</translation>
     </message>
 </context>
 <context>
+    <name>ChartPanel</name>
+    <message>
+        <source>Kind of chart</source>
+        <translation>차트 종류</translation>
+    </message>
+    <message>
+        <source>X:</source>
+        <translation>X:</translation>
+    </message>
+    <message>
+        <source>Column for the categories or the horizontal axis</source>
+        <translation>항목 또는 가로축으로 쓸 컬럼</translation>
+    </message>
+    <message>
+        <source>Stacked</source>
+        <translation>쌓기</translation>
+    </message>
+    <message>
+        <source>Stack the values of each category on top of each other</source>
+        <translation>항목마다 값을 위로 쌓아 올립니다</translation>
+    </message>
+    <message>
+        <source>Copy Image</source>
+        <translation>그림 복사</translation>
+    </message>
+    <message>
+        <source>Copy the chart to the clipboard as a picture</source>
+        <translation>차트를 그림으로 클립보드에 복사합니다</translation>
+    </message>
+    <message>
+        <source>Save Image...</source>
+        <translation>그림 저장...</translation>
+    </message>
+    <message>
+        <source>Save the chart as a PNG file</source>
+        <translation>차트를 PNG 파일로 저장합니다</translation>
+    </message>
+    <message>
+        <source>(Row number)</source>
+        <translation>(행 번호)</translation>
+    </message>
+    <message>
+        <source>No column holds numbers</source>
+        <translation>숫자 컬럼이 없습니다</translation>
+    </message>
+    <message>
+        <source>Values: none</source>
+        <translation>값: 없음</translation>
+    </message>
+    <message>
+        <source>Values: %1</source>
+        <translation>값: %1</translation>
+    </message>
+    <message>
+        <source>Columns to draw as values (pick several to compare them)</source>
+        <translation>값으로 그릴 컬럼 (여러 개를 고르면 나란히 비교합니다)</translation>
+    </message>
+    <message>
+        <source>First %1 of %2 rows</source>
+        <translation>%2행 중 앞의 %1행</translation>
+    </message>
+    <message>
+        <source>Loaded rows only (Fetch All for the rest)</source>
+        <translation>가져온 행만 (나머지는 Fetch All)</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n row(s) without an X value left out</source>
+        <translation>
+            <numerusform>X 값이 없는 %n행은 뺐습니다</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A pie shows the first value column</source>
+        <translation>원은 첫 값 컬럼만 그립니다</translation>
+    </message>
+    <message>
+        <source>Save Chart Image</source>
+        <translation>차트 그림 저장</translation>
+    </message>
+    <message>
+        <source>PNG image (*.png)</source>
+        <translation>PNG 그림 (*.png)</translation>
+    </message>
+    <message>
+        <source>Could not save %1.</source>
+        <translation>%1을(를) 저장하지 못했습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>ChartView</name>
+    <message>
+        <source>No data to draw.</source>
+        <translation>그릴 데이터가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>합계: %1</translation>
+    </message>
+</context>
+<context>
     <name>ClaudeClient</name>
     <message>
         <source>The response stopped before it was complete (%1).</source>
@@ -1755,6 +1855,22 @@ in other sessions waits. Nothing was changed.</source>
         <translation>대상에만 (삭제)</translation>
     </message>
     <message>
+        <source>All rows (e.g. id &gt; 1000)</source>
+        <translation>모든 행 (예: id &gt; 1000)</translation>
+    </message>
+    <message>
+        <source>Compare only the rows of this table that meet the condition, on both sides. Press Enter or Apply to compare this table again.</source>
+        <translation>이 테이블에서 조건에 맞는 행만 두 쪽 모두 비교합니다. Enter나 적용을 누르면 이 테이블을 다시 비교합니다.</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>적용</translation>
+    </message>
+    <message>
+        <source>Compare this table again with the condition</source>
+        <translation>이 조건으로 이 테이블을 다시 비교합니다</translation>
+    </message>
+    <message>
         <source>Column</source>
         <translation>컬럼</translation>
     </message>
@@ -1783,8 +1899,16 @@ in other sessions waits. Nothing was changed.</source>
         <translation>데이터를 비교하지 못했습니다.</translation>
     </message>
     <message>
+        <source>Compared %1 in %2 s</source>
+        <translation>%1 비교, %2초 걸림</translation>
+    </message>
+    <message>
         <source>Compared in %1 s</source>
         <translation>%1초 걸림</translation>
+    </message>
+    <message>
+        <source>%1 (filtered)</source>
+        <translation>%1 (조건)</translation>
     </message>
     <message>
         <source>No tables to compare.</source>
@@ -1793,6 +1917,10 @@ in other sessions waits. Nothing was changed.</source>
     <message>
         <source>Change</source>
         <translation>변경</translation>
+    </message>
+    <message>
+        <source>No key: rows are matched by all their columns. A changed row shows as a Delete and an Insert (select both), and each DELETE removes one row.</source>
+        <translation>키 없음: 모든 컬럼의 값으로 행을 짝짓습니다. 값이 바뀐 행은 삭제와 추가로 보이고(둘 다 고르세요), DELETE 하나는 한 행만 지웁니다.</translation>
     </message>
     <message>
         <source>Key: %1</source>
@@ -1813,6 +1941,10 @@ in other sessions waits. Nothing was changed.</source>
     <message>
         <source>Left out: %1</source>
         <translation>뺀 컬럼: %1</translation>
+    </message>
+    <message>
+        <source>Not compared without a key (cannot be sorted): %1</source>
+        <translation>키가 없어 비교 안 함 (정렬할 수 없음): %1</translation>
     </message>
     <message>
         <source>Columns only in source: %1</source>
@@ -2154,6 +2286,69 @@ Target: %2</source>
         <translation>
             <numerusform>%n개 바꿈</numerusform>
         </translation>
+    </message>
+</context>
+<context>
+    <name>GrantDialog</name>
+    <message>
+        <source>Grant to %1</source>
+        <translation>%1에게 권한 주기</translation>
+    </message>
+    <message>
+        <source>Choose what to grant to &lt;b&gt;%1&lt;/b&gt;. The statements open in a new query tab, where you check and run them.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;에게 줄 권한을 고르세요. 문장은 새 쿼리 탭에 열리며, 확인한 뒤 실행합니다.</translation>
+    </message>
+    <message>
+        <source>Object privileges</source>
+        <translation>객체 권한</translation>
+    </message>
+    <message>
+        <source>One per line. schema.* is every table of the schema; a schema name alone takes USAGE and CREATE.</source>
+        <translation>한 줄에 하나. schema.* 는 그 스키마의 모든 테이블, 스키마 이름만 쓰면 USAGE·CREATE를 줍니다.</translation>
+    </message>
+    <message>
+        <source>One per line. db.* is the whole database.</source>
+        <translation>한 줄에 하나. db.* 는 그 데이터베이스 전체입니다.</translation>
+    </message>
+    <message>
+        <source>One per line, as schema.name. Oracle has no grant on a whole schema: name each object.</source>
+        <translation>한 줄에 하나, schema.name 으로. Oracle은 스키마 전체에 주는 권한이 없어 객체마다 적어야 합니다.</translation>
+    </message>
+    <message>
+        <source>WITH GRANT OPTION (can grant it to others)</source>
+        <translation>WITH GRANT OPTION (다른 사용자에게 다시 줄 수 있음)</translation>
+    </message>
+    <message>
+        <source>Roles</source>
+        <translation>롤</translation>
+    </message>
+    <message>
+        <source>WITH ADMIN OPTION</source>
+        <translation>WITH ADMIN OPTION</translation>
+    </message>
+    <message>
+        <source>WITH ADMIN OPTION (roles and system privileges)</source>
+        <translation>WITH ADMIN OPTION (롤과 시스템 권한)</translation>
+    </message>
+    <message>
+        <source>Role attributes</source>
+        <translation>롤 속성</translation>
+    </message>
+    <message>
+        <source>Global privileges (ON *.*)</source>
+        <translation>전역 권한 (ON *.*)</translation>
+    </message>
+    <message>
+        <source>System privileges</source>
+        <translation>시스템 권한</translation>
+    </message>
+    <message>
+        <source>Open as SQL</source>
+        <translation>SQL로 열기</translation>
+    </message>
+    <message>
+        <source>Statements:</source>
+        <translation>문장:</translation>
     </message>
 </context>
 <context>
@@ -2511,6 +2706,14 @@ Drag a column to move it, drag its edge to resize it. Right-click to reset the c
         <translation>테이블스페이스, 데이터베이스 크기, 가장 큰 테이블</translation>
     </message>
     <message>
+        <source>Users and Privileges</source>
+        <translation>사용자·권한</translation>
+    </message>
+    <message>
+        <source>Users and roles with their privileges, and GRANT and REVOKE statements to change them</source>
+        <translation>사용자와 롤의 권한을 보고, 권한을 바꾸는 GRANT·REVOKE 문장을 만듭니다</translation>
+    </message>
+    <message>
         <source>Script Folders...</source>
         <translation>스크립트 폴더...</translation>
     </message>
@@ -2639,6 +2842,14 @@ Drag a column to move it, drag its edge to resize it. Right-click to reset the c
 Changes made by INSERT, UPDATE, DELETE or MERGE are rolled back.</source>
         <translation>커서 위치의 문장을 실행하고 실제 행 수와 시간이 담긴 실제 실행 계획을 보여 줍니다.
 INSERT, UPDATE, DELETE, MERGE로 바뀐 내용은 롤백됩니다.</translation>
+    </message>
+    <message>
+        <source>Compare Plans</source>
+        <translation>실행 계획 비교</translation>
+    </message>
+    <message>
+        <source>Compare two execution plans side by side: plans from Ctrl+E and Alt+X in any tab or window, or from Top SQL</source>
+        <translation>실행 계획 두 개를 나란히 비교합니다: 어느 탭·창에서든 Ctrl+E·Alt+X로 받은 계획, 또는 Top SQL의 계획</translation>
     </message>
     <message>
         <source>Execution History...</source>
@@ -2933,6 +3144,14 @@ Save the file as UTF-8 instead?</source>
         </translation>
     </message>
     <message>
+        <source>Plan Compare</source>
+        <translation>계획 비교</translation>
+    </message>
+    <message>
+        <source>Execution plans side by side</source>
+        <translation>실행 계획 나란히 보기</translation>
+    </message>
+    <message>
         <source>Values the database captured for %1. Run the statement (Ctrl+Enter) to use them.</source>
         <translation>데이터베이스가 %1에서 수집한 값입니다. 이 값을 쓰려면 문장을 실행하세요 (Ctrl+Enter).</translation>
     </message>
@@ -2943,6 +3162,14 @@ Save the file as UTF-8 instead?</source>
     <message>
         <source>Sessions, lock waits, top SQL and space usage of %1</source>
         <translation>%1의 세션, 락 대기, Top SQL, 용량</translation>
+    </message>
+    <message>
+        <source>Users</source>
+        <translation>사용자</translation>
+    </message>
+    <message>
+        <source>Users, roles and privileges of %1</source>
+        <translation>%1의 사용자·롤·권한</translation>
     </message>
     <message>
         <source>CLI</source>
@@ -3117,6 +3344,38 @@ Commit now? (Rollback undoes the rows inserted in this tab.)</source>
         <translation>%1.
 
 지금 커밋할까요? (롤백하면 이 탭에서 넣은 행이 취소됩니다.)</translation>
+    </message>
+    <message>
+        <source>Generate Test Data</source>
+        <translation>테스트 데이터 만들기</translation>
+    </message>
+    <message>
+        <source>Making the INSERT statements for %1 ...</source>
+        <translation>%1에 넣을 INSERT 문장을 만드는 중...</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n INSERT statement(s) for %1 are in a new tab.</source>
+        <translation>
+            <numerusform>%1에 넣을 INSERT 문장 %n개를 새 탭에 열었습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Inserting test data into %1 ...</source>
+        <translation>%1에 테스트 데이터를 넣는 중...</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserting %Ln test row(s) into %1 ...</source>
+        <translation>
+            <numerusform>%1에 테스트 데이터 %Ln행을 넣는 중...</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Test data for %1: %L2 of %L3 row(s) inserted</source>
+        <translation>%1 테스트 데이터: %L3행 중 %L2행 넣음</translation>
+    </message>
+    <message>
+        <source>Row %L1 could not be inserted: %2</source>
+        <translation>%L1번째 행을 넣지 못했습니다: %2</translation>
     </message>
     <message>
         <source>Generating DDL for %1 ...</source>
@@ -3484,6 +3743,14 @@ Run it anyway?</source>
     <message>
         <source>Show the database&apos;s own background processes</source>
         <translation>데이터베이스 자체의 백그라운드 프로세스를 보여 줍니다</translation>
+    </message>
+    <message>
+        <source>Trend</source>
+        <translation>추이</translation>
+    </message>
+    <message>
+        <source>Chart the number of sessions over time (collected each time the list is read, while this tab is open)</source>
+        <translation>세션 수를 시간에 따라 차트로 봅니다 (이 탭이 열려 있는 동안 목록을 읽을 때마다 모읍니다)</translation>
     </message>
     <message>
         <source>ID</source>
@@ -4148,6 +4415,14 @@ Run it anyway?</source>
         <translation>새 SQL 탭에서 문장을 엽니다</translation>
     </message>
     <message>
+        <source>Compare Plans</source>
+        <translation>계획 비교</translation>
+    </message>
+    <message>
+        <source>This SQL_ID has more than one plan in the shared pool: compare them side by side, step by step</source>
+        <translation>이 SQL_ID는 공유 풀에 계획이 둘 이상 있습니다: 단계별로 나란히 비교합니다</translation>
+    </message>
+    <message>
         <source>%1 plans in the shared pool: see the Plan tab</source>
         <translation>공유 풀에 실행 계획 %1개: 실행 계획 탭을 보세요</translation>
     </message>
@@ -4372,6 +4647,24 @@ Run it anyway?</source>
 </translation>
     </message>
     <message>
+        <source>Reading the plans of %1...</source>
+        <translation>%1의 계획을 읽는 중...</translation>
+    </message>
+    <message>
+        <source>Could not read the plans of %1: %2</source>
+        <translation>%1의 계획을 읽지 못했습니다: %2</translation>
+    </message>
+    <message>
+        <source>%1 has only one plan in the shared pool now.</source>
+        <translation>%1은(는) 지금 공유 풀에 계획이 하나뿐입니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Comparing %n plan(s) of %1</source>
+        <translation>
+            <numerusform>%1의 계획 %n개 비교</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>put values in place of $1, $2 ... before running</source>
         <translation>실행 전에 $1, $2 ... 자리에 값을 넣으세요</translation>
     </message>
@@ -4398,6 +4691,80 @@ Run it anyway?</source>
     <message>
         <source>Opened SQL_ID %1 in a new query tab</source>
         <translation>새 SQL 탭에서 SQL_ID %1을(를) 열었습니다</translation>
+    </message>
+</context>
+<context>
+    <name>MonitorTrend</name>
+    <message>
+        <source>CPU (no wait)</source>
+        <translation>CPU (대기 없음)</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>시각</translation>
+    </message>
+    <message>
+        <source>No samples yet. The chart fills in each time the session list is read (Auto refresh).</source>
+        <translation>아직 모은 값이 없습니다. 세션 목록을 읽을 때마다(자동 새로 고침) 차트가 채워집니다.</translation>
+    </message>
+    <message>
+        <source>Sessions</source>
+        <translation>세션</translation>
+    </message>
+    <message>
+        <source>Active</source>
+        <translation>활성</translation>
+    </message>
+    <message>
+        <source>Waiting for a lock</source>
+        <translation>락 대기</translation>
+    </message>
+    <message>
+        <source>Other waits</source>
+        <translation>그 밖 대기</translation>
+    </message>
+</context>
+<context>
+    <name>MonitorTrendPanel</name>
+    <message>
+        <source>Sessions</source>
+        <translation>세션 수</translation>
+    </message>
+    <message>
+        <source>Active Sessions by Wait</source>
+        <translation>대기별 활성 세션</translation>
+    </message>
+    <message>
+        <source>Sessions: all, active and waiting for a lock. By wait: what the active sessions are doing, stacked</source>
+        <translation>세션 수: 전체·활성·락 대기 세션. 대기별: 활성 세션이 무엇을 하고 있는지 쌓아서</translation>
+    </message>
+    <message numerus="yes">
+        <source>Last %n min</source>
+        <translation>
+            <numerusform>최근 %n분</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copy Image</source>
+        <translation>그림 복사</translation>
+    </message>
+    <message>
+        <source>Copy the chart to the clipboard as a picture</source>
+        <translation>차트를 그림으로 클립보드에 복사합니다</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Forget the samples collected so far</source>
+        <translation>지금까지 모은 값을 지웁니다</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sample(s) since %1</source>
+        <translation>
+            <numerusform>%1부터 %n개</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -4481,6 +4848,10 @@ Run it anyway?</source>
         <translation>연결 끊기</translation>
     </message>
     <message>
+        <source>Users and Privileges</source>
+        <translation>사용자·권한</translation>
+    </message>
+    <message>
         <source>Edit Connection...</source>
         <translation>연결 편집...</translation>
     </message>
@@ -4517,8 +4888,16 @@ Run it anyway?</source>
         <translation>테이블 상세</translation>
     </message>
     <message>
+        <source>Privileges</source>
+        <translation>권한</translation>
+    </message>
+    <message>
         <source>Import Data...</source>
         <translation>데이터 가져오기...</translation>
+    </message>
+    <message>
+        <source>Generate Test Data...</source>
+        <translation>테스트 데이터 만들기...</translation>
     </message>
     <message>
         <source>Show DDL</source>
@@ -4539,6 +4918,171 @@ Run it anyway?</source>
     <message>
         <source>Rename Column...</source>
         <translation>컬럼 이름 바꾸기...</translation>
+    </message>
+</context>
+<context>
+    <name>PlanCompareTab</name>
+    <message>
+        <source>Plan A (before)</source>
+        <translation>계획 A (전)</translation>
+    </message>
+    <message>
+        <source>Plan B (after)</source>
+        <translation>계획 B (후)</translation>
+    </message>
+    <message>
+        <source>Swap A and B</source>
+        <translation>A와 B 바꾸기</translation>
+    </message>
+    <message>
+        <source>Steps</source>
+        <translation>단계</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>글</translation>
+    </message>
+    <message>
+        <source>Steps side by side: the same step on the same line</source>
+        <translation>단계를 나란히: 같은 단계는 같은 줄에</translation>
+    </message>
+    <message>
+        <source>The plan text of the database (DBMS_XPLAN, EXPLAIN) line by line</source>
+        <translation>DB가 보여 주는 계획 글(DBMS_XPLAN, EXPLAIN)을 줄 단위로</translation>
+    </message>
+    <message>
+        <source>Previous difference</source>
+        <translation>이전 차이</translation>
+    </message>
+    <message>
+        <source>Next difference</source>
+        <translation>다음 차이</translation>
+    </message>
+    <message>
+        <source>A:</source>
+        <translation>A:</translation>
+    </message>
+    <message>
+        <source>B:</source>
+        <translation>B:</translation>
+    </message>
+    <message>
+        <source>Show:</source>
+        <translation>보기:</translation>
+    </message>
+    <message>
+        <source>Choose a plan</source>
+        <translation>계획 고르기</translation>
+    </message>
+    <message>
+        <source>No plans yet. Get plans with Ctrl+E (estimated) or Alt+X (actual) in a query tab, or from Top SQL; DBaro keeps the last %1 while it runs.</source>
+        <translation>아직 계획이 없습니다. 쿼리 탭에서 Ctrl+E(예상)나 Alt+X(실제)로, 또는 Top SQL에서 계획을 받으세요. DBaro가 켜져 있는 동안 최근 %1개를 남깁니다.</translation>
+    </message>
+    <message>
+        <source>Choose two plans to compare: A (before) and B (after).</source>
+        <translation>비교할 계획 두 개를 고르세요: A(전)와 B(후).</translation>
+    </message>
+    <message>
+        <source>A and B are the same plan.</source>
+        <translation>A와 B가 같은 계획입니다.</translation>
+    </message>
+    <message>
+        <source>These plans have no steps to line up: compare their text.</source>
+        <translation>이 계획들은 맞댈 단계가 없습니다: 글로 비교하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The plans are the same: %n step(s), and their values match.</source>
+        <translation>
+            <numerusform>두 계획이 같습니다: %n단계, 값도 같습니다.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s) with different values</source>
+        <translation>
+            <numerusform>값이 다른 단계 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n step(s) replaced by another</source>
+        <translation>
+            <numerusform>다른 단계로 바뀐 것 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n only in A</source>
+        <translation>
+            <numerusform>A에만 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n only in B</source>
+        <translation>
+            <numerusform>B에만 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A has %1 step(s), B %2: %3.</source>
+        <translation>A는 %1단계, B는 %2단계: %3.</translation>
+    </message>
+    <message>
+        <source>One is an estimated plan and the other an actual plan: only the columns they share are compared.</source>
+        <translation>하나는 예상 계획, 다른 하나는 실제 계획입니다: 두 계획에 함께 있는 컬럼만 비교합니다.</translation>
+    </message>
+    <message>
+        <source>The plans have different columns: only the columns they share are compared.</source>
+        <translation>두 계획의 컬럼이 다릅니다: 함께 있는 컬럼만 비교합니다.</translation>
+    </message>
+    <message>
+        <source>Execution %1 ms</source>
+        <translation>실행 시간 %1 ms</translation>
+    </message>
+    <message>
+        <source>Choose two plans to compare.</source>
+        <translation>비교할 계획 두 개를 고르세요.</translation>
+    </message>
+    <message>
+        <source>One of the plans has no text form.</source>
+        <translation>한쪽 계획에 글이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The step moved to another level of the plan.</source>
+        <translation>이 단계가 계획의 다른 깊이로 옮겨 갔습니다.</translation>
+    </message>
+    <message>
+        <source>A → B: %1</source>
+        <translation>A → B: %1</translation>
+    </message>
+    <message>
+        <source>A: %1
+B: %2</source>
+        <translation>A: %1
+B: %2</translation>
+    </message>
+    <message>
+        <source>A different step in this place</source>
+        <translation>이 자리의 단계가 다릅니다</translation>
+    </message>
+    <message>
+        <source>Only in A</source>
+        <translation>A에만</translation>
+    </message>
+    <message>
+        <source>Only in B</source>
+        <translation>B에만</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>차이 없음</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n difference(s)</source>
+        <translation>
+            <numerusform>차이 %n곳</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Difference %1 of %2</source>
+        <translation>차이 %2곳 중 %1</translation>
     </message>
 </context>
 <context>
@@ -4669,6 +5213,25 @@ Run it anyway?</source>
     </message>
 </context>
 <context>
+    <name>PlanStore</name>
+    <message>
+        <source>Shared pool plan</source>
+        <translation>공유 풀의 계획</translation>
+    </message>
+    <message>
+        <source>Actual plan</source>
+        <translation>실제 실행 계획</translation>
+    </message>
+    <message>
+        <source>Estimated plan</source>
+        <translation>예상 실행 계획</translation>
+    </message>
+    <message>
+        <source>SQL_ID %1 · plan hash %2 · child %3</source>
+        <translation>SQL_ID %1 · 계획 해시 %2 · 자식 %3</translation>
+    </message>
+</context>
+<context>
     <name>PlanView</name>
     <message>
         <source>%1 ms</source>
@@ -4685,6 +5248,14 @@ Run it anyway?</source>
     <message>
         <source>Text</source>
         <translation>텍스트</translation>
+    </message>
+    <message>
+        <source>Compare...</source>
+        <translation>비교...</translation>
+    </message>
+    <message>
+        <source>Compare this plan with another one side by side (an earlier plan, or one from another tab or connection)</source>
+        <translation>이 계획을 다른 계획(앞서 받은 계획이나 다른 탭·연결의 계획)과 나란히 비교합니다</translation>
     </message>
     <message>
         <source>Show Object Info</source>
@@ -5014,6 +5585,10 @@ Current schema: %2</source>
         </translation>
     </message>
     <message>
+        <source>Inserting test data</source>
+        <translation>테스트 데이터 넣는 중</translation>
+    </message>
+    <message>
         <source>Running the statement for its actual plan</source>
         <translation>실제 실행 계획을 얻으려고 문장을 실행하는 중</translation>
     </message>
@@ -5301,6 +5876,67 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
     </message>
 </context>
 <context>
+    <name>ResultChart</name>
+    <message>
+        <source>Bar</source>
+        <translation>막대</translation>
+    </message>
+    <message>
+        <source>Horizontal Bar</source>
+        <translation>가로 막대</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>선</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>영역</translation>
+    </message>
+    <message>
+        <source>Pie</source>
+        <translation>원</translation>
+    </message>
+    <message>
+        <source>Scatter</source>
+        <translation>점</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>행</translation>
+    </message>
+    <message>
+        <source>Pick a value column to draw.</source>
+        <translation>그릴 값 컬럼을 고르세요.</translation>
+    </message>
+    <message>
+        <source>There is no column with numbers to draw.</source>
+        <translation>그릴 숫자 컬럼이 없습니다.</translation>
+    </message>
+    <message>
+        <source>There are no rows to draw.</source>
+        <translation>그릴 행이 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Others (%n)</source>
+        <translation>
+            <numerusform>그 밖 (%n개)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A pie needs values greater than zero.</source>
+        <translation>원에는 0보다 큰 값이 있어야 합니다.</translation>
+    </message>
+    <message>
+        <source>No row has a value in the X column %1.</source>
+        <translation>X 컬럼 %1에 값이 있는 행이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The value columns have no numbers in these rows.</source>
+        <translation>이 행들의 값 컬럼에 숫자가 없습니다.</translation>
+    </message>
+</context>
+<context>
     <name>ResultPanel</name>
     <message>
         <source>Copy</source>
@@ -5373,6 +6009,14 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
     <message>
         <source>Show the current row as a list and the whole value of the current cell</source>
         <translation>현재 행을 목록으로, 현재 셀의 값을 전부 보여 줍니다</translation>
+    </message>
+    <message>
+        <source>Chart</source>
+        <translation>차트</translation>
+    </message>
+    <message>
+        <source>Draw the rows as a chart (bar, line, pie ...). Filtering and sorting apply to the chart too</source>
+        <translation>행을 차트(막대, 선, 원 ...)로 그립니다. 거르기와 정렬도 차트에 적용됩니다</translation>
     </message>
     <message>
         <source>Edit</source>
@@ -5986,6 +6630,10 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <translation>스키마 비교</translation>
     </message>
     <message>
+        <source>Compare the rows of tables in two schemas by their primary key (tables without one by all their columns) and make a script of INSERT, UPDATE and DELETE statements that changes the target to match the source. The databases can be of different kinds. The script opens in a query tab of the target connection; nothing is run.</source>
+        <translation>두 스키마의 테이블 행을 기본 키(없으면 모든 컬럼)로 비교하고, 대상을 원본에 맞추는 INSERT·UPDATE·DELETE 스크립트를 만듭니다. 두 DB의 종류가 달라도 됩니다. 스크립트는 대상 연결의 쿼리 탭에 열리며 실행하지 않습니다.</translation>
+    </message>
+    <message>
         <source>Compare two schemas and make a script that changes the target to match the source. The script opens in a query tab of the target connection; nothing is run.</source>
         <translation>두 스키마를 비교해 대상을 원본에 맞추는 스크립트를 만듭니다. 스크립트는 대상 연결의 쿼리 탭에 열리며, 아무것도 실행하지 않습니다.</translation>
     </message>
@@ -6014,10 +6662,6 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <translation>데이터 비교</translation>
     </message>
     <message>
-        <source>Compare the rows of tables in two schemas by their primary key and make a script of INSERT, UPDATE and DELETE statements that changes the target to match the source. The script opens in a query tab of the target connection; nothing is run.</source>
-        <translation>두 스키마에 있는 테이블의 행을 기본 키로 맞대어 비교하고, 대상을 원본에 맞추는 INSERT·UPDATE·DELETE 스크립트를 만듭니다. 스크립트는 대상 연결의 쿼리 탭에 열리며, 아무것도 실행하지 않습니다.</translation>
-    </message>
-    <message>
         <source>Filter tables</source>
         <translation>테이블 필터</translation>
     </message>
@@ -6028,6 +6672,18 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
     <message>
         <source>Clear</source>
         <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>테이블</translation>
+    </message>
+    <message>
+        <source>Condition (WHERE)</source>
+        <translation>조건 (WHERE)</translation>
+    </message>
+    <message>
+        <source>Compare only the rows that meet this condition, on both sides (double-click to write it)</source>
+        <translation>이 조건에 맞는 행만 두 쪽 모두 비교합니다 (두 번 눌러 씁니다)</translation>
     </message>
     <message>
         <source>e.g. %_DT, UPDATED_AT</source>
@@ -6145,6 +6801,12 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <source>%1 of %2 tables selected</source>
         <translation>테이블 %2개 중 %1개 선택</translation>
     </message>
+    <message numerus="yes">
+        <source>%n with a condition</source>
+        <translation>
+            <numerusform>조건 %n개</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The target is a production database. Review the script carefully before you run it.</source>
         <translation>대상이 운영 데이터베이스입니다. 스크립트를 실행하기 전에 꼼꼼히 검토하세요.</translation>
@@ -6156,6 +6818,10 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
     <message>
         <source>MySQL and MariaDB differ in default values, collations and CHECK names.</source>
         <translation>MySQL과 MariaDB는 기본값, 콜레이션, CHECK 이름이 다릅니다.</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are different kinds of databases: values are compared in the form of the target column, and the script is written for %2. A condition must work on both.</source>
+        <translation>%1와(과) %2는 종류가 다른 DB입니다: 값은 대상 컬럼의 형식으로 맞춰 비교하고, 스크립트는 %2 문법으로 만듭니다. 조건은 두 DB에서 모두 맞아야 합니다.</translation>
     </message>
     <message>
         <source>Pick a source and a target connection.</source>
@@ -6792,15 +7458,15 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     </message>
     <message>
         <source>Abbreviation &quot;%1&quot;: use letters, digits and _ only, not starting with a digit.</source>
-        <translation>줄임말 "%1": 영문자, 숫자, _만 쓰고 숫자로 시작하지 마세요.</translation>
+        <translation>줄임말 &quot;%1&quot;: 영문자, 숫자, _만 쓰고 숫자로 시작하지 마세요.</translation>
     </message>
     <message>
         <source>Snippet &quot;%1&quot; has no SQL.</source>
-        <translation>스니펫 "%1"에 SQL이 없습니다.</translation>
+        <translation>스니펫 &quot;%1&quot;에 SQL이 없습니다.</translation>
     </message>
     <message>
         <source>Abbreviation &quot;%1&quot; is used twice for the same database.</source>
-        <translation>줄임말 "%1"을(를) 같은 DB에 두 번 썼습니다.</translation>
+        <translation>줄임말 &quot;%1&quot;을(를) 같은 DB에 두 번 썼습니다.</translation>
     </message>
 </context>
 <context>
@@ -6890,6 +7556,50 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
         <translation>DDL</translation>
     </message>
     <message>
+        <source>Grantee</source>
+        <translation>받은 사람</translation>
+    </message>
+    <message>
+        <source>Privilege</source>
+        <translation>권한</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>컬럼</translation>
+    </message>
+    <message>
+        <source>Level</source>
+        <translation>범위</translation>
+    </message>
+    <message>
+        <source>Grantable</source>
+        <translation>다시 줄 수 있음</translation>
+    </message>
+    <message>
+        <source>Grantor</source>
+        <translation>준 사람</translation>
+    </message>
+    <message>
+        <source>Revoke Selected</source>
+        <translation>선택한 권한 거두기</translation>
+    </message>
+    <message>
+        <source>Open REVOKE statements for the selected rows in a new query tab (they are not run)</source>
+        <translation>선택한 행의 REVOKE 문장을 새 쿼리 탭에 엽니다 (실행하지 않습니다)</translation>
+    </message>
+    <message>
+        <source>Open as SQL</source>
+        <translation>SQL로 열기</translation>
+    </message>
+    <message>
+        <source>Open the GRANT statements of this table in a new query tab, to give the same privileges again</source>
+        <translation>이 테이블의 GRANT 문장을 새 쿼리 탭에 엽니다 (같은 권한을 다시 줄 때)</translation>
+    </message>
+    <message>
+        <source>Privileges</source>
+        <translation>권한</translation>
+    </message>
+    <message>
         <source>Reading the table</source>
         <translation>테이블 읽는 중</translation>
     </message>
@@ -6932,12 +7642,630 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
         <translation>참조하는 테이블 (%1)</translation>
     </message>
     <message>
+        <source>Reading the privileges...</source>
+        <translation>권한을 읽는 중...</translation>
+    </message>
+    <message>
+        <source>Could not read the privileges: %1</source>
+        <translation>권한을 읽지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>Privileges (%1)</source>
+        <translation>권한 (%1)</translation>
+    </message>
+    <message>
+        <source>Revoke: %1</source>
+        <translation>권한 거두기: %1</translation>
+    </message>
+    <message>
+        <source>Grants: %1</source>
+        <translation>권한: %1</translation>
+    </message>
+    <message>
         <source>-- Generating DDL ...</source>
         <translation>-- DDL 생성 중...</translation>
     </message>
     <message>
         <source>-- Could not generate the DDL: %1</source>
         <translation>-- DDL을 생성하지 못했습니다: %1</translation>
+    </message>
+</context>
+<context>
+    <name>TestDataDialog</name>
+    <message>
+        <source>Generate Test Data</source>
+        <translation>테스트 데이터 만들기</translation>
+    </message>
+    <message>
+        <source>How many rows to make (up to 1,000,000)</source>
+        <translation>만들 행 수 (최대 1,000,000)</translation>
+    </message>
+    <message>
+        <source>Korean</source>
+        <translation>한국어</translation>
+    </message>
+    <message>
+        <source>English</source>
+        <translation>영어</translation>
+    </message>
+    <message>
+        <source>The language of names, addresses and words</source>
+        <translation>이름·주소·단어의 언어</translation>
+    </message>
+    <message>
+        <source>New Values</source>
+        <translation>새 값</translation>
+    </message>
+    <message>
+        <source>Make different random values with the same settings</source>
+        <translation>같은 설정으로 다른 무작위 값을 만듭니다</translation>
+    </message>
+    <message>
+        <source>Rows:</source>
+        <translation>행 수:</translation>
+    </message>
+    <message>
+        <source>Values in:</source>
+        <translation>언어:</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>컬럼</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>타입</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>키</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>값</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>설정</translation>
+    </message>
+    <message>
+        <source>NULL %</source>
+        <translation>NULL %</translation>
+    </message>
+    <message>
+        <source>Preview: the first rows, as they will be inserted</source>
+        <translation>미리 보기: 넣을 처음 행들 (넣을 때와 같은 값)</translation>
+    </message>
+    <message>
+        <source>Open as SQL</source>
+        <translation>SQL로 열기</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>넣기</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Test data for %1</source>
+        <translation>%1 테스트 데이터</translation>
+    </message>
+    <message>
+        <source>Database default (left out)</source>
+        <translation>DB 기본값 (넣지 않음)</translation>
+    </message>
+    <message>
+        <source>NULL</source>
+        <translation>NULL</translation>
+    </message>
+    <message>
+        <source>Fixed value</source>
+        <translation>고정 값</translation>
+    </message>
+    <message>
+        <source>Sequence (1, 2, 3, ...)</source>
+        <translation>일련번호 (1, 2, 3, ...)</translation>
+    </message>
+    <message>
+        <source>Random number</source>
+        <translation>무작위 숫자</translation>
+    </message>
+    <message>
+        <source>Random words</source>
+        <translation>무작위 단어</translation>
+    </message>
+    <message>
+        <source>Pattern</source>
+        <translation>패턴</translation>
+    </message>
+    <message>
+        <source>One of a list</source>
+        <translation>목록 중 하나</translation>
+    </message>
+    <message>
+        <source>True or false</source>
+        <translation>참·거짓</translation>
+    </message>
+    <message>
+        <source>Date and time</source>
+        <translation>날짜·시각</translation>
+    </message>
+    <message>
+        <source>UUID</source>
+        <translation>UUID</translation>
+    </message>
+    <message>
+        <source>Person name</source>
+        <translation>사람 이름</translation>
+    </message>
+    <message>
+        <source>First name</source>
+        <translation>이름 (성 빼고)</translation>
+    </message>
+    <message>
+        <source>Last name</source>
+        <translation>성</translation>
+    </message>
+    <message>
+        <source>Email</source>
+        <translation>이메일</translation>
+    </message>
+    <message>
+        <source>Phone number</source>
+        <translation>전화번호</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>주소</translation>
+    </message>
+    <message>
+        <source>City</source>
+        <translation>도시</translation>
+    </message>
+    <message>
+        <source>Postal code</source>
+        <translation>우편번호</translation>
+    </message>
+    <message>
+        <source>Company name</source>
+        <translation>회사 이름</translation>
+    </message>
+    <message>
+        <source>URL</source>
+        <translation>URL</translation>
+    </message>
+    <message>
+        <source>IP address</source>
+        <translation>IP 주소</translation>
+    </message>
+    <message>
+        <source>JSON</source>
+        <translation>JSON</translation>
+    </message>
+    <message>
+        <source>Random bytes</source>
+        <translation>무작위 바이트</translation>
+    </message>
+    <message>
+        <source>Key of the parent table</source>
+        <translation>부모 테이블의 키</translation>
+    </message>
+    <message>
+        <source>Smallest..largest, like 1..100 (decimals follow the column type)</source>
+        <translation>가장 작은 값..가장 큰 값, 예: 1..100 (소수 자릿수는 컬럼 타입을 따름)</translation>
+    </message>
+    <message>
+        <source>The first value, and the step after a comma: 1001, 1</source>
+        <translation>첫 값, 쉼표 뒤에 증가 폭: 1001, 1</translation>
+    </message>
+    <message>
+        <source>Length in characters, shortest..longest: 10..40</source>
+        <translation>글자 수, 가장 짧게..가장 길게: 10..40</translation>
+    </message>
+    <message>
+        <source>{n} row number ({n:6} six digits, {n+100} from 101), {#} digit, {A} capital letter, {a} small letter, {X} letter or digit, {word}, {name}. Other characters stay as they are: CUST-{n:6}</source>
+        <translation>{n} 행 번호 ({n:6} 여섯 자리, {n+100} 101부터), {#} 숫자, {A} 대문자, {a} 소문자, {X} 영문자나 숫자, {word} 단어, {name} 이름. 다른 글자는 그대로: CUST-{n:6}</translation>
+    </message>
+    <message>
+        <source>Values separated by commas: A, B, C</source>
+        <translation>쉼표로 나눈 값: A, B, C</translation>
+    </message>
+    <message>
+        <source>First..last date (yyyy-MM-dd, yyyy-MM-dd HH:mm:ss, today, now), and a format after | for text and number columns: 2024-01-01..today | yyyyMMdd</source>
+        <translation>처음..마지막 날짜 (yyyy-MM-dd, yyyy-MM-dd HH:mm:ss, today, now), 글자·숫자 컬럼은 | 뒤에 형식: 2024-01-01..today | yyyyMMdd</translation>
+    </message>
+    <message>
+        <source>The value for every row</source>
+        <translation>모든 행에 넣을 값</translation>
+    </message>
+    <message>
+        <source>Values that exist in the parent table (up to 10,000 of them)</source>
+        <translation>부모 테이블에 있는 값 (10,000개까지)</translation>
+    </message>
+    <message>
+        <source>Reading the columns of %1...</source>
+        <translation>%1의 컬럼을 읽는 중...</translation>
+    </message>
+    <message>
+        <source>Could not read the table: %1</source>
+        <translation>테이블을 읽지 못했습니다: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Test data for %1 (%Ln row(s) now)</source>
+        <translation>
+            <numerusform>%1 테스트 데이터 (지금 %Ln행)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Values must not repeat: they are made from the row number</source>
+        <translation>값이 겹치면 안 됩니다: 행 번호로 만듭니다</translation>
+    </message>
+    <message>
+        <source>The database makes this column&apos;s values (identity or generated column).</source>
+        <translation>이 컬럼의 값은 DB가 만듭니다 (identity·생성 컬럼).</translation>
+    </message>
+    <message>
+        <source>How many of the values are NULL</source>
+        <translation>값 중 NULL로 둘 비율</translation>
+    </message>
+    <message>
+        <source>The column is NOT NULL</source>
+        <translation>NOT NULL 컬럼입니다</translation>
+    </message>
+    <message>
+        <source>Could not make the rows: %1</source>
+        <translation>행을 만들지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>Fix these settings first:</source>
+        <translation>먼저 이 설정을 고치세요:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Ready to make %Ln row(s) in %1.</source>
+        <translation>
+            <numerusform>%1에 %Ln행을 만들 준비가 됐습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Open the INSERT statements in a new query tab, to look at or change before running them</source>
+        <translation>INSERT 문장을 새 쿼리 탭에 엽니다 (실행하기 전에 보거나 고칠 때)</translation>
+    </message>
+    <message>
+        <source>A script is made for up to %L1 rows. Insert bigger amounts directly.</source>
+        <translation>스크립트는 %L1행까지 만듭니다. 그보다 많으면 바로 넣으세요.</translation>
+    </message>
+    <message>
+        <source>Insert the rows in the query tab&apos;s transaction (in manual commit, commit or roll back afterwards)</source>
+        <translation>쿼리 탭의 트랜잭션에서 넣습니다 (수동 커밋이면 끝난 뒤 커밋하거나 롤백)</translation>
+    </message>
+</context>
+<context>
+    <name>UsersTab</name>
+    <message>
+        <source>Yes</source>
+        <translation>예</translation>
+    </message>
+    <message>
+        <source>unlimited</source>
+        <translation>무제한</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>새로 고침</translation>
+    </message>
+    <message>
+        <source>Read the users, roles and privileges again (F5)</source>
+        <translation>사용자·롤·권한을 다시 읽습니다 (F5)</translation>
+    </message>
+    <message>
+        <source>New User...</source>
+        <translation>새 사용자...</translation>
+    </message>
+    <message>
+        <source>Open a CREATE USER script to fill in, in a new query tab</source>
+        <translation>채워 쓸 CREATE USER 스크립트를 새 쿼리 탭에 엽니다</translation>
+    </message>
+    <message>
+        <source>New User</source>
+        <translation>새 사용자</translation>
+    </message>
+    <message>
+        <source>Filter users and roles</source>
+        <translation>사용자·롤 거르기</translation>
+    </message>
+    <message>
+        <source>System accounts</source>
+        <translation>시스템 계정</translation>
+    </message>
+    <message>
+        <source>Also show the accounts and roles the database made for itself</source>
+        <translation>DB가 스스로 만든 계정과 롤도 보입니다</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>종류</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>상태</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>정보</translation>
+    </message>
+    <message>
+        <source>Created</source>
+        <translation>만든 날</translation>
+    </message>
+    <message>
+        <source>Expires</source>
+        <translation>만료</translation>
+    </message>
+    <message>
+        <source>Last Login</source>
+        <translation>마지막 로그인</translation>
+    </message>
+    <message>
+        <source>Privilege</source>
+        <translation>권한</translation>
+    </message>
+    <message>
+        <source>Admin Option</source>
+        <translation>ADMIN OPTION</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>롤</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본</translation>
+    </message>
+    <message>
+        <source>Schema</source>
+        <translation>스키마</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>객체</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>컬럼</translation>
+    </message>
+    <message>
+        <source>Grantable</source>
+        <translation>다시 줄 수 있음</translation>
+    </message>
+    <message>
+        <source>Grantor</source>
+        <translation>준 사람</translation>
+    </message>
+    <message>
+        <source>Member</source>
+        <translation>멤버</translation>
+    </message>
+    <message>
+        <source>Script</source>
+        <translation>스크립트</translation>
+    </message>
+    <message>
+        <source>Grant...</source>
+        <translation>권한 주기...</translation>
+    </message>
+    <message>
+        <source>Choose object privileges, roles or system privileges to grant, and open the GRANT statements in a new query tab</source>
+        <translation>줄 객체 권한·롤·시스템 권한을 골라 GRANT 문장을 새 쿼리 탭에 엽니다</translation>
+    </message>
+    <message>
+        <source>Revoke Selected</source>
+        <translation>선택한 권한 거두기</translation>
+    </message>
+    <message>
+        <source>Open REVOKE statements for the selected rows in a new query tab (they are not run)</source>
+        <translation>선택한 행의 REVOKE 문장을 새 쿼리 탭에 엽니다 (실행하지 않습니다)</translation>
+    </message>
+    <message>
+        <source>Open Script</source>
+        <translation>스크립트 열기</translation>
+    </message>
+    <message>
+        <source>Open the statements that make this user or role again with its privileges, in a new query tab</source>
+        <translation>이 사용자(롤)를 권한까지 다시 만드는 문장을 새 쿼리 탭에 엽니다</translation>
+    </message>
+    <message>
+        <source>Attributes</source>
+        <translation>롤 속성</translation>
+    </message>
+    <message>
+        <source>Global Privileges</source>
+        <translation>전역 권한</translation>
+    </message>
+    <message>
+        <source>System Privileges</source>
+        <translation>시스템 권한</translation>
+    </message>
+    <message>
+        <source>Attribute</source>
+        <translation>속성</translation>
+    </message>
+    <message>
+        <source>Grant Option</source>
+        <translation>GRANT OPTION</translation>
+    </message>
+    <message>
+        <source>Granted Roles</source>
+        <translation>받은 롤</translation>
+    </message>
+    <message>
+        <source>Object Privileges</source>
+        <translation>객체 권한</translation>
+    </message>
+    <message>
+        <source>Members</source>
+        <translation>멤버</translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation>접속하는 중...</translation>
+    </message>
+    <message>
+        <source>Reading users and roles...</source>
+        <translation>사용자와 롤을 읽는 중...</translation>
+    </message>
+    <message>
+        <source>Could not read: %1</source>
+        <translation>읽지 못했습니다: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n user(s)</source>
+        <translation>
+            <numerusform>사용자 %n명</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n role(s)</source>
+        <translation>
+            <numerusform>롤 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>profile %1</source>
+        <translation>프로파일 %1</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>사용자</translation>
+    </message>
+    <message>
+        <source>The account this tab is connected with</source>
+        <translation>이 탭이 접속한 계정</translation>
+    </message>
+    <message>
+        <source>Reading privileges</source>
+        <translation>권한을 읽는 중</translation>
+    </message>
+    <message>
+        <source>Could not read the privileges of %1: %2</source>
+        <translation>%1의 권한을 읽지 못했습니다: %2</translation>
+    </message>
+    <message>
+        <source>created %1</source>
+        <translation>만든 날 %1</translation>
+    </message>
+    <message>
+        <source>expires %1</source>
+        <translation>만료 %1</translation>
+    </message>
+    <message>
+        <source>password changed %1</source>
+        <translation>비밀번호 바꾼 날 %1</translation>
+    </message>
+    <message>
+        <source>default tablespace %1</source>
+        <translation>기본 테이블스페이스 %1</translation>
+    </message>
+    <message>
+        <source>quota %1 on %2</source>
+        <translation>%2 할당량 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>at most %n connection(s)</source>
+        <translation>
+            <numerusform>최대 연결 %n개</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>owns %n database(s)</source>
+        <translation>
+            <numerusform>DB %n개 소유</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>owns %n schema(s)</source>
+        <translation>
+            <numerusform>스키마 %n개 소유</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>owns %n table(s), view(s) or sequence(s)</source>
+        <translation>
+            <numerusform>테이블·뷰·시퀀스 %n개 소유</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Revoke: %1</source>
+        <translation>권한 거두기: %1</translation>
+    </message>
+    <message>
+        <source>Script: %1</source>
+        <translation>스크립트: %1</translation>
+    </message>
+    <message>
+        <source>Grant: %1</source>
+        <translation>권한 주기: %1</translation>
+    </message>
+    <message>
+        <source>-- Change the name, password and tablespace, then run it (F5)</source>
+        <translation>-- 이름·비밀번호·테이블스페이스를 바꾼 뒤 실행하세요 (F5)</translation>
+    </message>
+    <message>
+        <source>-- Change the name and password, then run it (F5)</source>
+        <translation>-- 이름과 비밀번호를 바꾼 뒤 실행하세요 (F5)</translation>
+    </message>
+    <message>
+        <source>-- Change the name, host and password, then run it (F5)</source>
+        <translation>-- 이름·호스트·비밀번호를 바꾼 뒤 실행하세요 (F5)</translation>
+    </message>
+    <message>
+        <source>-- CASCADE also drops every object the user owns</source>
+        <translation>-- CASCADE는 그 사용자가 가진 객체도 모두 지웁니다</translation>
+    </message>
+    <message>
+        <source>-- REASSIGN OWNED and DROP OWNED work in the current database only: run them in every database where the role owns objects</source>
+        <translation>-- REASSIGN OWNED·DROP OWNED는 지금 DB에서만 동작합니다: 그 롤이 객체를 가진 DB마다 실행하세요</translation>
+    </message>
+    <message>
+        <source>Unlock Account...</source>
+        <translation>계정 잠금 풀기...</translation>
+    </message>
+    <message>
+        <source>Lock Account...</source>
+        <translation>계정 잠그기...</translation>
+    </message>
+    <message>
+        <source>Unlock: %1</source>
+        <translation>잠금 풀기: %1</translation>
+    </message>
+    <message>
+        <source>Lock: %1</source>
+        <translation>잠그기: %1</translation>
+    </message>
+    <message>
+        <source>Drop Role...</source>
+        <translation>롤 지우기...</translation>
+    </message>
+    <message>
+        <source>Drop User...</source>
+        <translation>사용자 지우기...</translation>
+    </message>
+    <message>
+        <source>Drop: %1</source>
+        <translation>지우기: %1</translation>
+    </message>
+    <message>
+        <source>Copy Name</source>
+        <translation>이름 복사</translation>
     </message>
 </context>
 </TS>

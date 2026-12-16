@@ -14,6 +14,7 @@ class QTreeView;
 // DB 고유 형식의 글(Oracle DBMS_XPLAN, PostgreSQL EXPLAIN 등)이 있으면 Text로 바꿔 볼 수 있다.
 // 실제 계획은 예상과 실제 행 수가 크게 다른 단계를 눈에 띄게 칠하고, 실행되지 않은 단계는 흐리게 보인다.
 // 테이블·인덱스를 읽는 단계는 객체 이름이 링크처럼 보이고, 그 링크를 두 번 클릭하면(또는 오른쪽 클릭 메뉴) objectRequested를 보낸다.
+// Compare를 누르면 compareRequested: 앞서 받은 계획(다른 탭·연결의 것도)과 나란히 견준다.
 class PlanView : public QWidget
 {
     Q_OBJECT
@@ -34,9 +35,13 @@ public:
     static bool isMisestimate(qint64 estimated, qint64 actual);
     // 그 줄의 단계가 읽는 객체 {schema, name, type, index}. 없으면 빈 맵
     QCborMap objectAt(const QModelIndex &index) const;
+    // 숫자 컬럼(Rows, Cost, A-Rows ...)은 오른쪽 정렬
+    static bool isNumericColumn(const QString &name);
+    QToolButton *compareButton() const { return m_compareButton; }
 
 signals:
     void objectRequested(const QCborMap &object);
+    void compareRequested(); // 이 계획을 다른 계획과 비교 (계획 비교 탭)
 
 private:
     void showTree(bool tree);
@@ -45,6 +50,7 @@ private:
     QLabel *m_title = nullptr;
     QToolButton *m_treeButton = nullptr;
     QToolButton *m_textButton = nullptr;
+    QToolButton *m_compareButton = nullptr;
     QStackedWidget *m_stack = nullptr;
     QTreeView *m_tree = nullptr;
     QStandardItemModel *m_model = nullptr;

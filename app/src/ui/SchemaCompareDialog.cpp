@@ -13,7 +13,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QHeaderView>
+#include <QStyledItemDelegate>
+#include <QTreeWidget>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -30,6 +32,15 @@ const auto kExcludeKey = QStringLiteral("schemaCompare/exclude");
 const auto kDataTargetKey = QStringLiteral("dataCompare/target/%1");
 const auto kExcludeColumnsKey = QStringLiteral("dataCompare/excludeColumns");
 const auto kMaxRowsKey = QStringLiteral("dataCompare/maxRows");
+const auto kConditionsKey = QStringLiteral("dataCompare/conditions/%1"); // 원본 연결마다: "스키마\t테이블" → 조건
+
+// 테이블 이름 칸은 고치지 못하게 (조건 칸만)
+class ReadOnlyDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QWidget *createEditor(QWidget *, const QStyleOptionViewItem &, const QModelIndex &) const override { return nullptr; }
+};
 
 bool isTable(const QString &type)
 {
@@ -78,9 +89,10 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
     setWindowTitle(data ? tr("Data Compare") : tr("Schema Compare"));
     setObjectName(data ? QStringLiteral("dataCompareDialog") : QStringLiteral("schemaCompareDialog"));
 
-    auto *intro = new QLabel(data ? tr("Compare the rows of tables in two schemas by their primary key and make a script of INSERT, UPDATE "
-                                       "and DELETE statements that changes the target to match the source. "
-                                       "The script opens in a query tab of the target connection; nothing is run.")
+    auto *intro = new QLabel(data ? tr("Compare the rows of tables in two schemas by their primary key (tables without one by all their columns) "
+                                       "and make a script of INSERT, UPDATE and DELETE statements that changes the target to match the source. "
+                                       "The databases can be of different kinds. The script opens in a query tab of the target connection; "
+                                       "nothing is run.")
                                   : tr("Compare two schemas and make a script that changes the target to match the source. "
                                        "The script opens in a query tab of the target connection; nothing is run."),
                              this);
@@ -116,9 +128,18 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
         filterRow->addWidget(m_tableFilter, 1);
         filterRow->addWidget(all);
         filterRow->addWidget(none);
-        m_tables = new QListWidget(tablesBox);
+        m_tables = new QTreeWidget(tablesBox);
         m_tables->setObjectName(QStringLiteral("dataCompareTables"));
         m_tables->setMinimumHeight(180);
+        m_tables->setRootIsDecorated(false);
+        m_tables->setUniformRowHeights(true);
+        m_tables->setHeaderLabels({tr("Table"), tr("Condition (WHERE)")});
+        m_tables->headerItem()->setToolTip(1, tr("Compare only the rows that meet this condition, on both sides (double-click to write it)"));
+        m_tables->header()->setSectionResizeMode(0, QHeaderView::Interactive);
+        m_tables->header()->setStretchLastSection(true);
+        m_tables->setColumnWidth(0, 260);
+        m_tables->setItemDelegateForColumn(0, new ReadOnlyDelegate(m_tables));
+        m_tables->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
         m_tableCount = new QLabel(tablesBox);
         m_tableCount->setForegroundRole(QPalette::PlaceholderText);
         tablesLayout->addLayout(filterRow);
@@ -126,9 +147,9 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
         tablesLayout->addWidget(m_tableCount);
         auto checkVisible = [this](Qt::CheckState state) {
             m_tables->blockSignals(true);
-            for (int i = 0; i < m_tables->count(); ++i) {
-                if (!m_tables->item(i)->isHidden())
-                    m_tables->item(i)->setCheckState(state);
+            for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+                if (!m_tables->topLevelItem(i)->isHidden())
+                    m_tables->topLevelItem(i)->setCheckState(0, state);
             }
             m_tables->blockSignals(false);
             updateTableCount();
@@ -136,7 +157,14 @@ SchemaCompareDialog::SchemaCompareDialog(const QList<ConnectionProfile> &profile
         };
         connect(all, &QPushButton::clicked, this, [checkVisible] { checkVisible(Qt::Checked); });
         connect(none, &QPushButton::clicked, this, [checkVisible] { checkVisible(Qt::Unchecked); });
-        connect(m_tables, &QListWidget::itemChanged, this, [this] {
+        connect(m_tables, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item, int column) {
+            // 조건을 쓰면 그 테이블을 고른다
+            if (column == 1 && !item->text(1).trimmed().isEmpty() && item->checkState(0) != Qt::Checked) {
+                QSignalBlocker block(m_tables);
+                item->setCheckState(0, Qt::Checked);
+            }
+            if (column == 1)
+                item->setToolTip(1, item->text(1));
             updateTableCount();
             validate();
         });
@@ -451,11 +479,46 @@ QStringList SchemaCompareDialog::tables() const
     QStringList list;
     if (!m_tables)
         return list;
-    for (int i = 0; i < m_tables->count(); ++i) {
-        if (m_tables->item(i)->checkState() == Qt::Checked)
-            list << m_tables->item(i)->text();
+    for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+        if (m_tables->topLevelItem(i)->checkState(0) == Qt::Checked)
+            list << m_tables->topLevelItem(i)->text(0);
     }
     return list;
+}
+
+QMap<QString, QString> SchemaCompareDialog::conditions() const
+{
+    QMap<QString, QString> map;
+    if (!m_tables)
+        return map;
+    for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+        const QTreeWidgetItem *item = m_tables->topLevelItem(i);
+        const QString condition = item->text(1).trimmed();
+        if (item->checkState(0) == Qt::Checked && !condition.isEmpty())
+            map.insert(item->text(0), condition);
+    }
+    return map;
+}
+
+QTreeWidgetItem *SchemaCompareDialog::addTable(const QString &name, bool checked, const QString &condition)
+{
+    if (!m_tables)
+        return nullptr;
+    const bool loading = m_tables->signalsBlocked(); // 목록을 채우는 중이면 다 채운 뒤에 센다
+    QSignalBlocker block(m_tables);
+    auto *item = new QTreeWidgetItem(m_tables);
+    item->setIcon(0, Icons::get(QStringLiteral("table")));
+    item->setText(0, name);
+    item->setText(1, condition);
+    item->setToolTip(1, condition);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable);
+    item->setCheckState(0, checked ? Qt::Checked : Qt::Unchecked);
+    block.unblock();
+    if (!loading) {
+        updateTableCount();
+        validate();
+    }
+    return item;
 }
 
 QStringList SchemaCompareDialog::excludeColumns() const
@@ -491,7 +554,8 @@ void SchemaCompareDialog::loadTables()
     QCborMap params;
     params.insert(QStringLiteral("schema"), schema);
     QPointer<SchemaCompareDialog> self(this);
-    m_metadata->request(metadataId, QStringLiteral("metaObjects"), params, [self, generation](const QCborMap &result, const QString &error) {
+    const QVariantMap saved = QSettings().value(kConditionsKey.arg(Db::baseProfileId(metadataId))).toMap();
+    m_metadata->request(metadataId, QStringLiteral("metaObjects"), params, [self, generation, saved, schema](const QCborMap &result, const QString &error) {
         if (!self || generation != self->m_tablesGeneration)
             return;
         if (!error.isEmpty()) {
@@ -507,14 +571,13 @@ void SchemaCompareDialog::loadTables()
             if (!isTable(object.value(QStringLiteral("type")).toString()))
                 continue;
             const QString name = object.value(QStringLiteral("name")).toString();
-            auto *item = new QListWidgetItem(Icons::get(QStringLiteral("table")), name, self->m_tables);
-            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-            item->setCheckState(wanted.contains(name.toLower()) ? Qt::Checked : Qt::Unchecked);
+            QTreeWidgetItem *item = self->addTable(name, wanted.contains(name.toLower()),
+                                                   saved.value(schema + u'\t' + name).toString());
             const QString remarks = object.value(QStringLiteral("remarks")).toString();
             if (!remarks.isEmpty())
-                item->setToolTip(remarks);
+                item->setToolTip(0, remarks);
         }
-        self->m_tables->sortItems();
+        self->m_tables->sortItems(0, Qt::AscendingOrder);
         self->m_tables->blockSignals(false);
         self->m_wantedTables.clear();
         self->applyTableFilter();
@@ -527,9 +590,9 @@ void SchemaCompareDialog::applyTableFilter()
     if (!m_tables)
         return;
     const QString filter = m_tableFilter->text().trimmed();
-    for (int i = 0; i < m_tables->count(); ++i) {
-        QListWidgetItem *item = m_tables->item(i);
-        item->setHidden(!filter.isEmpty() && !item->text().contains(filter, Qt::CaseInsensitive));
+    for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+        QTreeWidgetItem *item = m_tables->topLevelItem(i);
+        item->setHidden(!filter.isEmpty() && !item->text(0).contains(filter, Qt::CaseInsensitive));
     }
     updateTableCount();
 }
@@ -538,7 +601,11 @@ void SchemaCompareDialog::updateTableCount()
 {
     if (!m_tableCount)
         return;
-    m_tableCount->setText(m_tables->count() == 0 ? QString() : tr("%1 of %2 tables selected").arg(tables().size()).arg(m_tables->count()));
+    const int total = m_tables->topLevelItemCount();
+    QString text = total == 0 ? QString() : tr("%1 of %2 tables selected").arg(tables().size()).arg(total);
+    if (const qsizetype withCondition = conditions().size(); withCondition > 0)
+        text += QStringLiteral(" · ") + tr("%n with a condition", nullptr, int(withCondition));
+    m_tableCount->setText(text);
 }
 
 QString SchemaCompareDialog::warning() const
@@ -550,8 +617,12 @@ QString SchemaCompareDialog::warning() const
         lines << tr("The target is a production database. Review the script carefully before you run it.");
     if ((target && target->type == DbType::Tibero) || (source && source->type == DbType::Tibero))
         lines << tr("Tibero follows the Oracle rules and has not been verified on Tibero.");
-    if (source && target && source->type != target->type && family(source->type) == 2)
+    if (source && target && source->type != target->type && family(source->type) == 2 && family(target->type) == 2 && m_mode == Mode::Schema)
         lines << tr("MySQL and MariaDB differ in default values, collations and CHECK names.");
+    if (source && target && family(source->type) != family(target->type) && m_mode == Mode::Data)
+        lines << tr("%1 and %2 are different kinds of databases: values are compared in the form of the target column, "
+                    "and the script is written for %2. A condition must work on both.")
+                     .arg(Db::typeName(source->type), Db::typeName(target->type));
     return lines.join(u'\n');
 }
 
@@ -563,7 +634,7 @@ void SchemaCompareDialog::validate()
     const Side t = this->target();
     if (!source || !target)
         m_problem = tr("Pick a source and a target connection.");
-    else if (family(source->type) != family(target->type))
+    else if (family(source->type) != family(target->type) && (m_mode == Mode::Schema || family(source->type) < 0 || family(target->type) < 0))
         m_problem = tr("Only databases of the same kind can be compared (%1 and %2).").arg(Db::typeName(source->type), Db::typeName(target->type));
     else if (s.schema.isEmpty() || t.schema.isEmpty())
         m_problem = tr("Pick a source and a target schema.");
@@ -594,6 +665,18 @@ void SchemaCompareDialog::accept()
         settings.setValue(kDataTargetKey.arg(s.connectionId), target);
         settings.setValue(kExcludeColumnsKey, m_excludeColumns->text());
         settings.setValue(kMaxRowsKey, m_maxRows->value());
+        // 조건은 원본 연결·스키마·테이블마다 (지운 조건은 잊는다)
+        QVariantMap saved = settings.value(kConditionsKey.arg(s.connectionId)).toMap();
+        for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+            const QTreeWidgetItem *item = m_tables->topLevelItem(i);
+            const QString key = s.schema + u'\t' + item->text(0);
+            const QString condition = item->text(1).trimmed();
+            if (condition.isEmpty())
+                saved.remove(key);
+            else
+                saved.insert(key, condition);
+        }
+        settings.setValue(kConditionsKey.arg(s.connectionId), saved);
         QDialog::accept();
         return;
     }

@@ -846,6 +846,30 @@ abstract class RealDbTest(
                     assertEquals(true, plan["found"])
                     val gone = admin.monitorSqlPlan("0000000000000", null, null, null, null)
                     assertEquals(false, gone["found"])
+                    // 계획 비교용 트리: 쿼리 탭의 예상 계획과 같은 컬럼·단계
+                    val first = (plan["plans"] as List<Map<String, Any?>>).first()
+                    assertEquals("Operation", (first["columns"] as List<*>).first(), "$first")
+                    assertTrue((first["nodes"] as List<Map<String, Any?>>).any { (it["cells"] as List<*>).first() == "SELECT STATEMENT" }, "$first")
+
+                    // 같은 SQL_ID에 계획이 둘: 인덱스 비용을 아주 싸게·비싸게 두고 실행하면 자식 커서가 따로 생기고 계획이 다르다
+                    val twoPlans = "SELECT MAX(qty) AS plans_$marker FROM order_item WHERE product_id = 7"
+                    try {
+                        for (adjust in listOf(1, 10000)) {
+                            session.execute("ALTER SESSION SET optimizer_index_cost_adj = $adjust", 0, 0)
+                            session.execute(twoPlans, 10, 0)
+                        }
+                    } finally {
+                        session.execute("ALTER SESSION SET optimizer_index_cost_adj = 100", 0, 0)
+                    }
+                    val twoId = (admin.monitorTopSql(TopSql.Request(contains = "plans_$marker"))["statements"] as List<Map<String, Any?>>)
+                        .first()["sqlId"] as String
+                    val both = admin.monitorSqlPlan(twoId, null, null, null, null)
+                    dump("monitorSqlPlan two plans", both)
+                    val trees = (both["plans"] as List<Map<String, Any?>>).map { p ->
+                        (p["nodes"] as List<Map<String, Any?>>).joinToString(" / ") { n -> (n["cells"] as List<*>).take(2).joinToString(" ") }
+                    }
+                    assertEquals(2, trees.size, "$both")
+                    assertTrue(trees.any { it.contains("ORDER_ITEM_PRODUCT_IX") } && trees.any { it.contains("TABLE ACCESS FULL") }, "$trees")
                 }
                 "postgres" -> {
                     val plan = admin.monitorSqlPlan(null, null, mine["sql"] as String, null, mine["database"] as String)
@@ -1063,7 +1087,10 @@ abstract class RealDbTest(
             assertEquals(listOf(2L, 1L, 1L), counts("codes"), summary(table("codes")))
             assertEquals(listOf(1L, 0L, 1L), counts("lobs"), summary(table("lobs")))
             assertEquals("same", table("same_t")["status"])
-            assertEquals("noKey", table("nokey_log")["status"])
+            // 키가 없으면 모든 컬럼으로: 같은 행이 여럿(dup 3 ↔ 2, gone 0 ↔ 2)이고 NULL이 있어도
+            assertEquals(listOf(2L, 3L, 0L), counts("nokey_log"), summary(table("nokey_log")))
+            assertEquals(4L, table("nokey_log")["same"])
+            assertEquals(true, table("nokey_log")["matchAll"])
             assertEquals("targetMissing", table("only_src")["status"])
             val emp = table("emp")
             assertEquals(listOf(n("email")), emp["sourceOnlyColumns"])
@@ -1078,6 +1105,12 @@ abstract class RealDbTest(
             val empExcluded = (excluded["tables"] as List<Map<String, Any?>>).single { it["name"] == n("emp") }
             assertEquals(2L, empExcluded["different"])
             assertEquals(listOf(n("note")), empExcluded["excludedColumns"])
+            // 조건을 주면 두 쪽 모두 그 행만 읽는다: emp는 id 3까지 (2·3번이 다르다). 행 id는 firstId부터
+            val filtered = DataCompare.run(source, target, params + ("conditions" to mapOf(n("emp") to "id <= 3 -- 1~3")) + ("firstId" to 1000L))
+            val empFiltered = (filtered["tables"] as List<Map<String, Any?>>).single { it["name"] == n("emp") }
+            assertEquals(listOf(0L, 0L, 2L), listOf(empFiltered["sourceOnly"], empFiltered["targetOnly"], empFiltered["different"]), summary(empFiltered))
+            assertEquals("id <= 3 -- 1~3", empFiltered["where"])
+            assertTrue((empFiltered["rows"] as List<Map<String, Any?>>).all { (it["id"] as Long) >= 1000L })
             // 차이를 다 담지 않아도 개수는 정확하다
             val limited = DataCompare.run(source, target, params + ("maxRows" to 1))
             val codesLimited = (limited["tables"] as List<Map<String, Any?>>).single { it["name"] == n("codes") }
@@ -1108,6 +1141,201 @@ abstract class RealDbTest(
         } finally {
             target.close()
             source.close()
+            admin.close()
+        }
+    }
+
+    @Test
+    fun testDataFillsTablesWithRowsThatFitTheirKeys() {
+        val s = connect(autoCommit = false)
+        try {
+            fun plan(table: String) = s.testDataPlan(schema, n(table), "ko")
+            fun columns(plan: Map<String, Any?>) = plan["columns"] as List<Map<String, Any?>>
+            fun col(plan: Map<String, Any?>, name: String) = columns(plan).firstOrNull { it["name"] == n(name) } ?: fail("$name: ${columns(plan)}")
+            fun run(table: String, plan: Map<String, Any?>, mode: String, count: Int, seed: Long = 7, offset: Long = 0, total: Int = count) =
+                s.testData(
+                    mapOf(
+                        "schema" to schema, "table" to n(table), "locale" to "ko", "columns" to columns(plan), "seed" to seed,
+                        "mode" to mode, "count" to count, "offset" to offset, "total" to total,
+                    ),
+                )
+            fun count(table: String) = num(s.execute("SELECT COUNT(*) FROM ${n(table)}", 10, 0).let { (it["rows"] as List<List<Any?>>)[0][0] }).toLong()
+
+            val emp = plan("emp")
+            dump("testDataPlan emp", columns(emp).map { "${it["name"]} ${it["type"]} ${it["key"]} → ${it["generator"]} ${it["options"]}" })
+            assertEquals("sequence", col(emp, "emp_id")["generator"])
+            assertEquals("51", col(emp, "emp_id")["options"])
+            assertEquals("email", col(emp, "email")["generator"])
+            assertEquals(true, col(emp, "email")["unique"])
+            assertEquals("foreign", col(emp, "dept_id")["generator"])
+            assertEquals("foreign", col(emp, "mgr_id")["generator"])
+            assertEquals("name", col(emp, "emp_name")["generator"])
+            assertEquals("number", col(emp, "salary")["generator"])
+            assertEquals("date", col(emp, "hired_on")["generator"])
+            val orders = plan("orders")
+            assertEquals("list", col(orders, "status")["generator"])
+            assertEquals(setOf("NEW", "DONE", "CANCEL"), (col(orders, "status")["options"] as String).split(",").map { it.trim() }.toSet())
+            val items = plan("order_item")
+            assertEquals("sequence", col(items, "line_no")["generator"], "a composite key with a column that is not a foreign key")
+            val shipment = plan("shipment")
+            assertEquals("foreign", col(shipment, "order_id")["generator"])
+
+            // 미리보기는 넣을 행의 앞부분과 같다
+            val preview = run("emp", emp, "preview", 5, total = 300)
+            assertEquals(emptyList<Any>(), preview["errors"], preview.toString())
+            dump("testData preview emp", preview["rows"])
+            val names = (preview["rows"] as List<List<Any?>>).map { it[(preview["columns"] as List<*>).indexOf(n("emp_name"))] }
+            val empBefore = count("emp")
+            for (offset in listOf(0L, 200L)) {
+                val inserted = run("emp", emp, "insert", if (offset == 0L) 200 else 100, offset = offset, total = 300)
+                assertEquals(null, inserted["error"], inserted.toString())
+            }
+            assertEquals(empBefore + 300, count("emp"))
+            val stored = (s.execute("SELECT ${n("emp_name")} FROM ${n("emp")} WHERE ${n("emp_id")} BETWEEN 51 AND 55 ORDER BY ${n("emp_id")}", 10, 0)["rows"]
+                as List<List<Any?>>).map { it[0] }
+            assertEquals(names, stored)
+            assertEquals(300L, num(s.execute("SELECT COUNT(DISTINCT ${n("email")}) FROM ${n("emp")} WHERE ${n("emp_id")} > 50", 10, 0)
+                .let { (it["rows"] as List<List<Any?>>)[0][0] }).toLong())
+
+            for ((table, rows) in listOf("orders" to 400, "order_item" to 1000, "shipment" to 200)) {
+                val p = plan(table)
+                val before = count(table)
+                val result = run(table, p, "insert", rows)
+                assertEquals(null, result["error"], "$table: $result")
+                assertEquals(before + rows, count(table), table)
+            }
+
+            // 여러 자료형: 미리보기에 오류가 없고 넣을 수 있다
+            val types = plan("data_types")
+            dump("testDataPlan data_types", columns(types).map { "${it["name"]} ${it["type"]} → ${it["generator"]} ${it["options"]} ${it["note"] ?: ""}" })
+            val typePreview = run("data_types", types, "preview", 3)
+            dump("testData preview data_types", typePreview)
+            assertEquals(emptyList<Any>(), typePreview["errors"], typePreview.toString())
+            val typed = run("data_types", types, "insert", 50)
+            assertEquals(null, typed["error"], typed.toString())
+
+            // 스크립트: 그대로 실행된다
+            val dept = plan("dept")
+            val script = run("dept", dept, "script", 3, seed = 11)
+            val statements = script["statements"] as List<String>
+            dump("testData script dept", statements)
+            assertEquals(3, statements.size)
+            assertEquals(3, s.executeBatch(statements, true)["executed"], statements.joinToString("\n"))
+
+            // 설정이 틀리면 컬럼마다 알린다
+            val broken = columns(emp).map { if (it["name"] == n("salary")) it + ("options" to "1..9999999999") else it }
+            val wrong = s.testData(
+                mapOf("schema" to schema, "table" to n("emp"), "locale" to "en", "columns" to broken, "seed" to 1L, "mode" to "preview", "count" to 2, "total" to 2),
+            )
+            assertEquals(n("salary"), ((wrong["errors"] as List<Map<String, Any?>>).single())["column"], wrong.toString())
+        } finally {
+            runCatching { s.rollback() }
+            s.close()
+        }
+    }
+
+    @Test
+    fun usersAndPrivilegesWithGrantAndRevokeStatements() {
+        val admin = connect(autoCommit = true, admin = true)
+        val mysql = type == "mysql"
+        val maria = type == "mariadb"
+        val user = n("dbaro_priv_t")
+        val role = n("dbaro_priv_r")
+        val password = "Pw" + System.nanoTime() % 1_000_000 + "x"
+        val emp = if (catalogs) "`$database`.emp" else "$schema.${n("emp")}"
+        val dept = if (catalogs) "`$database`.dept" else "$schema.${n("dept")}"
+        val account = if (catalogs) "'$user'@'%'" else user
+        val roleName = if (mysql) "'$role'@'%'" else role
+        fun run(sql: String) = admin.execute(sql, 10, 0)
+        fun cleanup() {
+            when {
+                oracle -> listOf("DROP USER $user CASCADE", "DROP ROLE $role")
+                catalogs -> listOf("DROP USER IF EXISTS $account", "DROP ROLE IF EXISTS $roleName")
+                else -> listOf("DROP OWNED BY $user, $role", "DROP ROLE IF EXISTS $user", "DROP ROLE IF EXISTS $role")
+            }.forEach { runCatching { run(it) } }
+        }
+        cleanup()
+        try {
+            when {
+                oracle -> {
+                    run("CREATE USER $user IDENTIFIED BY \"$password\" DEFAULT TABLESPACE USERS QUOTA 10M ON USERS")
+                    run("CREATE ROLE $role")
+                    run("GRANT CREATE SESSION TO $user")
+                }
+                catalogs -> {
+                    run("CREATE USER $account IDENTIFIED BY '$password'")
+                    run("CREATE ROLE $roleName")
+                    run("GRANT PROCESS ON *.* TO $account")
+                }
+                else -> {
+                    run("CREATE ROLE $user LOGIN CREATEDB PASSWORD '$password'")
+                    run("CREATE ROLE $role")
+                    run("GRANT USAGE ON SCHEMA $schema TO $user")
+                }
+            }
+            run("GRANT $roleName TO $account WITH ADMIN OPTION")
+            run("GRANT SELECT ON $emp TO $roleName")
+            run("GRANT UPDATE (${n("salary")}) ON $emp TO $account")
+            run("GRANT SELECT ON $dept TO $account WITH GRANT OPTION")
+
+            // MySQL·MariaDB 앱 사용자는 mysql.user를 못 읽는다: 자기만
+            val viewer = if (catalogs) admin else session
+            if (catalogs) {
+                val mine = session.users()
+                assertEquals(false, mine["full"], mine.toString())
+                assertEquals(1, (mine["principals"] as List<*>).size, mine.toString())
+            }
+            val list = viewer.users()
+            val principals = list["principals"] as List<Map<String, Any?>>
+            dump("users", principals.filter { it["system"] != true }.map { "${it["kind"]} ${it["name"]} ${it["status"] ?: ""} ${it["attributes"] ?: ""}" })
+            val u = principals.firstOrNull { (if (catalogs) it["user"] else it["name"]) == user } ?: fail("$user: $principals")
+            assertEquals("user", u["kind"])
+            val r = principals.firstOrNull { (if (catalogs) it["user"] else it["name"]) == role } ?: fail("$role: $principals")
+            assertEquals("role", r["kind"])
+
+            val details = viewer.userDetails(user, if (catalogs) "%" else null, "user")
+            dump("userDetails", details)
+            val system = details["systemPrivileges"] as List<Map<String, Any?>>
+            val expectedSystem = when {
+                oracle -> "CREATE SESSION"
+                catalogs -> "PROCESS"
+                else -> "CREATEDB"
+            }
+            assertTrue(system.any { it["privilege"] == expectedSystem }, system.toString())
+            val roles = details["roles"] as List<Map<String, Any?>>
+            assertTrue(roles.any { it["role"].toString().startsWith(role) && it["admin"] == true }, roles.toString())
+            val objects = details["objectPrivileges"] as List<Map<String, Any?>>
+            val update = objects.firstOrNull { it["privilege"] == "UPDATE" && it["column"] == n("salary") } ?: fail(objects.toString())
+            assertEquals("COLUMN", update["objectType"])
+            val select = objects.firstOrNull { it["privilege"] == "SELECT" && it["object"] == n("dept") } ?: fail(objects.toString())
+            assertEquals(true, select["grantable"])
+            val script = details["script"] as String
+            assertTrue(script.contains("CREATE USER") || script.contains("CREATE ROLE"), script)
+            assertTrue(!script.contains(password), "the script must not show the password")
+            assertTrue(script.contains("change_me"), script)
+            if (oracle) assertTrue(script.contains("QUOTA 10M ON USERS"), script)
+
+            val roleDetails = viewer.userDetails(role, if (mysql) "%" else if (maria) "" else null, "role")
+            dump("userDetails role", roleDetails)
+            val members = roleDetails["members"] as List<Map<String, Any?>>
+            assertTrue(members.any { it["grantee"].toString().startsWith(user) }, members.toString())
+            assertTrue((roleDetails["objectPrivileges"] as List<Map<String, Any?>>).any { it["privilege"] == "SELECT" && it["object"] == n("emp") }, roleDetails.toString())
+
+            val grants = viewer.objectGrants(if (catalogs) database else schema, n("emp"))
+            dump("objectGrants emp", grants)
+            val onEmp = grants["grants"] as List<Map<String, Any?>>
+            assertTrue(onEmp.any { it["grantee"].toString().startsWith(role) && it["privilege"] == "SELECT" }, onEmp.toString())
+            assertTrue(onEmp.any { it["grantee"].toString().startsWith(user) && it["column"] == n("salary") }, onEmp.toString())
+
+            // 만든 REVOKE·GRANT는 그대로 실행된다
+            run(select["revoke"] as String)
+            val after = (viewer.userDetails(user, if (catalogs) "%" else null, "user")["objectPrivileges"] as List<Map<String, Any?>>)
+            assertTrue(after.none { it["privilege"] == "SELECT" && it["object"] == n("dept") }, after.toString())
+            run(select["grant"] as String)
+            run(update["revoke"] as String)
+            for (row in system.filter { it["privilege"] == expectedSystem }) run(row["revoke"] as String)
+        } finally {
+            cleanup()
             admin.close()
         }
     }

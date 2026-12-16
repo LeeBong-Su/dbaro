@@ -129,6 +129,12 @@ void DdlDiffView::setDialect(SqlDialect dialect)
     m_rightHighlighter->setDialect(dialect);
 }
 
+void DdlDiffView::setHighlighting(bool on)
+{
+    m_leftHighlighter->setDocument(on ? m_left->document() : nullptr);
+    m_rightHighlighter->setDocument(on ? m_right->document() : nullptr);
+}
+
 void DdlDiffView::setTitles(const QString &left, const QString &right)
 {
     m_leftTitle->setText(left);

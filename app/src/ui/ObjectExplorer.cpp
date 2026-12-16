@@ -626,6 +626,8 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Disconnect"), this, [this, connectionId] { disconnectProfile(connectionId); })
             ->setEnabled(m_metadata && m_metadata->isConnected(connectionId));
         menu.addSeparator();
+        menu.addAction(tr("Users and Privileges"), this, [this, connectionId] { emit usersRequested(connectionId); });
+        menu.addSeparator();
         menu.addAction(tr("Edit Connection..."), this, [this, connectionId] { emit editConnectionRequested(connectionId); });
         break;
     case SchemaKind:
@@ -669,8 +671,13 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
                            [this, connectionId, schema, name] { emit openObjectRequested(connectionId, schema, name); });
             menu.addAction(tr("Table Details"), this,
                            [this, connectionId, schema, name] { emit tableDetailsRequested(connectionId, schema, name); });
+            menu.addAction(tr("Privileges"), this,
+                           [this, connectionId, schema, name] { emit tablePrivilegesRequested(connectionId, schema, name); });
             menu.addAction(tr("Import Data..."), this,
                            [this, connectionId, schema, name] { emit importRequested(connectionId, schema, name); });
+            if (item->data(TypeRole).toString().contains(QLatin1String("TABLE"), Qt::CaseInsensitive))
+                menu.addAction(tr("Generate Test Data..."), this,
+                               [this, connectionId, schema, name] { emit testDataRequested(connectionId, schema, name); });
         }
         menu.addAction(tr("Show DDL"), this,
                        [this, connectionId, schema, name] { emit ddlRequested(connectionId, schema, name); });

@@ -1,6 +1,7 @@
 #include "ResultPanel.h"
 
 #include "BusyIndicator.h"
+#include "ChartPanel.h"
 #include "ExportDialog.h"
 #include "PlanView.h"
 #include "ResultModel.h"
@@ -231,6 +232,7 @@ ResultPanel::ResultPanel(QWidget *parent)
     m_plan->setObjectName(QStringLiteral("resultPlan"));
     m_plan->hide(); // 처음 Ctrl+E·Alt+X를 누를 때 탭으로 붙인다
     connect(m_plan, &PlanView::objectRequested, this, &ResultPanel::planObjectRequested);
+    connect(m_plan, &PlanView::compareRequested, this, &ResultPanel::planCompareRequested);
 
     // 오른쪽 위: 행 수와 걸린 시간
     // 탭 위젯의 모서리 위젯으로 넣으면 탭 줄 테두리가 그 자리에서 끊겨서, 탭 줄의 빈 오른쪽 끝에 얹는다.
@@ -291,6 +293,11 @@ void ResultPanel::createResultPage()
     m_recordAction->setCheckable(true);
     m_recordAction->setToolTip(tr("Show the current row as a list and the whole value of the current cell"));
     connect(m_recordAction, &QAction::toggled, this, &ResultPanel::setRecordViewVisible);
+    m_chartAction = m_toolbar->addAction(tr("Chart"));
+    m_chartAction->setObjectName(QStringLiteral("resultChart"));
+    m_chartAction->setCheckable(true);
+    m_chartAction->setToolTip(tr("Draw the rows as a chart (bar, line, pie ...). Filtering and sorting apply to the chart too"));
+    connect(m_chartAction, &QAction::toggled, this, &ResultPanel::setChartVisible);
     m_toolbar->addSeparator();
 
     m_editAction = m_toolbar->addAction(tr("Edit"));
@@ -345,8 +352,19 @@ void ResultPanel::createResultPage()
     m_side->addTab(m_value, tr("Value"));
     m_side->hide();
 
+    // 왼쪽: 표, 또는 Chart를 누르면 차트
+    m_chart = new ChartPanel(m_resultPage);
+    m_views = new QStackedWidget(m_resultPage);
+    m_views->addWidget(m_grid);
+    m_views->addWidget(m_chart);
+    m_chartTimer = new QTimer(this);
+    m_chartTimer->setSingleShot(true);
+    m_chartTimer->setInterval(80); // 행이 페이지마다 들어올 때 몰아서 다시 그린다
+    connect(m_chartTimer, &QTimer::timeout, this, &ResultPanel::refreshChart);
+    connect(m_chart, &ChartPanel::rowActivated, this, &ResultPanel::showRowFromChart);
+
     m_splitter = new QSplitter(Qt::Horizontal, m_resultPage);
-    m_splitter->addWidget(m_grid);
+    m_splitter->addWidget(m_views);
     m_splitter->addWidget(m_side);
     m_splitter->setStretchFactor(0, 3);
     m_splitter->setStretchFactor(1, 1);
@@ -366,6 +384,11 @@ void ResultPanel::createResultPage()
     for (auto signal : {&QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved})
         connect(m_proxy, signal, this, &ResultPanel::updateToolbar);
     connect(m_proxy, &QAbstractItemModel::modelReset, this, &ResultPanel::updateToolbar);
+    for (auto signal : {&QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved})
+        connect(m_proxy, signal, this, &ResultPanel::scheduleChart);
+    connect(m_proxy, &QAbstractItemModel::modelReset, this, &ResultPanel::scheduleChart);
+    connect(m_proxy, &QAbstractItemModel::layoutChanged, this, &ResultPanel::scheduleChart);
+    connect(m_proxy, &QAbstractItemModel::dataChanged, this, &ResultPanel::scheduleChart);
     updateToolbar();
 }
 
@@ -383,6 +406,10 @@ void ResultPanel::updateToolbar()
     m_fetchAllAction->setVisible(m_model->hasMore() || m_fetchAllPending);
     m_fetchAllAction->setEnabled(!m_fetchAllPending);
     m_editAction->setEnabled(hasResult);
+    // 편집은 표에서 한다: 편집 중에는 차트를 닫고 고를 수 없게
+    if ((editing || m_editWaiting) && isChartVisible())
+        setChartVisible(false);
+    m_chartAction->setEnabled(hasResult && !editing && !m_editWaiting);
     {
         QSignalBlocker blocker(m_editAction);
         m_editAction->setChecked(editing || m_editWaiting);
@@ -480,6 +507,68 @@ void ResultPanel::setRecordViewVisible(bool visible)
     if (visible && m_splitter->sizes().value(1) < 200)
         m_splitter->setSizes({qMax(200, m_splitter->width() - 340), 340});
     updateSidePanel();
+}
+
+void ResultPanel::setChartVisible(bool visible)
+{
+    if (visible && (m_model->isEditing() || m_editWaiting))
+        visible = false;
+    if (m_chartAction->isChecked() != visible) {
+        QSignalBlocker blocker(m_chartAction);
+        m_chartAction->setChecked(visible);
+    }
+    m_views->setCurrentWidget(visible ? static_cast<QWidget *>(m_chart) : m_grid);
+    if (visible)
+        refreshChart();
+}
+
+bool ResultPanel::isChartVisible() const
+{
+    return m_views && m_views->currentWidget() == m_chart;
+}
+
+void ResultPanel::scheduleChart()
+{
+    if (isChartVisible())
+        m_chartTimer->start();
+}
+
+void ResultPanel::refreshChart()
+{
+    m_chartTimer->stop();
+    if (isChartVisible())
+        m_chart->setTable(chartTable());
+}
+
+ResultChart::Table ResultPanel::chartTable() const
+{
+    ResultChart::Table table;
+    for (const ResultModel::Column &column : m_model->columns()) {
+        table.names.append(column.name);
+        table.numeric.append(column.numeric);
+    }
+    // 화면 순서(거르기·정렬 뒤)로. 차트가 그리는 만큼만 넘긴다
+    const int rows = m_proxy->rowCount();
+    const int limit = std::min(rows, ResultChart::rowLimit(ResultChart::Type::Line));
+    table.rows.reserve(limit);
+    const QList<QCborArray> &source = m_model->rows();
+    for (int r = 0; r < limit; ++r)
+        table.rows.append(source.at(m_proxy->mapToSource(m_proxy->index(r, 0)).row()));
+    table.totalRows = rows;
+    table.more = m_model->hasMore();
+    return table;
+}
+
+void ResultPanel::showRowFromChart(int row)
+{
+    setChartVisible(false);
+    const QModelIndex index = m_proxy->index(row, 0);
+    if (!index.isValid())
+        return;
+    m_grid->setCurrentIndex(index);
+    m_grid->selectRow(row);
+    m_grid->scrollTo(index, QAbstractItemView::PositionAtCenter);
+    m_grid->setFocus();
 }
 
 void ResultPanel::updateSidePanel()
@@ -820,6 +909,10 @@ void ResultPanel::startResult(const QCborArray &columns)
     m_editTable.clear();
     m_editKeys.clear();
     m_model->reset(columns);
+    QStringList names;
+    for (const ResultModel::Column &column : m_model->columns())
+        names.append(column.name);
+    m_chart->beginResult(names); // 같은 컬럼의 결과(다시 실행)면 고른 차트를 그대로
     m_grid->setEditTriggers(QAbstractItemView::NoEditTriggers);
     clearFilters();
     sortByColumn(-1, Qt::AscendingOrder);

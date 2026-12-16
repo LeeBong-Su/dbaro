@@ -33,10 +33,18 @@ qt_add_library(dbaro_lib STATIC
     src/core/ErdLayoutStore.h
     src/core/CapturedSql.cpp
     src/core/CapturedSql.h
+    src/core/MonitorTrend.cpp
+    src/core/MonitorTrend.h
+    src/core/PlanDiff.cpp
+    src/core/PlanDiff.h
+    src/core/PlanStore.cpp
+    src/core/PlanStore.h
     src/core/QueryHistory.cpp
     src/core/QueryHistory.h
     src/core/ResultEdits.cpp
     src/core/ResultEdits.h
+    src/core/ResultChart.cpp
+    src/core/ResultChart.h
     src/core/ResultExport.cpp
     src/core/ResultExport.h
     src/core/ScriptFolders.cpp
@@ -134,6 +142,10 @@ qt_add_library(dbaro_lib STATIC
     src/ui/MonitorTab.h
     src/ui/ErdView.cpp
     src/ui/ErdView.h
+    src/ui/MonitorTrendPanel.cpp
+    src/ui/MonitorTrendPanel.h
+    src/ui/PlanCompareTab.cpp
+    src/ui/PlanCompareTab.h
     src/ui/RenameDialog.cpp
     src/ui/RenameDialog.h
     src/ui/ReverseDialog.cpp
@@ -156,6 +168,10 @@ qt_add_library(dbaro_lib STATIC
     src/ui/QuerySession.h
     src/ui/QueryTab.cpp
     src/ui/QueryTab.h
+    src/ui/ChartPanel.cpp
+    src/ui/ChartPanel.h
+    src/ui/ChartView.cpp
+    src/ui/ChartView.h
     src/ui/ResultModel.cpp
     src/ui/ResultModel.h
     src/ui/ResultPanel.cpp
@@ -180,6 +196,10 @@ qt_add_library(dbaro_lib STATIC
     src/ui/SqlHighlighter.h
     src/ui/TableDetailTab.cpp
     src/ui/TableDetailTab.h
+    src/ui/TestDataDialog.cpp
+    src/ui/TestDataDialog.h
+    src/ui/UsersTab.cpp
+    src/ui/UsersTab.h
     src/ui/Theme.cpp
     src/ui/Theme.h
     src/ui/UiHelpers.h
@@ -347,6 +367,46 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_editor_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_editor_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_editor_tests COMMAND dbaro_editor_tests)
+
+        # 결과 차트: 값 읽기, 축·값 컬럼 고르기, 차트 데이터와 눈금, 결과 창의 차트 화면
+        qt_add_executable(dbaro_chart_tests
+            tests/ResultChartTest.cpp
+        )
+        target_link_libraries(dbaro_chart_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_chart_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_chart_tests COMMAND dbaro_chart_tests)
+
+        # 모니터 추이: 세션 목록에서 표본 만들기, 끊긴 자리·기간, 차트 데이터, 추이 화면, 실제 DB의 모니터 탭
+        qt_add_executable(dbaro_trend_tests
+            tests/MonitorTrendTest.cpp
+        )
+        target_link_libraries(dbaro_trend_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_trend_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_trend_tests COMMAND dbaro_trend_tests)
+
+        # 실행 계획 비교: 단계 맞대기, 값 견주기, 받아 둔 계획, 비교 탭, 실제 DB의 예상·실제·공유 풀 계획
+        qt_add_executable(dbaro_plan_compare_tests
+            tests/PlanCompareTest.cpp
+        )
+        target_link_libraries(dbaro_plan_compare_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_plan_compare_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_plan_compare_tests COMMAND dbaro_plan_compare_tests)
+
+        # 테스트 데이터 만들기: 대화 상자(방법·미리보기·설정 오류), 나눠 넣기, 스크립트 (실제 DB가 있으면)
+        qt_add_executable(dbaro_test_data_tests
+            tests/TestDataTest.cpp
+        )
+        target_link_libraries(dbaro_test_data_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_test_data_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_test_data_tests COMMAND dbaro_test_data_tests)
+
+        # 사용자·권한: GRANT 문장 만들기, 권한 주기 창, 사용자·권한 탭, 테이블 상세의 권한 (실제 DB가 있으면)
+        qt_add_executable(dbaro_users_tests
+            tests/UsersTest.cpp
+        )
+        target_link_libraries(dbaro_users_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_users_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_users_tests COMMAND dbaro_users_tests)
 
         # SQL 스니펫: 자리 표시, 저장·불러오기, 줄임말 + Tab으로 펼치기·자리 옮기기, 자동완성 목록, 관리 창
         qt_add_executable(dbaro_snippet_tests

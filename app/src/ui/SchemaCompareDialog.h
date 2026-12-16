@@ -4,6 +4,7 @@
 
 #include <QCborMap>
 #include <QDialog>
+#include <QMap>
 #include <QPointer>
 
 class MetadataService;
@@ -11,15 +12,17 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
 class QPushButton;
 class QSpinBox;
 class QTimer;
 
 // 스키마 비교 대상 고르기: 원본·대상 (연결, PostgreSQL은 데이터베이스, 스키마), 비교할 종류, 옵션, 뺄 이름.
-// 같은 DB 종류끼리만 비교한다 (Oracle·Tibero, PostgreSQL, MySQL·MariaDB). 스키마 목록은 탐색기와 같은 메타데이터 캐시에서 읽는다.
+// 스키마 비교는 같은 DB 종류끼리만 (Oracle·Tibero, PostgreSQL, MySQL·MariaDB). 스키마 목록은 탐색기와 같은 메타데이터 캐시에서 읽는다.
 // 원본 연결마다 마지막 대상을 기억한다.
-// Data 모드(데이터 비교)는 종류·옵션 대신 원본 스키마의 테이블 목록(체크), 뺄 컬럼, 테이블마다 담을 행 수를 고른다.
+// Data 모드(데이터 비교)는 종류·옵션 대신 원본 스키마의 테이블 목록(체크와 테이블마다 WHERE 조건), 뺄 컬럼, 테이블마다 담을 행 수를 고른다.
+// 데이터 비교는 DB 종류가 달라도 된다. 조건은 원본 연결·스키마·테이블마다 기억한다.
 class SchemaCompareDialog : public QDialog
 {
     Q_OBJECT
@@ -44,10 +47,12 @@ public:
     QCborMap options() const;
     QStringList exclude() const;
     // Data 모드
-    QStringList tables() const;         // 체크한 테이블 (원본 이름)
-    QStringList excludeColumns() const; // 비교하지 않을 컬럼 (LIKE 패턴)
-    int maxRows() const;                // 테이블마다 목록·스크립트에 담을 차이 행 수
-    QListWidget *tableList() const { return m_tables; }
+    QStringList tables() const;                // 체크한 테이블 (원본 이름)
+    QMap<QString, QString> conditions() const; // 체크한 테이블 중 조건이 있는 것: 테이블 → WHERE 조건 (두 쪽에)
+    QStringList excludeColumns() const;        // 비교하지 않을 컬럼 (LIKE 패턴)
+    int maxRows() const;                       // 테이블마다 목록·스크립트에 담을 차이 행 수
+    QTreeWidget *tableList() const { return m_tables; }
+    QTreeWidgetItem *addTable(const QString &name, bool checked, const QString &condition = {}); // 목록에 한 줄
     // Compare를 누를 수 없는 이유 (없으면 빈 값)
     QString problem() const { return m_problem; }
     QString warning() const;
@@ -91,7 +96,7 @@ private:
     QString m_problem;
 
     Mode m_mode = Mode::Schema;
-    QListWidget *m_tables = nullptr;
+    QTreeWidget *m_tables = nullptr;
     QLineEdit *m_tableFilter = nullptr;
     QLabel *m_tableCount = nullptr;
     QLineEdit *m_excludeColumns = nullptr;

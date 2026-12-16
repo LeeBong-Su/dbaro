@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QPointer>
 #include <QPushButton>
@@ -20,6 +21,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -111,13 +113,15 @@ void setValue(QTreeWidgetItem *item, int column, const QCborValue &value)
 } // namespace
 
 DataCompareTab::DataCompareTab(EngineClient *engine, const SchemaCompareSide &source, const SchemaCompareSide &target,
-                               const QStringList &tables, const QStringList &excludeColumns, int maxRows, QWidget *parent)
+                               const QStringList &tables, const QStringList &excludeColumns, int maxRows,
+                               const QMap<QString, QString> &conditions, QWidget *parent)
     : QWidget(parent)
     , m_sourceSide(source)
     , m_targetSide(target)
     , m_tableNames(tables)
     , m_excludeColumns(excludeColumns)
     , m_maxRows(maxRows)
+    , m_conditions(conditions)
 {
     setObjectName(QStringLiteral("dataCompareTab"));
     m_source = new QuerySession(engine, this);
@@ -180,6 +184,21 @@ DataCompareTab::DataCompareTab(EngineClient *engine, const SchemaCompareSide &so
     m_filter->addItem(tr("Different (update)"), int(RowFilter::Update));
     m_filter->addItem(tr("Only in target (delete)"), int(RowFilter::Delete));
     connect(m_filter, &QComboBox::activated, this, [this] { fillRows(); });
+    m_where = new QLineEdit(this);
+    m_where->setObjectName(QStringLiteral("dataCompareWhere"));
+    m_where->setClearButtonEnabled(true);
+    m_where->setPlaceholderText(tr("All rows (e.g. id > 1000)"));
+    m_where->setToolTip(tr("Compare only the rows of this table that meet the condition, on both sides. "
+                           "Press Enter or Apply to compare this table again."));
+    m_applyWhere = new QPushButton(tr("Apply"), this);
+    m_applyWhere->setObjectName(QStringLiteral("dataCompareApplyWhere"));
+    m_applyWhere->setToolTip(tr("Compare this table again with the condition"));
+    auto apply = [this] {
+        if (QTreeWidgetItem *item = m_tables->currentItem())
+            compareTable(item->text(0), m_where->text());
+    };
+    connect(m_applyWhere, &QPushButton::clicked, this, apply);
+    connect(m_where, &QLineEdit::returnPressed, this, apply);
     m_tableInfo = new QLabel(this);
     m_tableInfo->setObjectName(QStringLiteral("dataCompareTableInfo"));
     m_tableInfo->setWordWrap(true);
@@ -207,7 +226,10 @@ DataCompareTab::DataCompareTab(EngineClient *engine, const SchemaCompareSide &so
     auto *rowsBar = new QHBoxLayout;
     rowsBar->addWidget(new QLabel(tr("Show:"), rowsPane));
     rowsBar->addWidget(m_filter);
-    rowsBar->addStretch();
+    rowsBar->addSpacing(12);
+    rowsBar->addWidget(new QLabel(QStringLiteral("WHERE"), rowsPane));
+    rowsBar->addWidget(m_where, 1);
+    rowsBar->addWidget(m_applyWhere);
     rowsLayout->addLayout(rowsBar);
     rowsLayout->addWidget(m_tableInfo);
     rowsLayout->addWidget(m_rows, 1);
@@ -311,6 +333,42 @@ void DataCompareTab::connectBoth(std::function<void()> work, std::function<void(
     }
 }
 
+void DataCompareTab::finishLoading()
+{
+    m_loading = false;
+    m_busy->stop();
+    m_refresh->setEnabled(true);
+    m_scriptButton->setEnabled(m_loaded && !m_selected.isEmpty());
+    updateWhere();
+}
+
+void DataCompareTab::setCondition(const QString &name, const QString &condition)
+{
+    for (auto it = m_conditions.begin(); it != m_conditions.end();) {
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            it = m_conditions.erase(it);
+        else
+            ++it;
+    }
+    if (!condition.trimmed().isEmpty())
+        m_conditions.insert(name, condition.trimmed());
+}
+
+QCborMap DataCompareTab::compareParams() const
+{
+    QCborMap params;
+    params.insert(QStringLiteral("schema"), m_sourceSide.schema);
+    params.insert(QStringLiteral("targetSchema"), m_targetSide.schema);
+    params.insert(QStringLiteral("targetSessionId"), m_target->sessionId());
+    params.insert(QStringLiteral("excludeColumns"), QCborArray::fromStringList(m_excludeColumns));
+    params.insert(QStringLiteral("maxRows"), m_maxRows);
+    QCborMap conditions;
+    for (auto it = m_conditions.cbegin(); it != m_conditions.cend(); ++it)
+        conditions.insert(it.key(), it.value());
+    params.insert(QStringLiteral("conditions"), conditions);
+    return params;
+}
+
 void DataCompareTab::refresh()
 {
     if (m_loading)
@@ -318,6 +376,7 @@ void DataCompareTab::refresh()
     m_loading = true;
     m_refresh->setEnabled(false);
     m_scriptButton->setEnabled(false);
+    updateWhere();
     setStatus(QString());
     m_busy->start(tr("Comparing rows"), QStringLiteral("%1 → %2").arg(m_sourceSide.label(), m_targetSide.label()), true);
     QPointer<DataCompareTab> self(this);
@@ -327,40 +386,109 @@ void DataCompareTab::refresh()
     }, [self] {
         if (!self)
             return;
-        self->m_loading = false;
-        self->m_busy->stop();
-        self->m_refresh->setEnabled(true);
+        self->finishLoading();
         self->m_summary->setText(tr("Could not connect."));
     });
 }
 
 void DataCompareTab::compare()
 {
-    QCborMap params;
-    params.insert(QStringLiteral("schema"), m_sourceSide.schema);
-    params.insert(QStringLiteral("targetSchema"), m_targetSide.schema);
-    params.insert(QStringLiteral("targetSessionId"), m_target->sessionId());
+    QCborMap params = compareParams();
     params.insert(QStringLiteral("tables"), QCborArray::fromStringList(m_tableNames));
-    params.insert(QStringLiteral("excludeColumns"), QCborArray::fromStringList(m_excludeColumns));
-    params.insert(QStringLiteral("maxRows"), m_maxRows);
     QPointer<DataCompareTab> self(this);
     m_source->call(QStringLiteral("dataCompare"), params, [self](const QCborMap &result, const EngineError &error) {
         if (!self)
             return;
+        if (error.isError()) {
+            self->finishLoading();
+            self->m_summary->setText(tr("Could not compare the data."));
+            self->setStatus(error.message, true);
+            return;
+        }
         self->m_loading = false;
         self->m_busy->stop();
         self->m_refresh->setEnabled(true);
-        if (error.isError()) {
-            self->m_summary->setText(tr("Could not compare the data."));
-            self->setStatus(error.message, true);
-            self->m_scriptButton->setEnabled(self->m_loaded && !self->m_selected.isEmpty());
-            return;
-        }
         // 멈춰도 그때까지 비교한 테이블은 보인다
         self->showResult(result);
         if (result.value(QStringLiteral("cancelled")).toBool())
             self->setStatus(tr("Cancelled"));
     });
+}
+
+void DataCompareTab::compareTable(const QString &name, const QString &condition)
+{
+    if (m_loading || !m_loaded)
+        return;
+    const QMap<QString, QString> previous = m_conditions;
+    setCondition(name, condition);
+    m_loading = true;
+    m_refresh->setEnabled(false);
+    m_scriptButton->setEnabled(false);
+    updateWhere();
+    setStatus(QString());
+    m_busy->start(tr("Comparing rows"), name, true);
+    QPointer<DataCompareTab> self(this);
+    connectBoth([self, name, previous] {
+        if (self)
+            self->compareOne(name, previous);
+    }, [self, previous] {
+        if (!self)
+            return;
+        self->m_conditions = previous;
+        self->finishLoading();
+        self->setStatus(tr("Could not connect."), true);
+    });
+}
+
+void DataCompareTab::compareOne(const QString &name, const QMap<QString, QString> &previous)
+{
+    QCborMap params = compareParams();
+    params.insert(QStringLiteral("tables"), QCborArray{name});
+    params.insert(QStringLiteral("firstId"), m_nextId);
+    QPointer<DataCompareTab> self(this);
+    m_source->call(QStringLiteral("dataCompare"), params, [self, name, previous](const QCborMap &result, const EngineError &error) {
+        if (!self)
+            return;
+        const QCborArray tables = result.value(QStringLiteral("tables")).toArray();
+        int index = -1;
+        for (int i = 0; i < self->m_tableResults.size(); ++i) {
+            if (str(self->m_tableResults.at(i).toMap(), "name").compare(name, Qt::CaseInsensitive) == 0)
+                index = i;
+        }
+        if (error.isError() || tables.isEmpty() || index < 0) {
+            // 조건을 받지 않으면(;·괄호) 앞의 조건으로 되돌린다
+            self->m_conditions = previous;
+            self->finishLoading();
+            self->setStatus(error.isError() ? error.message : tr("Could not compare the data."), true);
+            return;
+        }
+        QCborMap fresh = tables.first().toMap();
+        fresh.insert(QStringLiteral("order"), self->m_tableResults.at(index).toMap().value(QStringLiteral("order")));
+        for (qint64 id : self->rowIds(index))
+            self->m_selected.remove(id);
+        QCborMap partial;
+        partial.insert(QStringLiteral("tables"), QCborArray{fresh});
+        self->m_selected.unite(DataSync::defaultSelection(partial));
+        self->m_tableResults[index] = fresh;
+        self->m_result.insert(QStringLiteral("tables"), self->m_tableResults);
+        for (const QCborValue &row : fresh.value(QStringLiteral("rows")).toArray())
+            self->m_nextId = std::max(self->m_nextId, row.toMap().value(QStringLiteral("id")).toInteger() + 1);
+        self->finishLoading();
+        self->rebuildTables(str(fresh, "name"));
+        self->updateSummary();
+        const qint64 elapsed = num(result, "elapsedMs");
+        self->setStatus(tr("Compared %1 in %2 s").arg(str(fresh, "name"), QLocale().toString(elapsed / 1000.0, 'f', 1)));
+    });
+}
+
+void DataCompareTab::updateWhere()
+{
+    const int index = m_shownTable;
+    const QCborMap table = index >= 0 && index < m_tableResults.size() ? m_tableResults.at(index).toMap() : QCborMap();
+    const QString status = str(table, "status");
+    const bool can = m_loaded && !m_loading && index >= 0 && status != QLatin1String("sourceMissing") && status != QLatin1String("targetMissing");
+    m_where->setEnabled(can);
+    m_applyWhere->setEnabled(can);
 }
 
 void DataCompareTab::showResult(const QCborMap &result)
@@ -369,6 +497,11 @@ void DataCompareTab::showResult(const QCborMap &result)
     m_tableResults = result.value(QStringLiteral("tables")).toArray();
     m_loaded = true;
     m_selected = DataSync::defaultSelection(result);
+    m_nextId = 0;
+    for (const QCborValue &table : std::as_const(m_tableResults)) {
+        for (const QCborValue &row : table.toMap().value(QStringLiteral("rows")).toArray())
+            m_nextId = std::max(m_nextId, row.toMap().value(QStringLiteral("id")).toInteger() + 1);
+    }
 
     QStringList notes;
     for (const QCborValue &note : result.value(QStringLiteral("notes")).toArray())
@@ -382,7 +515,7 @@ void DataCompareTab::showResult(const QCborMap &result)
     updateSummary();
 }
 
-void DataCompareTab::rebuildTables()
+void DataCompareTab::rebuildTables(const QString &keep)
 {
     m_updating = true;
     m_tables->clear();
@@ -396,10 +529,12 @@ void DataCompareTab::rebuildTables()
         item->setData(0, kIndexRole, i);
         item->setIcon(0, Icons::get(QStringLiteral("table")));
         item->setText(0, str(table, "name"));
-        item->setToolTip(0, str(table, "name"));
-        item->setText(1, statusLabel(status));
+        const QString where = str(table, "where");
+        item->setToolTip(0, where.isEmpty() ? str(table, "name") : QStringLiteral("%1\nWHERE %2").arg(str(table, "name"), where));
+        // 조건으로 거른 테이블은 결과에 표시한다
+        item->setText(1, where.isEmpty() ? statusLabel(status) : tr("%1 (filtered)").arg(statusLabel(status)));
         const QString message = str(table, "message");
-        item->setToolTip(1, message.isEmpty() ? statusLabel(status) : message);
+        item->setToolTip(1, message.isEmpty() ? (where.isEmpty() ? statusLabel(status) : QStringLiteral("WHERE ") + where) : message);
         item->setText(2, countText(table, "sourceRows"));
         item->setText(3, countText(table, "targetRows"));
         item->setText(4, countText(table, "sourceOnly"));
@@ -426,6 +561,14 @@ void DataCompareTab::rebuildTables()
     m_tables->resizeColumnToContents(0);
     m_tables->setColumnWidth(0, qBound(120, m_tables->columnWidth(0) + 8, 280));
     updateChecks();
+    if (!keep.isEmpty()) {
+        for (int i = 0; i < m_tables->topLevelItemCount(); ++i) {
+            if (m_tables->topLevelItem(i)->text(0).compare(keep, Qt::CaseInsensitive) == 0) {
+                m_tables->setCurrentItem(m_tables->topLevelItem(i));
+                return;
+            }
+        }
+    }
     if (QTreeWidgetItem *pick = firstDifferent ? firstDifferent : first)
         m_tables->setCurrentItem(pick);
     else
@@ -468,20 +611,34 @@ void DataCompareTab::showTable(int index)
 {
     m_shownTable = index;
     m_detail->clear();
+    updateWhere();
     if (index < 0 || index >= m_tableResults.size()) {
+        m_where->clear();
         m_tableInfo->setText(m_tableResults.isEmpty() && m_loaded ? tr("No tables to compare.") : QString());
         m_rows->clear();
+        m_rows->setColumnCount(1);
         m_rows->setHeaderLabels({tr("Change")});
         return;
     }
     const QCborMap table = m_tableResults.at(index).toMap();
     const QString status = str(table, "status");
+    QString where = str(table, "where");
+    if (where.isEmpty()) {
+        for (auto it = m_conditions.cbegin(); it != m_conditions.cend(); ++it) {
+            if (it.key().compare(str(table, "name"), Qt::CaseInsensitive) == 0)
+                where = it.value();
+        }
+    }
+    m_where->setText(where);
 
     // 키·컬럼 정보와 알릴 것
     QStringList lines;
     const QString message = str(table, "message");
     if (!message.isEmpty())
         lines << message;
+    if (table.value(QStringLiteral("matchAll")).toBool())
+        lines << tr("No key: rows are matched by all their columns. A changed row shows as a Delete and an Insert "
+                    "(select both), and each DELETE removes one row.");
     auto names = [&](const char *key) {
         QStringList list;
         for (const QCborValue &value : table.value(QLatin1String(key)).toArray())
@@ -502,6 +659,8 @@ void DataCompareTab::showTable(int index)
         facts << tr("Not compared: %1").arg(skipped.join(QStringLiteral(", ")));
     if (const QStringList excluded = names("excludedColumns"); !excluded.isEmpty())
         facts << tr("Left out: %1").arg(excluded.join(QStringLiteral(", ")));
+    if (const QStringList unmatched = names("unmatchedColumns"); !unmatched.isEmpty())
+        facts << tr("Not compared without a key (cannot be sorted): %1").arg(unmatched.join(QStringLiteral(", ")));
     if (const QStringList only = names("sourceOnlyColumns"); !only.isEmpty())
         facts << tr("Columns only in source: %1").arg(only.join(QStringLiteral(", ")));
     if (const QStringList only = names("targetOnlyColumns"); !only.isEmpty())
@@ -519,6 +678,8 @@ void DataCompareTab::showTable(int index)
     QStringList headers{tr("Change")};
     for (const QCborValue &value : table.value(QStringLiteral("columns")).toArray())
         headers << value.toMap().value(QStringLiteral("name")).toString();
+    // setHeaderLabels는 컬럼 수를 늘리기만 한다: 컬럼이 적은 테이블로 바꾸면 앞 테이블의 머리글이 남는다
+    m_rows->setColumnCount(int(headers.size()));
     m_rows->setHeaderLabels(headers);
     fillRows();
 }

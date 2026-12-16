@@ -25,8 +25,9 @@ namespace {
 
 constexpr int kObjectRole = Qt::UserRole + 1; // 줄 첫 칸: 단계가 읽는 객체 (QCborMap)
 
-// 숫자 컬럼은 오른쪽 정렬
-bool isNumericColumn(const QString &name)
+} // namespace
+
+bool PlanView::isNumericColumn(const QString &name)
 {
     static const QStringList numeric{
         QStringLiteral("Rows"),     QStringLiteral("Bytes"),       QStringLiteral("Cost"),        QStringLiteral("Width"),
@@ -38,6 +39,8 @@ bool isNumericColumn(const QString &name)
     };
     return numeric.contains(name);
 }
+
+namespace {
 
 // 1.50 ms, 125.3 ms, 2.41 s
 QString formatMilliseconds(double ms)
@@ -69,6 +72,12 @@ PlanView::PlanView(QWidget *parent)
         group->addButton(button);
     }
     m_treeButton->setChecked(true);
+    m_compareButton = new QToolButton(this);
+    m_compareButton->setObjectName(QStringLiteral("planCompare"));
+    m_compareButton->setText(tr("Compare..."));
+    m_compareButton->setToolTip(tr("Compare this plan with another one side by side (an earlier plan, or one from another tab or connection)"));
+    m_compareButton->setAutoRaise(true);
+    connect(m_compareButton, &QToolButton::clicked, this, &PlanView::compareRequested);
     connect(m_treeButton, &QToolButton::clicked, this, [this] { showTree(true); });
     connect(m_textButton, &QToolButton::clicked, this, [this] { showTree(false); });
 
@@ -117,6 +126,7 @@ PlanView::PlanView(QWidget *parent)
     header->setContentsMargins(8, 4, 8, 4);
     header->setSpacing(4);
     header->addWidget(m_title, 1);
+    header->addWidget(m_compareButton);
     header->addWidget(m_treeButton);
     header->addWidget(m_textButton);
 
@@ -137,6 +147,7 @@ void PlanView::clear()
     m_actual = false;
     m_treeButton->setVisible(false);
     m_textButton->setVisible(false);
+    m_compareButton->setVisible(false);
     showTree(true);
 }
 
@@ -226,6 +237,7 @@ void PlanView::setPlan(const QCborMap &plan)
     const bool hasText = !text.isEmpty();
     m_treeButton->setVisible(hasTree && hasText);
     m_textButton->setVisible(hasTree && hasText);
+    m_compareButton->setVisible(hasTree || hasText);
     if (!m_actual) {
         m_title->setText(hasTree ? tr("Estimated plan: %n step(s)", nullptr, int(nodes.size())) : tr("Estimated plan"));
     } else {

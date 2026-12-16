@@ -21,6 +21,7 @@ public:
     explicit DdlDiffView(QWidget *parent = nullptr);
 
     void setDialect(SqlDialect dialect);
+    void setHighlighting(bool on); // SQL 색칠 (계획 글처럼 SQL이 아닌 글은 끈다)
     void setTitles(const QString &left, const QString &right);
     // 한쪽이 비면 (그쪽에 없는 객체) 다른 쪽만 보인다
     void setTexts(const QString &left, const QString &right, bool ignoreWhitespace = true);

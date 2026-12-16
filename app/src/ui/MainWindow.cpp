@@ -15,6 +15,7 @@
 #include "HistoryDialog.h"
 #include "ImportDialog.h"
 #include "MonitorTab.h"
+#include "PlanCompareTab.h"
 #include "AiPanel.h"
 #include "AiSettingsDialog.h"
 #include "ClaudeCodeDialog.h"
@@ -28,6 +29,8 @@
 #include "SchemaCompareTab.h"
 #include "SnippetDialog.h"
 #include "TableDetailTab.h"
+#include "UsersTab.h"
+#include "TestDataDialog.h"
 #include "Icons.h"
 #include "Language.h"
 #include "ObjectExplorer.h"
@@ -47,6 +50,7 @@
 #include "core/TextFile.h"
 #include "ipc/EngineClient.h"
 
+#include <QUuid>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -337,6 +341,9 @@ void MainWindow::createActions()
     m_spaceUsageAction = new QAction(tr("Space Usage"), this);
     m_spaceUsageAction->setToolTip(tr("Tablespaces, database sizes and the largest tables"));
     connect(m_spaceUsageAction, &QAction::triggered, this, [this] { openMonitor(int(MonitorTab::Page::Space)); });
+    m_usersAction = new QAction(tr("Users and Privileges"), this);
+    m_usersAction->setToolTip(tr("Users and roles with their privileges, and GRANT and REVOKE statements to change them"));
+    connect(m_usersAction, &QAction::triggered, this, [this] { openUsers(); });
 
     m_scriptFoldersAction = new QAction(tr("Script Folders..."), this);
     m_scriptFoldersAction->setToolTip(tr("Folders the CLI's @name looks in, one per DBMS"));
@@ -471,6 +478,18 @@ void MainWindow::createActions()
         m_explainActualAction->shortcut()));
     connect(m_explainActualAction, &QAction::triggered, this, [this] { explainCurrent(true); });
 
+    m_comparePlansAction = new QAction(tr("Compare Plans"), this);
+    m_comparePlansAction->setToolTip(
+        tr("Compare two execution plans side by side: plans from Ctrl+E and Alt+X in any tab or window, or from Top SQL"));
+    connect(m_comparePlansAction, &QAction::triggered, this, [this] {
+        QueryTab *tab = currentQueryTab();
+        if (tab && comparePlanOf(tab))
+            return;
+        PlanStore *store = m_app->plans();
+        const int latest = store->latest();
+        openPlanCompare(store->previous(latest), latest);
+    });
+
     m_historyAction = new QAction(tr("Execution History..."), this);
     m_historyAction->setShortcuts({QKeySequence(Qt::Key_F8), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_E)});
     m_historyAction->setToolTip(withShortcut(tr("Search the statements you ran and put one back in the editor"),
@@ -565,8 +584,16 @@ void MainWindow::createDocks()
             [this](const QString &id, const QString &schema, const QString &name) {
                 openTableDetails(id, schema, name, true, true);
             });
+    connect(m_explorer, &ObjectExplorer::tablePrivilegesRequested, this,
+            [this](const QString &id, const QString &schema, const QString &name) {
+                if (TableDetailTab *detail = openTableDetails(id, schema, name, true, true))
+                    detail->showGrants();
+            });
+    connect(m_explorer, &ObjectExplorer::usersRequested, this, [this] { openUsers(); });
     connect(m_explorer, &ObjectExplorer::importRequested, this,
             [this](const QString &id, const QString &schema, const QString &name) { importData(id, schema, name); });
+    connect(m_explorer, &ObjectExplorer::testDataRequested, this,
+            [this](const QString &id, const QString &schema, const QString &name) { generateTestData(id, schema, name); });
     connect(m_explorer, &ObjectExplorer::reverseEngineerRequested, this,
             [this](const QString &id, const QString &schema) { openReverseEngineering(id, schema); });
     connect(m_explorer, &ObjectExplorer::compareSchemaRequested, this,
@@ -710,6 +737,7 @@ void MainWindow::createMenus()
     databaseMenu->addAction(m_lockMonitorAction);
     databaseMenu->addAction(m_topSqlAction);
     databaseMenu->addAction(m_spaceUsageAction);
+    databaseMenu->addAction(m_usersAction);
     databaseMenu->addSeparator();
     databaseMenu->addAction(m_reverseAction);
     databaseMenu->addAction(m_schemaCompareAction);
@@ -725,6 +753,7 @@ void MainWindow::createMenus()
     queryMenu->addAction(m_executeScriptAction);
     queryMenu->addAction(m_explainAction);
     queryMenu->addAction(m_explainActualAction);
+    queryMenu->addAction(m_comparePlansAction);
     queryMenu->addAction(m_ddlAction);
     queryMenu->addAction(m_historyAction);
     queryMenu->addAction(m_exportAction);
@@ -1367,7 +1396,8 @@ DataCompareTab *MainWindow::openDataCompare(const QString &metadataId, const QSt
     if (!compareSide(dialog.source(), &source) || !compareSide(dialog.target(), &target))
         return nullptr;
 
-    auto *tab = new DataCompareTab(m_app->engine(), source, target, dialog.tables(), dialog.excludeColumns(), dialog.maxRows(), m_tabs);
+    auto *tab = new DataCompareTab(m_app->engine(), source, target, dialog.tables(), dialog.excludeColumns(), dialog.maxRows(),
+                                   dialog.conditions(), m_tabs);
     connect(tab, &DataCompareTab::openSqlRequested, this, &MainWindow::openCompareScript);
     const QStringList chosen = dialog.tables();
     const QString name = chosen.size() == 1 ? chosen.first() : source.schema;
@@ -1376,6 +1406,39 @@ DataCompareTab *MainWindow::openDataCompare(const QString &metadataId, const QSt
     m_tabs->setCurrentIndex(index);
     tab->start();
     return tab;
+}
+
+PlanCompareTab *MainWindow::openPlanCompare(int left, int right)
+{
+    PlanCompareTab *tab = nullptr;
+    for (int i = 0; i < m_tabs->count() && !tab; ++i)
+        tab = qobject_cast<PlanCompareTab *>(m_tabs->widget(i));
+    if (!tab) {
+        tab = new PlanCompareTab(m_app->plans(), m_tabs);
+        const int index = m_tabs->addTab(tab, Icons::get(QStringLiteral("explain")), tr("Plan Compare"));
+        m_tabs->setTabToolTip(index, tr("Execution plans side by side"));
+    }
+    tab->setPlans(left, right);
+    m_tabs->setCurrentWidget(tab);
+    return tab;
+}
+
+PlanCompareTab *MainWindow::comparePlanOf(QueryTab *tab)
+{
+    PlanStore *store = m_app->plans();
+    const QString origin = tab ? tab->property("planOrigin").toString() : QString();
+    const int right = origin.isEmpty() ? 0 : store->latest(origin);
+    if (!right)
+        return nullptr;
+    int left = 0;
+    for (int i = 0; i < m_tabs->count() && !left; ++i) {
+        if (auto *existing = qobject_cast<PlanCompareTab *>(m_tabs->widget(i))) {
+            const PlanEntry *chosen = store->find(existing->leftId());
+            if (chosen && chosen->origin == origin && chosen->id != right)
+                left = chosen->id;
+        }
+    }
+    return openPlanCompare(left ? left : store->previous(right), right);
 }
 
 MonitorTab *MainWindow::openMonitor(int page)
@@ -1398,6 +1461,12 @@ MonitorTab *MainWindow::openMonitor(int page)
     const ConnectSpec spec = m_app->connectSpec(target, password, true);
 
     auto *monitor = new MonitorTab(m_app->engine(), target, m_tabs);
+    // Top SQL: 한 SQL_ID의 공유 풀 계획들을 받아 두고, 가장 오래전에 쓴 계획(A)과 가장 최근에 쓴 계획(B)을 견준다
+    connect(monitor, &MonitorTab::comparePlansRequested, this, [this, name = profile->name](const QCborMap &statement, const QCborArray &plans) {
+        const auto [left, right] = m_app->plans()->addCursorPlans(name, statement, plans);
+        if (left && right)
+            openPlanCompare(left, right);
+    });
     connect(monitor, &MonitorTab::openSqlRequested, this, [this](const QString &sql) {
         QueryTab *tab = addQueryTab();
         tab->editor()->setPlainText(sql.trimmed().endsWith(u';') ? sql.trimmed() : sql.trimmed() + u';');
@@ -1435,6 +1504,38 @@ MonitorTab *MainWindow::openMonitor(int page)
     monitor->showPage(MonitorTab::Page(page));
     monitor->start(spec);
     return monitor;
+}
+
+UsersTab *MainWindow::openUsers(const QString &select)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<UsersTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!select.isEmpty())
+                existing->selectPrincipal(select);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    // 지금 보고 있는 DB로 (PostgreSQL의 스키마·테이블 권한은 그 DB 것). 읽기만 하는 자동 커밋 세션이다.
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    auto *users = new UsersTab(m_app->engine(), target, m_tabs);
+    connect(users, &UsersTab::openSqlRequested, this, [this, database = target.database](const QString &sql, const QString &title) {
+        openSqlTab(sql, title, database);
+    });
+    if (!select.isEmpty()) {
+        connect(users, &UsersTab::loaded, users, [users, select] { users->selectPrincipal(select); }, Qt::SingleShotConnection);
+    }
+    const int index = m_tabs->addTab(users, Icons::get(QStringLiteral("connections")), tr("Users"));
+    m_tabs->setTabToolTip(index, tr("Users, roles and privileges of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    users->start(m_app->connectSpec(target, password, true));
+    return users;
 }
 
 ConsoleTab *MainWindow::openConsole()
@@ -1555,6 +1656,24 @@ QueryTab *MainWindow::addQueryTabOn(const QString &database)
             [this, tab](const QString &database) { switchDatabase(tab, database); });
     connect(tab->resultPanel(), &ResultPanel::planObjectRequested, this,
             [this, tab](const QCborMap &object) { showPlanObject(tab, object); });
+    connect(tab->resultPanel(), &ResultPanel::planCompareRequested, this, [this, tab] { comparePlanOf(tab); });
+    // 받은 계획은 계획 비교에 쓰도록 모아 둔다 (앱 전체, 다른 창의 계획과도 견줄 수 있다)
+    connect(tab->session(), &QuerySession::planReceived, this, [this, tab](const QCborMap &plan) {
+        PlanEntry entry;
+        if (const ConnectionProfile *p = profile())
+            entry.connection = p->name;
+        entry.schema = tab->currentSchema();
+        if (!tab->database().isEmpty() && tab->database() != entry.schema)
+            entry.schema = entry.schema.isEmpty() ? tab->database() : tab->database() + u'.' + entry.schema;
+        entry.sql = plan.value(QStringLiteral("sql")).toString();
+        entry.origin = tab->property("planOrigin").toString();
+        if (entry.origin.isEmpty()) {
+            entry.origin = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            tab->setProperty("planOrigin", entry.origin);
+        }
+        entry.plan = plan;
+        m_app->plans()->add(entry);
+    });
     connect(tab->resultPanel(), &ResultPanel::exportFinished, this,
             [this](const QString &message) { statusBar()->showMessage(message, 10000); });
     connect(tab->session(), &QuerySession::statementFinished, this,
@@ -2067,11 +2186,11 @@ void MainWindow::showTableDetailsAtCursor()
     openTableDetails(tab->metadataId(), name->schema, name->name, name->schemaQuoted, name->nameQuoted, tab->currentSchema());
 }
 
-void MainWindow::openTableDetails(const QString &metadataId, const QString &schema, const QString &name, bool schemaQuoted,
-                                  bool nameQuoted, const QString &currentSchema)
+TableDetailTab *MainWindow::openTableDetails(const QString &metadataId, const QString &schema, const QString &name,
+                                             bool schemaQuoted, bool nameQuoted, const QString &currentSchema)
 {
     if (!profile() || Db::baseProfileId(metadataId) != m_connectionId)
-        return;
+        return nullptr;
     const QString key = (schema.isEmpty() ? QString() : schema + u'.') + name;
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (auto *existing = qobject_cast<TableDetailTab *>(m_tabs->widget(i));
@@ -2079,7 +2198,7 @@ void MainWindow::openTableDetails(const QString &metadataId, const QString &sche
             && existing->property("dbaroDetailKey").toString().compare(key, Qt::CaseInsensitive) == 0) {
             m_tabs->setCurrentIndex(i);
             existing->refresh();
-            return;
+            return existing;
         }
     }
     auto *detail = new TableDetailTab(m_app->metadata(), metadataId, schema, name, schemaQuoted, nameQuoted,
@@ -2100,6 +2219,10 @@ void MainWindow::openTableDetails(const QString &metadataId, const QString &sche
             [this, metadataId](const QString &s, const QString &n) { openObject(metadataId, s, n); });
     connect(detail, &TableDetailTab::importRequested, this,
             [this, metadataId](const QString &s, const QString &n) { importData(metadataId, s, n); });
+    connect(detail, &TableDetailTab::openSqlRequested, this, [this, metadataId](const QString &sql, const QString &title) {
+        openSqlTab(sql, title, Db::databaseOf(metadataId));
+    });
+    return detail;
 }
 
 void MainWindow::importData(const QString &metadataId, const QString &schema, const QString &table)
@@ -2226,6 +2349,156 @@ void MainWindow::runImport(QueryTab *tab, const QStringList &statements, bool st
         };
         (*step)();
     });
+}
+
+void MainWindow::generateTestData(const QString &metadataId, const QString &schema, const QString &table)
+{
+    const ConnectionProfile *p = profile();
+    if (!p || Db::baseProfileId(metadataId) != m_connectionId)
+        return;
+    QueryTab *tab = queryTabFor(metadataId); // 테이블이 있는 DB의 탭
+    if (tab->session()->isBusy()) {
+        QMessageBox::information(this, tr("Generate Test Data"), tr("The tab is busy. Try again when the current statement finishes."));
+        return;
+    }
+    QPointer<QueryTab> guard(tab);
+    withConnectedSession(tab, [this, guard, metadataId, schema, table] {
+        if (!guard)
+            return;
+        TestDataDialog dialog(guard->session(), schema, table, this);
+        dialog.start();
+        if (dialog.exec() != QDialog::Accepted || !guard || dialog.action() == TestDataDialog::Action::None)
+            return;
+        const QString target = dialog.targetDisplay();
+        if (dialog.action() == TestDataDialog::Action::Insert) {
+            runTestData(guard, dialog.params(QStringLiteral("insert"), 0, 0), dialog.rowCount(), target);
+            return;
+        }
+        // 스크립트: 실행하지 않고 새 탭에 연다
+        statusBar()->showMessage(tr("Making the INSERT statements for %1 ...").arg(target));
+        guard->session()->call(QStringLiteral("testData"), dialog.params(QStringLiteral("script"), 0, dialog.rowCount()),
+                               [this, metadataId, target](const QCborMap &result, const EngineError &error) {
+                                   statusBar()->clearMessage();
+                                   if (error.isError()) {
+                                       QMessageBox::warning(this, tr("Generate Test Data"), error.message);
+                                       return;
+                                   }
+                                   QStringList statements;
+                                   for (const QCborValue &s : result.value(QStringLiteral("statements")).toArray())
+                                       statements << s.toString();
+                                   if (statements.isEmpty())
+                                       return;
+                                   QueryTab *sqlTab = addQueryTabOn(Db::databaseOf(metadataId));
+                                   sqlTab->editor()->setPlainText(statements.join(QStringLiteral(";\n")) + u';');
+                                   sqlTab->editor()->moveCursor(QTextCursor::Start);
+                                   statusBar()->showMessage(tr("%n INSERT statement(s) for %1 are in a new tab.", nullptr, int(statements.size())).arg(target), 8000);
+                               });
+    });
+}
+
+void MainWindow::runTestData(QueryTab *tab, const QCborMap &params, int total, const QString &target)
+{
+    if (tab->session()->isBusy()) {
+        QMessageBox::information(this, tr("Generate Test Data"), tr("The tab is busy. Try again when the current statement finishes."));
+        return;
+    }
+    QPointer<QueryTab> guard(tab);
+    // 5,000행씩 엔진에 넣게 한다 (묶음마다 다 들어가거나 하나도 안 들어간다). 진행 상황을 보이고 취소할 수 있다.
+    struct State
+    {
+        qint64 next = 0;
+        qint64 inserted = 0;
+        bool cancelled = false;
+        QString error;
+        qint64 failedRow = -1;
+        QCborMap failedValues;
+    };
+    auto state = std::make_shared<State>();
+    auto *progress = new QProgressDialog(tr("Inserting test data into %1 ...").arg(target), tr("Cancel"), 0, total, this);
+    progress->setObjectName(QStringLiteral("testDataProgress"));
+    progress->setWindowTitle(tr("Generate Test Data"));
+    progress->setWindowModality(Qt::WindowModal);
+    progress->setMinimumDuration(300);
+    progress->setAutoClose(false);
+    progress->setAutoReset(false);
+    connect(progress, &QProgressDialog::canceled, this, [guard, state] {
+        state->cancelled = true;
+        if (guard)
+            guard->session()->interrupt();
+    });
+    guard->resultPanel()->appendLog(tr("Inserting %Ln test row(s) into %1 ...", nullptr, total).arg(target));
+
+    auto finish = [this, guard, state, progress, target, total] {
+        progress->close();
+        progress->deleteLater();
+        if (!guard)
+            return;
+        m_app->metadata()->invalidate(guard->metadataId());
+        QString message = tr("Test data for %1: %L2 of %L3 row(s) inserted").arg(target).arg(state->inserted).arg(total);
+        if (state->cancelled)
+            message += tr(", cancelled");
+        guard->resultPanel()->appendLog(message + u'.', !state->error.isEmpty());
+        QString detail;
+        if (!state->error.isEmpty()) {
+            QStringList values;
+            for (auto it = state->failedValues.constBegin(); it != state->failedValues.constEnd() && values.size() < 12; ++it)
+                values << it.key().toString() + QStringLiteral(" = ") +
+                              (it.value().isNull() ? QStringLiteral("NULL") : it.value().toString().left(60));
+            detail = tr("Row %L1 could not be inserted: %2").arg(state->failedRow + 1).arg(state->error);
+            if (!values.isEmpty())
+                detail += u'\n' + values.join(QStringLiteral(", "));
+            guard->resultPanel()->appendLog(detail, true);
+        }
+        guard->resultPanel()->showLog();
+        statusBar()->showMessage(message, 10000);
+        if (state->inserted > 0 && guard->session()->hasPendingTransaction()) {
+            const auto answer = QMessageBox::question(
+                this, tr("Generate Test Data"),
+                (detail.isEmpty() ? QString() : detail + QStringLiteral("\n\n")) +
+                    tr("%1.\n\nCommit now? (Rollback undoes the rows inserted in this tab.)").arg(message),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+            if (answer == QMessageBox::Yes)
+                guard->session()->commit();
+        } else if (!detail.isEmpty()) {
+            QMessageBox::warning(this, tr("Generate Test Data"), message + u'.' + u'\n' + detail);
+        }
+    };
+
+    auto step = std::make_shared<std::function<void()>>();
+    *step = [guard, state, params, total, progress, finish, step] {
+        if (!guard)
+            return;
+        constexpr int kChunk = 5000;
+        if (state->next >= total || state->cancelled || !state->error.isEmpty()) {
+            finish();
+            return;
+        }
+        const int count = int(qMin<qint64>(kChunk, total - state->next));
+        QCborMap chunk = params;
+        chunk.insert(QStringLiteral("offset"), state->next);
+        chunk.insert(QStringLiteral("count"), count);
+        guard->session()->insertTestData(chunk, [state, count, progress, step, finish](const QCborMap &result, const EngineError &error) {
+            if (error.isError()) {
+                state->error = error.message;
+                state->failedRow = state->next;
+                finish();
+                return;
+            }
+            if (result.value(QStringLiteral("cancelled")).toBool())
+                state->cancelled = true;
+            const QString failure = result.value(QStringLiteral("error")).toString();
+            if (!failure.isEmpty()) {
+                state->error = failure;
+                state->failedRow = result.value(QStringLiteral("failedRow")).toInteger();
+                state->failedValues = result.value(QStringLiteral("failedValues")).toMap();
+            }
+            state->inserted += result.value(QStringLiteral("inserted")).toInteger();
+            state->next += count;
+            progress->setValue(int(qMin<qint64>(state->next, progress->maximum())));
+            (*step)();
+        });
+    };
+    (*step)();
 }
 
 void MainWindow::requestDdl(const QString &connectionId, const QString &schema, const QString &name, bool schemaQuoted,

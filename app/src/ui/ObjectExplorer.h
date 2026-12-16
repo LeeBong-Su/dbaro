@@ -62,6 +62,9 @@ signals:
     void ddlRequested(const QString &connectionId, const QString &schema, const QString &name);
     void tableDetailsRequested(const QString &connectionId, const QString &schema, const QString &name);
     void importRequested(const QString &connectionId, const QString &schema, const QString &name); // 이름이 비면 새 테이블
+    void testDataRequested(const QString &connectionId, const QString &schema, const QString &name); // 테스트 데이터 만들기
+    void tablePrivilegesRequested(const QString &connectionId, const QString &schema, const QString &name); // 테이블에 준 권한
+    void usersRequested(const QString &connectionId); // 사용자·권한 탭
     void reverseEngineerRequested(const QString &connectionId, const QString &schema); // ERD·DDL
     void compareSchemaRequested(const QString &connectionId, const QString &schema);   // 스키마 비교
     void compareDataRequested(const QString &connectionId, const QString &schema, const QStringList &tables); // 데이터 비교

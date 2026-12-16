@@ -98,10 +98,42 @@ TableDetailTab::TableDetailTab(MetadataService *metadata, const QString &connect
     m_pages->addTab(m_foreignKeys, tr("Foreign Keys"));
     m_pages->addTab(m_referencedBy, tr("Referenced By"));
     m_pages->addTab(m_ddl, tr("DDL"));
+
+    // 권한: 이 테이블(과 컬럼)에 준 권한. MySQL은 DB 전체·서버 전체에 준 것도 (이 테이블에도 미치므로)
+    m_grantsPage = new QWidget(this);
+    m_grants = makeTable({tr("Grantee"), tr("Privilege"), tr("Column"), tr("Level"), tr("Grantable"), tr("Grantor")}, m_grantsPage);
+    m_grants->setObjectName(QStringLiteral("tableGrants"));
+    m_grants->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_grants->setSortingEnabled(true);
+    m_grants->horizontalHeader()->setSortIndicator(0, Qt::AscendingOrder);
+    connect(m_grants, &QTableWidget::itemSelectionChanged, this, &TableDetailTab::updateGrantButtons);
+    m_grantsNotes = new QLabel(m_grantsPage);
+    m_grantsNotes->setWordWrap(true);
+    m_grantsNotes->setStyleSheet(QStringLiteral("color: gray;"));
+    m_grantsNotes->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_revokeGrants = new QPushButton(tr("Revoke Selected"), m_grantsPage);
+    m_revokeGrants->setToolTip(tr("Open REVOKE statements for the selected rows in a new query tab (they are not run)"));
+    connect(m_revokeGrants, &QPushButton::clicked, this, &TableDetailTab::revokeSelectedGrants);
+    m_openGrants = new QPushButton(tr("Open as SQL"), m_grantsPage);
+    m_openGrants->setToolTip(tr("Open the GRANT statements of this table in a new query tab, to give the same privileges again"));
+    connect(m_openGrants, &QPushButton::clicked, this, &TableDetailTab::openGrants);
+    auto *grantButtons = new QHBoxLayout;
+    grantButtons->setContentsMargins(0, 4, 0, 4);
+    grantButtons->addWidget(m_grantsNotes, 1);
+    grantButtons->addWidget(m_revokeGrants);
+    grantButtons->addWidget(m_openGrants);
+    auto *grantsLayout = new QVBoxLayout(m_grantsPage);
+    grantsLayout->setContentsMargins(0, 0, 0, 0);
+    grantsLayout->addWidget(m_grants, 1);
+    grantsLayout->addLayout(grantButtons);
+    m_pages->addTab(m_grantsPage, tr("Privileges"));
     connect(m_pages, &QTabWidget::currentChanged, this, [this](int index) {
         if (m_pages->widget(index) == m_ddl && !m_ddlLoaded)
             loadDdl(); // DDL은 처음 볼 때 만든다
+        if (m_pages->widget(index) == m_grantsPage && !m_grantsLoaded && m_loaded)
+            loadGrants(); // 권한도 처음 볼 때 (실제 이름을 안 뒤에)
     });
+    updateGrantButtons();
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 10, 12, 0);
@@ -143,6 +175,7 @@ void TableDetailTab::refresh()
         },
         true, true);
     m_ddlLoaded = false;
+    m_grantsLoaded = false;
     if (m_pages->currentWidget() == m_ddl)
         loadDdl();
 }
@@ -221,6 +254,116 @@ void TableDetailTab::showTable(const QCborMap &table)
     m_pages->setTabText(2, tr("Foreign Keys (%1)").arg(foreignKeys.size()));
     m_pages->setTabText(3, tr("Referenced By (%1)").arg(referencedBy.size()));
     emit loaded(m_name);
+    if (m_pages->currentWidget() == m_grantsPage && !m_grantsLoaded)
+        loadGrants();
+}
+
+void TableDetailTab::showGrants()
+{
+    m_pages->setCurrentWidget(m_grantsPage); // 이름을 알았으면 currentChanged가 읽는다
+    if (m_loaded && !m_grantsLoaded)
+        loadGrants();
+}
+
+QString TableDetailTab::grantsNotes() const
+{
+    return m_grantsNotes->text();
+}
+
+void TableDetailTab::loadGrants()
+{
+    if (!m_metadata || !m_loaded)
+        return;
+    m_grantsLoaded = true;
+    m_grants->setRowCount(0);
+    m_grantsNotes->setText(tr("Reading the privileges..."));
+    QCborMap params;
+    params.insert(QStringLiteral("schema"), m_schema);
+    params.insert(QStringLiteral("name"), m_name);
+    QPointer<TableDetailTab> self(this);
+    m_metadata->request(
+        m_connectionId, QStringLiteral("objectGrants"), params,
+        [self](const QCborMap &result, const QString &error) {
+            if (!self)
+                return;
+            QTableWidget *table = self->m_grants;
+            if (!error.isEmpty()) {
+                self->m_grantsNotes->setText(tr("Could not read the privileges: %1").arg(error));
+                self->updateGrantButtons();
+                return;
+            }
+            const QCborArray grants = result.value(QStringLiteral("grants")).toArray();
+            table->setSortingEnabled(false);
+            table->setRowCount(int(grants.size()));
+            for (int r = 0; r < grants.size(); ++r) {
+                const QCborMap g = grants[r].toMap();
+                const QStringList cells{g.value(QStringLiteral("grantee")).toString(),
+                                        g.value(QStringLiteral("privilege")).toString(),
+                                        g.value(QStringLiteral("column")).toString(),
+                                        g.value(QStringLiteral("objectType")).toString(),
+                                        g.value(QStringLiteral("grantable")).toBool() ? tr("Yes") : QString(),
+                                        g.value(QStringLiteral("grantor")).toString()};
+                for (int c = 0; c < cells.size(); ++c) {
+                    auto *item = new QTableWidgetItem(cells[c]);
+                    item->setData(Qt::UserRole, g.value(QStringLiteral("revoke")).toString());
+                    item->setData(Qt::UserRole + 1, g.value(QStringLiteral("grant")).toString());
+                    item->setToolTip(g.value(QStringLiteral("grant")).toString());
+                    table->setItem(r, c, item);
+                }
+            }
+            table->setSortingEnabled(true);
+            table->resizeColumnsToContents();
+            for (int c = 0; c + 1 < table->columnCount(); ++c)
+                table->setColumnWidth(c, qMin(table->columnWidth(c) + 16, 360));
+            QStringList notes;
+            for (const QCborValue &note : result.value(QStringLiteral("notes")).toArray())
+                notes << note.toString();
+            self->m_grantsNotes->setText(notes.join(u' '));
+            self->m_pages->setTabText(self->m_pages->indexOf(self->m_grantsPage), tr("Privileges (%1)").arg(grants.size()));
+            self->updateGrantButtons();
+            emit self->grantsShown(int(grants.size()));
+        },
+        true, true);
+}
+
+void TableDetailTab::updateGrantButtons()
+{
+    m_revokeGrants->setEnabled(m_grants->selectionModel() && m_grants->selectionModel()->hasSelection());
+    m_openGrants->setEnabled(m_grants->rowCount() > 0);
+}
+
+QStringList TableDetailTab::revokeStatements() const
+{
+    QList<int> rows;
+    for (const QModelIndex &index : m_grants->selectionModel()->selectedRows())
+        rows << index.row();
+    std::sort(rows.begin(), rows.end());
+    QStringList list;
+    for (int r : rows) {
+        const QString revoke = m_grants->item(r, 0) ? m_grants->item(r, 0)->data(Qt::UserRole).toString() : QString();
+        if (!revoke.isEmpty() && !list.contains(revoke))
+            list << revoke;
+    }
+    return list;
+}
+
+void TableDetailTab::revokeSelectedGrants()
+{
+    const QStringList list = revokeStatements();
+    if (!list.isEmpty())
+        emit openSqlRequested(list.join(QStringLiteral(";\n")) + u';', tr("Revoke: %1").arg(m_name));
+}
+
+void TableDetailTab::openGrants()
+{
+    QStringList list;
+    for (int r = 0; r < m_grants->rowCount(); ++r) {
+        const QString grant = m_grants->item(r, 0) ? m_grants->item(r, 0)->data(Qt::UserRole + 1).toString() : QString();
+        if (!grant.isEmpty() && !list.contains(grant))
+            list << grant;
+    }
+    if (!list.isEmpty())
+        emit openSqlRequested(list.join(QStringLiteral(";\n")) + u';', tr("Grants: %1").arg(m_name));
 }
 
 void TableDetailTab::loadDdl()

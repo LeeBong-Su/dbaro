@@ -24,6 +24,9 @@ class QTimer;
 class QToolButton;
 class ConsoleTab;
 class MonitorTab;
+class TableDetailTab;
+class UsersTab;
+class PlanCompareTab;
 class AiPanel;
 class ReverseTab;
 class SchemaCompareTab;
@@ -104,6 +107,8 @@ private:
     // 모니터 탭 (세션·락·용량, page는 MonitorTab::Page). 창마다 하나: 이미 있으면 그 탭의 그 페이지로 간다.
     // 지금 보고 있는 DB로 자기 세션을 따로 연다.
     MonitorTab *openMonitor(int page);
+    // 사용자·권한 탭. 창마다 하나: 이미 있으면 그 탭으로 간다. select가 있으면 그 사용자(롤)를 고른다.
+    UsersTab *openUsers(const QString &select = {});
     // 리버스 엔지니어링 (ERD·테이블 정의·DDL). 대상(스키마·테이블)을 묻고 새 탭을 연다.
     // schema가 비면 지금 쿼리 탭의 스키마에서 시작한다.
     ReverseTab *openReverseEngineering(const QString &metadataId, const QString &schema);
@@ -111,6 +116,10 @@ private:
     // 맞추는 스크립트는 대상 연결 창의 새 쿼리 탭에 열린다 (실행하지 않는다).
     SchemaCompareTab *openSchemaCompare(const QString &metadataId, const QString &schema);
     DataCompareTab *openDataCompare(const QString &metadataId, const QString &schema, const QStringList &tables);
+    // 실행 계획 비교 탭 (창마다 하나: 있으면 그 탭에서 A·B만 바꾼다). id는 PlanStore의 계획
+    PlanCompareTab *openPlanCompare(int left, int right);
+    // 쿼리 탭의 마지막 계획을 B로, A는 비교 탭에 이미 고른 같은 탭의 계획(튜닝 전 계획)이나 바로 앞 계획
+    PlanCompareTab *comparePlanOf(QueryTab *tab);
     // 이름 바꾸기 리팩토링 (column이 비면 테이블). 파일·열린 탭은 바로 고치고, DB는 스크립트를 새 쿼리 탭에 연다.
     void openRename(const QString &metadataId, const QString &schema, const QString &table, const QString &column);
     // 이 연결·스키마로 사용자의 Claude Code를 새 터미널에서 연다 (ClaudeCodeLauncher)
@@ -135,11 +144,14 @@ private:
     void switchDatabase(QueryTab *tab, const QString &database);
     void showDdlAtCursor();
     void showTableDetailsAtCursor();
-    void openTableDetails(const QString &metadataId, const QString &schema, const QString &name, bool schemaQuoted,
-                          bool nameQuoted, const QString &currentSchema = {});
+    TableDetailTab *openTableDetails(const QString &metadataId, const QString &schema, const QString &name, bool schemaQuoted,
+                                     bool nameQuoted, const QString &currentSchema = {});
     // 엑셀·CSV 불러오기. table이 비면 새 테이블
     void importData(const QString &metadataId, const QString &schema, const QString &table);
     void runImport(QueryTab *tab, const QStringList &statements, bool stopOnError, const QString &target);
+    // 테스트 데이터: 넣을 테이블이 있는 DB의 쿼리 탭 세션으로 대화 상자를 열고, 고른 대로 넣거나 스크립트를 연다
+    void generateTestData(const QString &metadataId, const QString &schema, const QString &table);
+    void runTestData(QueryTab *tab, const QCborMap &params, int total, const QString &target);
     void requestDdl(const QString &connectionId, const QString &schema, const QString &name, bool schemaQuoted,
                     bool nameQuoted, QueryTab *source);
     void openDdlTab(const QString &connectionId, const QCborMap &result);
@@ -194,6 +206,7 @@ private:
     QAction *m_lockMonitorAction = nullptr;
     QAction *m_spaceUsageAction = nullptr;
     QAction *m_topSqlAction = nullptr;
+    QAction *m_usersAction = nullptr;
     QAction *m_reverseAction = nullptr;
     QAction *m_schemaCompareAction = nullptr;
     QAction *m_dataCompareAction = nullptr;
@@ -226,6 +239,7 @@ private:
     QAction *m_executeScriptAction = nullptr;
     QAction *m_explainAction = nullptr;
     QAction *m_explainActualAction = nullptr;
+    QAction *m_comparePlansAction = nullptr;
     // 실행 중인 탭: 탭 아이콘 자리에 돌아가는 원호 (오래 걸릴 때만)
     QTimer *m_busyTabTimer = nullptr;
     int m_busyTabAngle = 0;

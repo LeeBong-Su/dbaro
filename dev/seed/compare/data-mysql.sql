@@ -1,6 +1,6 @@
 -- 데이터 비교 테스트용 두 데이터베이스 (MySQL·MariaDB, root로 실행한다). 엔진 테스트(RealDbTest.dataCompareRoundTrip)가 시작할 때 다시 만든다.
 -- dbaro_dc_src(원본)와 dbaro_dc_dst(대상)의 행이 일부러 다르다:
---   dept·emp·emp_role·codes·lobs: 원본에만·대상에만·값이 다른 행 / same_t: 같음 / nokey_log: 키 없음 / only_src: 원본에만
+--   dept·emp·emp_role·codes·lobs: 원본에만·대상에만·값이 다른 행 / same_t: 같음 / nokey_log: 키 없음(같은 행 여럿·NULL, 모든 컬럼으로 짝짓는다) / only_src: 원본에만
 -- codes는 원본 키가 utf8mb4_bin, 대상 키가 기본(대소문자 무시) 콜레이션이라 두 쪽의 정렬 순서가 다르다.
 DROP DATABASE IF EXISTS dbaro_dc_src;
 DROP DATABASE IF EXISTS dbaro_dc_dst;
@@ -36,7 +36,7 @@ CREATE TABLE dbaro_dc_src.emp_role (
 CREATE TABLE dbaro_dc_src.codes (code varchar(10) COLLATE utf8mb4_bin PRIMARY KEY, label varchar(40));
 CREATE TABLE dbaro_dc_src.lobs (id int PRIMARY KEY, data longblob, body mediumtext, tag varbinary(16));
 CREATE TABLE dbaro_dc_src.same_t (id int PRIMARY KEY, v varchar(10));
-CREATE TABLE dbaro_dc_src.nokey_log (line varchar(100));
+CREATE TABLE dbaro_dc_src.nokey_log (line varchar(100), n int);
 CREATE TABLE dbaro_dc_src.only_src (id int PRIMARY KEY);
 
 INSERT INTO dbaro_dc_src.dept VALUES (10, 'Sales'), (20, 'R&D'), (30, 'Ops');
@@ -56,7 +56,7 @@ INSERT INTO dbaro_dc_src.lobs VALUES (1, UNHEX(REPEAT('78', 1500)), REPEAT('나'
 INSERT INTO dbaro_dc_src.lobs VALUES (2, UNHEX('DEADBEEF'), 'short', NULL);
 
 INSERT INTO dbaro_dc_src.same_t VALUES (1, 'x'), (2, 'y');
-INSERT INTO dbaro_dc_src.nokey_log VALUES ('line 1');
+INSERT INTO dbaro_dc_src.nokey_log VALUES ('line 1', 1), ('dup', 2), ('dup', 2), ('dup', 2), (NULL, 3), ('nul', NULL);
 INSERT INTO dbaro_dc_src.only_src VALUES (1);
 
 -- 대상 ------------------------------------------------------------------
@@ -88,7 +88,7 @@ CREATE TABLE dbaro_dc_dst.emp_role (
 CREATE TABLE dbaro_dc_dst.codes (code varchar(10) PRIMARY KEY, label varchar(40));
 CREATE TABLE dbaro_dc_dst.lobs (id int PRIMARY KEY, data longblob, body mediumtext, tag varbinary(16));
 CREATE TABLE dbaro_dc_dst.same_t (id int PRIMARY KEY, v varchar(10));
-CREATE TABLE dbaro_dc_dst.nokey_log (line varchar(100));
+CREATE TABLE dbaro_dc_dst.nokey_log (line varchar(100), n int);
 
 INSERT INTO dbaro_dc_dst.dept VALUES (10, 'Sales'), (20, 'Research'), (40, 'Legacy');
 
@@ -106,4 +106,4 @@ INSERT INTO dbaro_dc_dst.codes VALUES ('a1', 'a one'), ('B2', 'b two'), ('_c', '
 INSERT INTO dbaro_dc_dst.lobs VALUES (1, UNHEX('00'), 'old', UNHEX('00FF'));
 
 INSERT INTO dbaro_dc_dst.same_t VALUES (1, 'x'), (2, 'y');
-INSERT INTO dbaro_dc_dst.nokey_log VALUES ('line 2');
+INSERT INTO dbaro_dc_dst.nokey_log VALUES ('line 2', 1), ('dup', 2), ('dup', 2), (NULL, 3), ('nul', NULL), ('gone', NULL), ('gone', NULL);

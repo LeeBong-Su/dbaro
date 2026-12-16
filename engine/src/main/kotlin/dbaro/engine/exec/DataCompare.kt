@@ -27,6 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 원본에만 있는 행(INSERT), 대상에만 있는 행(DELETE), 값이 다른 행(UPDATE)을 찾고 대상을 원본에 맞추는 문장을 만든다.
  * 문장은 실행하지 않는다.
  *
+ * 키가 없는 테이블은 정렬할 수 있는 모든 컬럼으로 짝짓는다 (matchAll): 같은 행이 여럿이면 그 수만큼 맞대고,
+ * 값이 바뀐 행은 대상에만(DELETE, 한 행만 지운다)과 원본에만(INSERT)으로 보인다. LOB처럼 정렬할 수 없는 컬럼은 비교하지 않고 INSERT에만 쓴다.
+ * 테이블마다 WHERE 조건을 주면 두 쪽 모두 그 행만 읽는다.
+ * 원본·대상의 DB 종류가 달라도 된다 (Oracle ↔ PostgreSQL ↔ MySQL): 값은 대상 컬럼 형식의 글로 맞춰 비교하고
+ * (날짜만 ↔ 날짜·시각, boolean ↔ 숫자) 문장은 대상 DB의 문법으로 쓴다.
+ *
  * 두 세션에서 키 순서로(ORDER BY) 함께 읽으며 한 행씩 맞대므로 테이블이 커도 행을 메모리에 쌓지 않는다.
  * 문자열 키는 DB마다 정렬 규칙(콜레이션)이 달라 유니코드 순서로 정렬해 읽는다:
  * Oracle `NLSSORT(TO_NCHAR(c), 'NLS_SORT=BINARY')`(UTF-16 순서), PostgreSQL `convert_to(c, 'UTF8')`,
@@ -63,6 +69,7 @@ internal object DataCompare {
 
     /** 비교할 테이블 하나 (키 컬럼이 앞에) */
     class Plan(
+        /** 원본 DB 종류 */
         val family: Family,
         val table: String,
         val targetSchema: String,
@@ -72,8 +79,16 @@ internal object DataCompare {
         val maxRows: Int,
         /** 대상 identity 컬럼 이름 → ALWAYS, BY DEFAULT, SERIAL, AUTO_INCREMENT */
         val identity: Map<String, String> = emptyMap(),
+        /** 대상 DB 종류 (문장은 이 문법으로) */
+        val targetFamily: Family = family,
+        /** 키가 없어 앞의 keyCount개 컬럼(정렬할 수 있는 모든 컬럼)으로 짝짓는다. 같은 행이 여럿일 수 있다 */
+        val matchAll: Boolean = false,
+        /** 두 쪽에 붙이는 WHERE 조건 */
+        val where: String? = null,
     ) {
         val keys get() = columns.subList(0, keyCount)
+        /** 형식이 달라 원본 값을 대상 형식으로 바꿔야 하는 컬럼이 있는지 */
+        val converts = columns.any { it.type.kind != it.targetType.kind }
     }
 
     class DiffRow(
@@ -112,15 +127,13 @@ internal object DataCompare {
         if (sourceFamily == null || targetFamily == null) {
             throw SQLException("Data compare supports Oracle, Tibero, PostgreSQL, MySQL and MariaDB.")
         }
-        if (sourceFamily != targetFamily) {
-            throw SQLException("Data compare needs two databases of the same kind (Oracle/Tibero, PostgreSQL or MySQL/MariaDB).")
-        }
         val schema = params.string("schema")
         val targetSchema = params.string("targetSchema")
         val tables = params.stringList("tables").distinct()
         if (tables.isEmpty()) throw SQLException("Pick the tables to compare.")
         val exclude = SchemaModel.likePatterns(params.stringList("excludeColumns"))
         val maxRows = params.int("maxRows", DEFAULT_MAX_ROWS).coerceIn(1, MAX_ROWS_LIMIT)
+        val conditions = conditions(params["conditions"], sourceFamily, targetFamily)
 
         source.resetCancel()
         target.resetCancel()
@@ -142,7 +155,7 @@ internal object DataCompare {
         }
 
         val order = dependencyOrder(tables, src)
-        var nextId = 0L
+        var nextId = (params["firstId"] as? Number)?.toLong() ?: 0L
         val results = ArrayList<Map<String, Any?>>()
         var stopped = false
         for (name in tables) {
@@ -165,13 +178,16 @@ internal object DataCompare {
                 continue
             }
             base["targetName"] = t.name
-            val layout = layout(sourceFamily, s, t, exclude)
+            val where = conditions[name.lowercase()] ?: conditions[s.name.lowercase()]
+            if (where != null) base["where"] = where
+            val layout = layout(sourceFamily, s, t, exclude, targetFamily)
             base.putAll(layout.info())
             if (layout.problem != null) {
                 results.add(base + mapOf("status" to layout.status, "message" to layout.problem))
                 continue
             }
-            val plan = Plan(sourceFamily, s.name, targetSchema, t.name, layout.columns, layout.keyCount, maxRows, layout.identity)
+            val plan = Plan(sourceFamily, s.name, targetSchema, t.name, layout.columns, layout.keyCount, maxRows, layout.identity,
+                targetFamily, layout.matchAll, where)
             val outcome = try {
                 compareTable(source, target, schema, plan, { nextId++ }, cancelled)
             } catch (e: SchemaModel.Cancelled) {
@@ -196,10 +212,17 @@ internal object DataCompare {
 
         val notes = ArrayList<String>()
         if (source.dbType == "tibero" || target.dbType == "tibero") notes.add("Tibero follows the Oracle rules and has not been verified on Tibero.")
+        if (sourceFamily != targetFamily) {
+            notes.add("The databases are of different kinds: values are compared in the form of the target column " +
+                "(a date and a date with time at midnight, true/false and 1/0 are the same).")
+            if (sourceFamily == Family.ORACLE || targetFamily == Family.ORACLE) {
+                notes.add("Oracle stores an empty string as NULL, and its DATE has no fractions of a second.")
+            }
+        }
         return mapOf(
             "tables" to results,
-            "prologue" to if (sourceFamily == Family.MYSQL) listOf("SET FOREIGN_KEY_CHECKS = 0;") else emptyList(),
-            "epilogue" to if (sourceFamily == Family.MYSQL) listOf("SET FOREIGN_KEY_CHECKS = 1;") else emptyList(),
+            "prologue" to if (targetFamily == Family.MYSQL) listOf("SET FOREIGN_KEY_CHECKS = 0;") else emptyList(),
+            "epilogue" to if (targetFamily == Family.MYSQL) listOf("SET FOREIGN_KEY_CHECKS = 1;") else emptyList(),
             "notes" to notes,
             "source" to info(src),
             "target" to info(tgt),
@@ -209,6 +232,39 @@ internal object DataCompare {
     }
 
     private fun elapsed(start: Long) = (System.nanoTime() - start) / 1_000_000
+
+    /**
+     * 테이블 이름(소문자) → WHERE 조건. 조건은 식 하나여야 한다: 문자열·주석 밖의 ;나 짝이 맞지 않는 괄호는 받지 않는다
+     * (읽는 SQL에 `WHERE (조건)`으로 넣으므로 괄호를 닫고 다른 것을 이어 붙이지 못하게).
+     */
+    fun conditions(value: Any?, vararg families: Family): Map<String, String> {
+        val map = value as? Map<*, *> ?: return emptyMap()
+        val out = HashMap<String, String>()
+        for ((key, raw) in map) {
+            val table = key?.toString() ?: continue
+            val where = (raw as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            for (family in families.distinct()) checkCondition(table, where, family)
+            out[table.lowercase()] = where
+        }
+        return out
+    }
+
+    private fun checkCondition(table: String, where: String, family: Family) {
+        var depth = 0
+        for (token in SqlText.tokens(where, family)) {
+            val broken = when {
+                token.kind == SqlText.Kind.COMMENT && token.text.startsWith("/*") && !token.text.endsWith("*/") -> true
+                token.kind == SqlText.Kind.STRING -> token.text.length < 2 || token.text.last() != '\'' && token.text.last() != '"'
+                token.kind != SqlText.Kind.OTHER -> false
+                token.text == ";" -> true
+                token.text == "(" -> { depth++; false }
+                token.text == ")" -> --depth < 0
+                else -> false
+            }
+            if (broken) throw SQLException("The condition for $table must be one expression: no ; outside strings, parentheses in pairs and strings closed.")
+        }
+        if (depth != 0) throw SQLException("The condition for $table must be one expression: no ; outside strings, parentheses in pairs and strings closed.")
+    }
 
     private fun info(s: Snapshot) = mapOf("type" to s.type, "product" to s.product, "version" to s.version, "schema" to s.schema)
 
@@ -260,20 +316,73 @@ internal object DataCompare {
         val insertWarnings: List<String>,
         val status: String = "ok",
         val problem: String? = null,
+        /** 키가 없어 정렬할 수 있는 모든 컬럼으로 짝짓는다 */
+        val matchAll: Boolean = false,
+        /** matchAll에서 정렬할 수 없어 비교하지 않는 컬럼 (INSERT에는 쓴다) */
+        val unmatched: List<String> = emptyList(),
     ) {
         fun info(): Map<String, Any?> = mapOf(
-            "key" to columns.take(keyCount).map { it.name },
-            "columns" to columns.mapIndexed { i, c -> mapOf("name" to c.name, "type" to c.typeText, "key" to (i < keyCount)) },
+            "key" to if (matchAll) emptyList() else columns.take(keyCount).map { it.name },
+            "matchAll" to matchAll,
+            "columns" to columns.mapIndexed { i, c -> mapOf("name" to c.name, "type" to c.typeText, "key" to (!matchAll && i < keyCount)) },
             "sourceOnlyColumns" to sourceOnly,
             "targetOnlyColumns" to targetOnly,
             "skippedColumns" to skipped.map { mapOf("name" to it.first, "reason" to it.second) },
             "excludedColumns" to excluded,
+            "unmatchedColumns" to unmatched,
         )
     }
 
-    fun layout(family: Family, s: Table, t: Table, exclude: List<Regex>): Layout {
-        // MySQL 컬럼 이름은 대소문자를 가리지 않는다
-        fun key(name: String) = if (family == Family.MYSQL) name.lowercase() else name
+    /** 값을 글로 맞대어 비교할 수 있는 형식끼리 (원본 → 대상). 바꾸는 법은 [convert] */
+    fun compatible(a: Kind, b: Kind): Boolean {
+        if (a == Kind.UNSUPPORTED || b == Kind.UNSUPPORTED) return false
+        if (a == b) return true
+        val ga = valueGroup(a)
+        val gb = valueGroup(b)
+        if (ga != 0 && ga == gb) return true
+        if (setOf(a, b) == setOf(Kind.BOOL, Kind.NUMBER)) return true
+        // 숫자·날짜를 글자 컬럼으로 옮긴 경우는 글로 비교한다
+        return ga == 3 && (gb == 1 || gb == 2) || gb == 3 && (ga == 1 || ga == 2)
+    }
+
+    private fun valueGroup(kind: Kind) = when (kind) {
+        Kind.NUMBER, Kind.FLOAT -> 1
+        Kind.DATETIME, Kind.TIMESTAMP, Kind.DAY -> 2
+        Kind.TEXT, Kind.LOB, Kind.OTHER, Kind.UUID -> 3
+        Kind.BINARY, Kind.BLOB -> 4
+        else -> 0
+    }
+
+    /** 키로 맞댈 수 있는 형식끼리: 두 DB가 같은 순서로 보내는 것 */
+    fun keyPair(a: Kind, b: Kind): Boolean {
+        if (!a.keyable || !b.keyable) return false
+        if (a == b) return true
+        fun group(kind: Kind) = when (kind) {
+            Kind.NUMBER, Kind.FLOAT -> 1
+            Kind.DATETIME, Kind.TIMESTAMP, Kind.DAY -> 2
+            Kind.TEXT, Kind.UUID -> 3
+            else -> 0
+        }
+        return group(a) != 0 && group(a) == group(b)
+    }
+
+    /** 원본 값(원본 형식의 글) → 대상 형식의 글 */
+    fun convert(value: String?, from: Kind, to: Kind): String? {
+        if (value == null || from == to) return value
+        return when {
+            from == Kind.BOOL && to == Kind.NUMBER -> when (value) { "true" -> "1"; "false" -> "0"; else -> value }
+            from == Kind.NUMBER && to == Kind.BOOL -> value.toBigDecimalOrNull()?.let { if (it.signum() == 0) "false" else "true" } ?: value
+            (from == Kind.DATETIME || from == Kind.TIMESTAMP) && to == Kind.DAY ->
+                if (value.length == 19 && value.endsWith(" 00:00:00")) value.substring(0, 10) else value
+            from == Kind.DAY && (to == Kind.DATETIME || to == Kind.TIMESTAMP) -> if (value.length == 10) "$value 00:00:00" else value
+            to == Kind.UUID -> value.lowercase()
+            else -> value
+        }
+    }
+
+    fun layout(family: Family, s: Table, t: Table, exclude: List<Regex>, targetFamily: Family = family): Layout {
+        // MySQL 컬럼 이름은 대소문자를 가리지 않는다. DB 종류가 다르면 (Oracle EMP_ID ↔ PostgreSQL emp_id) 대소문자를 무시한다
+        fun key(name: String) = if (family == Family.MYSQL || family != targetFamily) name.lowercase() else name
         val targetColumns = t.columns.associateBy { key(it.name) }
         val sourceColumns = s.columns.associateBy { key(it.name) }
         val warnings = ArrayList<String>()
@@ -290,21 +399,20 @@ internal object DataCompare {
         fun empty(status: String, problem: String) =
             Layout(emptyList(), 0, emptyMap(), sourceOnly, targetOnly, skipped, excluded, warnings, status, problem)
 
-        if (keyColumns.isNullOrEmpty()) {
-            return empty("noKey", "The table has no primary key or unique key on NOT NULL columns, so its rows cannot be matched.")
-        }
-        val keyNames = keyColumns.map { key(it) }.toSet()
+        val keyNames = keyColumns.orEmpty().map { key(it) }.toSet()
         val keys = ArrayList<Col>()
-        for (name in keyColumns) {
+        for (name in keyColumns.orEmpty()) {
             val sc = sourceColumns[key(name)] ?: return empty("error", "The key column $name is not in the source table.")
             val tc = targetColumns[key(name)] ?: return empty("error", "The key column $name is not in the target table.")
             val st = classify(family, sc.type)
-            val tt = classify(family, tc.type)
+            val tt = classify(targetFamily, tc.type)
             if (!st.kind.keyable) return empty("noKey", "The key column ${sc.name} (${sc.type}) has a type that cannot be compared.")
-            if (st.kind != tt.kind) return empty("error", "The key column ${sc.name} has different types: ${sc.type} and ${tc.type}.")
+            if (!keyPair(st.kind, tt.kind)) return empty("error", "The key column ${sc.name} has different types: ${sc.type} and ${tc.type}.")
             keys.add(Col(sc.name, tc.name, st, sc.type, tt))
         }
+        val matchAll = keys.isEmpty()
         val others = ArrayList<Col>()
+        val unmatched = ArrayList<Col>()
         for (sc in s.columns) {
             if (key(sc.name) in keyNames) continue
             val tc = targetColumns[key(sc.name)] ?: continue
@@ -313,14 +421,24 @@ internal object DataCompare {
                 exclude.any { it.matches(sc.name) } -> excluded.add(sc.name)
                 else -> {
                     val st = classify(family, sc.type)
-                    val tt = classify(family, tc.type)
-                    if (st.kind == Kind.UNSUPPORTED || tt.kind == Kind.UNSUPPORTED) skipped.add(sc.name to "type") else others.add(Col(sc.name, tc.name, st, sc.type, tt))
+                    val tt = classify(targetFamily, tc.type)
+                    val col = Col(sc.name, tc.name, st, sc.type, tt)
+                    when {
+                        !compatible(st.kind, tt.kind) -> skipped.add(sc.name to "type")
+                        !matchAll -> others.add(col)
+                        // 키가 없으면 정렬할 수 있는 컬럼이 모두 키가 된다
+                        keyPair(st.kind, tt.kind) -> keys.add(col)
+                        else -> unmatched.add(col)
+                    }
                 }
             }
         }
+        if (matchAll && keys.isEmpty()) {
+            return empty("noKey", "The table has no key and no column that can be sorted, so its rows cannot be matched.")
+        }
         val identity = t.columns.filter { it.identity != null }.associate { it.name to it.identity!! }
-        val columns = keys + others
-        if (family == Family.ORACLE) {
+        val columns = keys + others + unmatched
+        if (targetFamily == Family.ORACLE) {
             columns.filter { identity[it.targetName] == "ALWAYS" }.forEach {
                 warnings.add("${it.targetName} is GENERATED ALWAYS AS IDENTITY: Oracle refuses its values in INSERT. " +
                     "Change it to GENERATED BY DEFAULT before you run the inserts.")
@@ -329,7 +447,8 @@ internal object DataCompare {
         targetOnly.mapNotNull { name -> t.columns.firstOrNull { it.name == name } }
             .filter { !it.nullable && it.default == null && it.identity == null && it.generated == null }
             .forEach { warnings.add("${it.name} is only in the target, NOT NULL and has no default: inserts will fail.") }
-        return Layout(columns, keys.size, identity, sourceOnly, targetOnly, skipped, excluded, warnings)
+        return Layout(columns, keys.size, identity, sourceOnly, targetOnly, skipped, excluded, warnings,
+            matchAll = matchAll, unmatched = unmatched.map { it.name })
     }
 
     fun classify(family: Family, type: String): ColumnType = when (family) {
@@ -397,17 +516,26 @@ internal object DataCompare {
     // ---------------------------------------------------------------------
     // 읽기
 
-    /** 읽는 SQL: 키 순서로. 이름은 늘 따옴표로 (스크립트에 보이지 않는다) */
-    fun select(family: Family, schema: String, table: String, columns: List<Pair<String, ColumnType>>, keyCount: Int): String {
+    /**
+     * 읽는 SQL: 키 순서로. 이름은 늘 따옴표로 (스크립트에 보이지 않는다).
+     * 키가 없으면(nullsFirst) 키 컬럼에 NULL이 있을 수 있어 NULL을 맨 앞으로 맞춘다 (MySQL은 원래 앞).
+     * 조건은 괄호로 감싸고 줄을 바꿔 닫는다 (조건 끝의 -- 주석이 뒤를 먹지 않게)
+     */
+    fun select(
+        family: Family, schema: String, table: String, columns: List<Pair<String, ColumnType>>, keyCount: Int,
+        where: String? = null, nullsFirst: Boolean = false,
+    ): String {
         val q = { name: String -> if (family == Family.MYSQL) "`" + name.replace("`", "``") + "`" else Ddl.doubleQuoted(name) }
+        val nulls = if (nullsFirst && family != Family.MYSQL) " NULLS FIRST" else ""
         val order = columns.take(keyCount).joinToString(", ") { (name, type) ->
-            if (type.kind != Kind.TEXT) q(name) else when (family) {
+            (if (type.kind != Kind.TEXT) q(name) else when (family) {
                 Family.ORACLE -> "NLSSORT(TO_NCHAR(${q(name)}), 'NLS_SORT=BINARY')"
                 Family.POSTGRES -> "convert_to(${q(name)}, 'UTF8')"
                 Family.MYSQL -> "CAST(CONVERT(${q(name)} USING utf8mb4) AS BINARY)"
-            }
+            }) + nulls
         }
-        return "SELECT " + columns.joinToString(", ") { q(it.first) } + " FROM " + q(schema) + "." + q(table) + " ORDER BY " + order
+        val filter = if (where.isNullOrBlank()) "" else " WHERE ($where\n)"
+        return "SELECT " + columns.joinToString(", ") { q(it.first) } + " FROM " + q(schema) + "." + q(table) + filter + " ORDER BY " + order
     }
 
     private object End
@@ -451,8 +579,9 @@ internal object DataCompare {
         val stop = AtomicBoolean(false)
         val sourceQueue = ArrayBlockingQueue<Any>(QUEUE_SIZE)
         val targetQueue = ArrayBlockingQueue<Any>(QUEUE_SIZE)
-        val sourceSql = select(plan.family, schema, plan.table, plan.columns.map { it.name to it.type }, plan.keyCount)
-        val targetSql = select(plan.family, plan.targetSchema, plan.targetTable, plan.columns.map { it.targetName to it.targetType }, plan.keyCount)
+        val sourceSql = select(plan.family, schema, plan.table, plan.columns.map { it.name to it.type }, plan.keyCount, plan.where, plan.matchAll)
+        val targetSql = select(plan.targetFamily, plan.targetSchema, plan.targetTable, plan.columns.map { it.targetName to it.targetType }, plan.keyCount,
+            plan.where, plan.matchAll)
         val sourceRead = produce(source, sourceSql, plan.columns.map { it.type }, sourceQueue, stop)
         val targetRead = produce(target, targetSql, plan.columns.map { it.targetType }, targetQueue, stop)
 
@@ -492,19 +621,25 @@ internal object DataCompare {
 
     private class Item(val values: Array<String?>, val key: Array<Any?>)
 
-    /** 키 순서로 오는 두 행 흐름을 맞댄다. DB 없이 부를 수 있다 (단위 테스트) */
+    /**
+     * 키 순서로 오는 두 행 흐름을 맞댄다. DB 없이 부를 수 있다 (단위 테스트).
+     * 원본 값은 대상 형식으로 바꿔 맞댄다. 키가 없으면(matchAll) 같은 키가 이어 올 수 있고 키가 같으면 같은 행이다
+     */
     fun merge(plan: Plan, source: () -> Array<String?>?, target: () -> Array<String?>?, nextId: () -> Long, cancelled: () -> Boolean = { false }): Outcome {
         val order = keyOrder(plan)
         val outcome = Outcome()
         var lastSource: Item? = null
         var lastTarget: Item? = null
+        // 키가 있으면 키가 같은 행이 다시 오면 순서를 어긴 것
+        val strict = if (plan.matchAll) 0 else -1
 
         fun item(values: Array<String?>) = Item(values, Array(plan.keyCount) { sortKey(plan.keys[it].type, values[it]) })
 
         fun nextSource(): Item? {
-            val values = source() ?: return null
+            var values = source() ?: return null
+            if (plan.converts) values = Array(values.size) { convert(values[it], plan.columns[it].type.kind, plan.columns[it].targetType.kind) }
             val item = item(values)
-            lastSource?.let { if (order.compare(it.key, item.key) >= 0) throw broken("source", plan, item) }
+            lastSource?.let { if (order.compare(it.key, item.key) > strict) throw broken("source", plan, item) }
             lastSource = item
             outcome.sourceRows++
             return item
@@ -513,7 +648,7 @@ internal object DataCompare {
         fun nextTarget(): Item? {
             val values = target() ?: return null
             val item = item(values)
-            lastTarget?.let { if (order.compare(it.key, item.key) >= 0) throw broken("target", plan, item) }
+            lastTarget?.let { if (order.compare(it.key, item.key) > strict) throw broken("target", plan, item) }
             lastTarget = item
             outcome.targetRows++
             return item
@@ -541,7 +676,8 @@ internal object DataCompare {
             }
             when {
                 c == 0 -> {
-                    val changed = (plan.keyCount until plan.columns.size).filter { a!!.values[it] != b!!.values[it] }
+                    // 키가 없으면 정렬한 모든 컬럼이 같으니 같은 행 (나머지는 비교하지 않는 컬럼)
+                    val changed = if (plan.matchAll) emptyList() else (plan.keyCount until plan.columns.size).filter { a!!.values[it] != b!!.values[it] }
                     if (changed.isEmpty()) {
                         outcome.same++
                     } else {
@@ -567,8 +703,10 @@ internal object DataCompare {
     }
 
     private fun broken(side: String, plan: Plan, item: Item): OrderBroken {
-        val key = plan.keys.indices.joinToString(", ") { "${plan.keys[it].name}=${item.values[it]}" }
-        return OrderBroken("The $side rows did not come in key order (at $key), so this table was not compared.")
+        val key = plan.keys.indices.joinToString(", ") { "${plan.keys[it].name}=${item.values[it]}" }.let { if (it.length > 300) it.take(300) + "…" else it }
+        val why = if (plan.family != plan.targetFamily && plan.keys.any { it.type.kind == Kind.TEXT })
+            " Text with characters beyond U+FFFF (emoji) can sort differently in Oracle." else ""
+        return OrderBroken("The $side rows did not come in key order (at $key), so this table was not compared.$why")
     }
 
     private fun sortKey(type: ColumnType, value: String?): Any? = when (type.kind) {
@@ -576,9 +714,12 @@ internal object DataCompare {
         else -> value
     }
 
-    /** DB가 보내는 키 순서와 같은 비교: 문자열은 Oracle이 UTF-16 순서, 그 밖은 코드 포인트 순서 */
+    /**
+     * DB가 보내는 키 순서와 같은 비교: 문자열은 Oracle이 UTF-16 순서, 그 밖은 코드 포인트 순서.
+     * 한쪽만 Oracle이면 코드 포인트 순서로 (U+FFFF 너머 글자가 U+E000~U+FFFF 글자와 같은 자리에 있을 때만 다르다: 그러면 순서를 어겼다고 멈춘다)
+     */
     private fun keyOrder(plan: Plan): Comparator<Array<Any?>> {
-        val codePoints = plan.family != Family.ORACLE
+        val codePoints = plan.family != Family.ORACLE || plan.targetFamily != Family.ORACLE
         val kinds = plan.keys.map { it.type.kind }
         return Comparator { x, y ->
             for (i in kinds.indices) {
@@ -686,7 +827,11 @@ internal object DataCompare {
     private fun tableResult(plan: Plan, o: Outcome, layout: Layout, selfReference: Boolean): Map<String, Any?> {
         val warnings = ArrayList<String>()
         if (o.sourceOnly > 0) warnings.addAll(layout.insertWarnings)
-        if (selfReference && plan.family != Family.MYSQL && (o.sourceOnly > 0 || o.targetOnly > 0)) {
+        if (plan.where != null && !plan.matchAll && (o.sourceOnly > 0 || o.targetOnly > 0)) {
+            warnings.add("Only rows that meet the condition are compared: a row the condition picks on one side only shows as only in " +
+                "that side, and its INSERT can hit a key that is already in the target.")
+        }
+        if (selfReference && plan.targetFamily != Family.MYSQL && (o.sourceOnly > 0 || o.targetOnly > 0)) {
             warnings.add("${plan.targetTable} has a foreign key to itself: rows that point to other rows may need another order.")
         }
         if (o.truncated) {
@@ -740,7 +885,7 @@ internal object DataCompare {
             Family.MYSQL -> "`" + name.replace("`", "``") + "`"
         }
 
-        private fun table(plan: Plan) = quote(plan.family, plan.targetSchema) + "." + quote(plan.family, plan.targetTable)
+        private fun table(plan: Plan) = quote(plan.targetFamily, plan.targetSchema) + "." + quote(plan.targetFamily, plan.targetTable)
 
         private class TooLong(message: String) : RuntimeException(message)
 
@@ -750,7 +895,9 @@ internal object DataCompare {
             return when (kind) {
                 Kind.NUMBER, Kind.FLOAT -> if (value.toBigDecimalOrNull() != null) value else text(family, false, value)
                 Kind.TEXT, Kind.LOB, Kind.OTHER, Kind.UUID, Kind.UNSUPPORTED -> text(family, national, value)
-                Kind.DATETIME -> if (family == Family.ORACLE) "TO_DATE('$value', 'YYYY-MM-DD HH24:MI:SS')" else "'$value'"
+                // Oracle DATE: 다른 DB의 timestamp에서 온 값은 소수 초가 있을 수 있다
+                Kind.DATETIME -> if (family != Family.ORACLE) "'$value'"
+                else if (value.contains('.')) "CAST(TIMESTAMP '$value' AS DATE)" else "TO_DATE('$value', 'YYYY-MM-DD HH24:MI:SS')"
                 Kind.DAY -> if (family == Family.ORACLE) "DATE '$value'" else "'$value'"
                 Kind.TIMESTAMP, Kind.TSTZ -> if (family == Family.ORACLE) "TIMESTAMP '$value'" else "'$value'"
                 Kind.TIME -> "'$value'"
@@ -793,13 +940,16 @@ internal object DataCompare {
             return out
         }
 
+        /** 값은 이미 대상 형식의 글이다 ([merge]가 바꿔 둔다) */
         private fun lit(plan: Plan, index: Int, value: String?): String {
             val col = plan.columns[index]
-            return literal(plan.family, col.type.kind, col.targetType.national, value)
+            return literal(plan.targetFamily, col.targetType.kind, col.targetType.national, value)
         }
 
-        private fun where(plan: Plan, values: Array<String?>) =
-            (0 until plan.keyCount).joinToString(" AND ") { "${quote(plan.family, plan.columns[it].targetName)} = ${lit(plan, it, values[it])}" }
+        private fun where(plan: Plan, values: Array<String?>) = (0 until plan.keyCount).joinToString(" AND ") {
+            val name = quote(plan.targetFamily, plan.columns[it].targetName)
+            if (values[it] == null) "$name IS NULL" else "$name = ${lit(plan, it, values[it])}"
+        }
 
         private fun guarded(plan: Plan, values: Array<String?>, build: () -> String): Pair<String, String?> = try {
             build() to null
@@ -809,27 +959,34 @@ internal object DataCompare {
         }
 
         fun insert(plan: Plan, values: Array<String?>): Pair<String, String?> = guarded(plan, values) {
-            val names = plan.columns.joinToString(", ") { quote(plan.family, it.targetName) }
+            val names = plan.columns.joinToString(", ") { quote(plan.targetFamily, it.targetName) }
             val literals = plan.columns.indices.joinToString(", ") { lit(plan, it, values[it]) }
-            val overriding = plan.family == Family.POSTGRES && plan.columns.any { plan.identity[it.targetName] == "ALWAYS" }
+            val overriding = plan.targetFamily == Family.POSTGRES && plan.columns.any { plan.identity[it.targetName] == "ALWAYS" }
             "INSERT INTO ${table(plan)} ($names) " + (if (overriding) "OVERRIDING SYSTEM VALUE " else "") + "VALUES ($literals);"
         }
 
         fun update(plan: Plan, values: Array<String?>, changed: List<Int>): Pair<String, String?> = guarded(plan, values) {
-            val set = changed.joinToString(", ") { "${quote(plan.family, plan.columns[it].targetName)} = ${lit(plan, it, values[it])}" }
+            val set = changed.joinToString(", ") { "${quote(plan.targetFamily, plan.columns[it].targetName)} = ${lit(plan, it, values[it])}" }
             "UPDATE ${table(plan)} SET $set WHERE ${where(plan, values)};"
         }
 
+        /** 키가 없으면 같은 행이 여럿일 수 있어 한 행만 지운다 */
         fun delete(plan: Plan, values: Array<String?>): Pair<String, String?> = guarded(plan, values) {
-            "DELETE FROM ${table(plan)} WHERE ${where(plan, values)};"
+            val condition = where(plan, values)
+            if (!plan.matchAll) "DELETE FROM ${table(plan)} WHERE $condition;"
+            else when (plan.targetFamily) {
+                Family.ORACLE -> "DELETE FROM ${table(plan)} WHERE $condition AND ROWNUM = 1;"
+                Family.POSTGRES -> "DELETE FROM ${table(plan)} WHERE ctid = (SELECT ctid FROM ${table(plan)} WHERE $condition LIMIT 1);"
+                Family.MYSQL -> "DELETE FROM ${table(plan)} WHERE $condition LIMIT 1;"
+            }
         }
 
         /** INSERT를 실행한 뒤: PostgreSQL identity·serial 시퀀스를 들어간 값 뒤로 */
         fun after(plan: Plan): List<String> {
-            if (plan.family != Family.POSTGRES) return emptyList()
+            if (plan.targetFamily != Family.POSTGRES) return emptyList()
             return plan.columns.filter { plan.identity[it.targetName] in setOf("ALWAYS", "BY DEFAULT", "SERIAL") }.map { col ->
                 val name = table(plan).replace("'", "''")
-                val column = quote(plan.family, col.targetName)
+                val column = quote(plan.targetFamily, col.targetName)
                 "SELECT setval(pg_get_serial_sequence('$name', '${col.targetName.replace("'", "''")}'), " +
                     "COALESCE((SELECT MAX($column) FROM ${table(plan)}), 0) + 1, false);"
             }

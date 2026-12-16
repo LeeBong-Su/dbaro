@@ -326,6 +326,28 @@ class Session(val id: String, private val type: String, private val connection: 
         timed { TopSql.plan(type, connection, sqlId, child, sql, schema, database) }
     fun monitorSqlBinds(sqlId: String, child: Long?): Map<String, Any?> = timed { TopSql.binds(type, connection, sqlId, child) }
 
+    /** 사용자·권한 ([Users]): 사용자·롤 목록, 한 사용자의 권한과 다시 만드는 스크립트, 한 객체에 준 권한 */
+    fun users(): Map<String, Any?> = timed { Users.list(type, connection) }
+    fun userDetails(name: String, host: String?, kind: String?): Map<String, Any?> = timed { Users.details(type, connection, name, host, kind) }
+    fun objectGrants(schema: String, name: String): Map<String, Any?> = timed { Users.objectGrants(type, connection, schema, name) }
+
+    /** 테스트 데이터 ([TestData]): 컬럼마다 만드는 방법 고르기, 미리보기·스크립트·넣기 (같은 설정이면 읽어 둔 부모 키를 다시 쓴다) */
+    private var testDataPrepared: TestData.Prepared? = null
+
+    fun testDataPlan(schema: String, table: String, locale: String): Map<String, Any?> {
+        cancelRequested = false
+        return timed { TestData.plan(type, connection, schema, table, locale, { cancelRequested }) { running = it } }
+    }
+
+    fun testData(params: Map<String, Any?>): Map<String, Any?> {
+        cancelRequested = false
+        return timed {
+            val prepared = TestData.prepare(type, connection, params, testDataPrepared, { cancelRequested }) { running = it }
+            testDataPrepared = prepared
+            TestData.run(connection, prepared, params, { cancelRequested }) { running = it }
+        }
+    }
+
     private fun timed(work: () -> Map<String, Any?>): Map<String, Any?> {
         val start = System.nanoTime()
         return work() + ("elapsedMs" to (System.nanoTime() - start) / 1_000_000)

@@ -1,6 +1,7 @@
 package dbaro.engine
 
 import dbaro.engine.exec.DataCompare
+import dbaro.engine.exec.DataCompare.ColumnType
 import dbaro.engine.exec.DataCompare.Kind
 import dbaro.engine.exec.DataCompare.Statements
 import dbaro.engine.exec.SchemaModel.Column
@@ -217,14 +218,177 @@ class DataCompareTest {
         assertEquals(listOf("must"), layout.targetOnly)
         assertTrue(layout.insertWarnings.any { it.contains("must") })
 
+        // 키가 없으면 모든 컬럼으로 짝짓는다 (NULL을 받는 고유 키도 키가 아니다)
         val noKey = table("log") { column("line", "text") }
-        assertEquals("noKey", DataCompare.layout(Family.POSTGRES, noKey, noKey, emptyList()).status)
-        // NULL을 받는 고유 키는 키가 아니다
+        assertTrue(DataCompare.layout(Family.POSTGRES, noKey, noKey, emptyList()).matchAll)
         val nullableUk = table("u") {
             column("code", "text")
             constraints.add(Constraint("u_uk", 'U', listOf("code")))
         }
-        assertEquals("noKey", DataCompare.layout(Family.POSTGRES, nullableUk, nullableUk, emptyList()).status)
+        assertTrue(DataCompare.layout(Family.POSTGRES, nullableUk, nullableUk, emptyList()).matchAll)
+        // 정렬할 수 있는 컬럼이 하나도 없으면 비교하지 못한다
+        val onlyJson = table("j") { column("doc", "jsonb") }
+        assertEquals("noKey", DataCompare.layout(Family.POSTGRES, onlyJson, onlyJson, emptyList()).status)
+    }
+
+    @Test
+    fun tablesWithoutKeyMatchEveryColumn() {
+        val s = table("log") {
+            column("line", "varchar(100)")
+            column("n", "integer")
+            column("body", "jsonb")
+        }
+        val layout = DataCompare.layout(Family.POSTGRES, s, s, emptyList())
+        assertNull(layout.problem)
+        assertTrue(layout.matchAll)
+        assertEquals(2, layout.keyCount)
+        assertEquals(listOf("line", "n", "body"), layout.columns.map { it.name })
+        assertEquals(listOf("body"), layout.unmatched)
+        assertEquals(emptyList<String>(), layout.info()["key"])
+        val plan = DataCompare.Plan(Family.POSTGRES, "log", "dst", "log", layout.columns, layout.keyCount, 100, matchAll = true)
+        // 같은 행이 여럿이면 그 수만큼 맞대고, NULL이 맨 앞, 정렬하지 않는 컬럼(body)은 비교하지 않는다
+        val outcome = DataCompare.merge(
+            plan,
+            rows(row(null, "3", null), row("dup", "2", "{}"), row("dup", "2", "{}"), row("dup", "2", "{}"), row("line 1", "1", null), row("nul", null, null)),
+            rows(row(null, "3", null), row("dup", "2", "[1]"), row("dup", "2", "{}"), row("gone", null, null), row("gone", null, null),
+                row("line 2", "1", null), row("nul", null, null)),
+            { 0L },
+        )
+        assertEquals(4, outcome.same)
+        assertEquals(2, outcome.sourceOnly)
+        assertEquals(3, outcome.targetOnly)
+        assertEquals(0, outcome.different)
+        assertEquals(
+            listOf(
+                "INSERT INTO dst.log (line, n, body) VALUES ('dup', 2, '{}');",
+                "DELETE FROM dst.log WHERE ctid = (SELECT ctid FROM dst.log WHERE line = 'gone' AND n IS NULL LIMIT 1);",
+                "DELETE FROM dst.log WHERE ctid = (SELECT ctid FROM dst.log WHERE line = 'gone' AND n IS NULL LIMIT 1);",
+                "INSERT INTO dst.log (line, n, body) VALUES ('line 1', 1, NULL);",
+                "DELETE FROM dst.log WHERE ctid = (SELECT ctid FROM dst.log WHERE line = 'line 2' AND n = 1 LIMIT 1);",
+            ),
+            outcome.rows.map { it.sql },
+        )
+        // 한 행만 지우는 문장은 DB마다
+        fun deleteIn(family: Family) = Statements.delete(
+            DataCompare.Plan(Family.POSTGRES, "log", "dst", "log", layout.columns, layout.keyCount, 100, targetFamily = family, matchAll = true),
+            row("gone", null, null),
+        ).first
+        assertEquals("DELETE FROM `dst`.`log` WHERE `line` = 'gone' AND `n` IS NULL LIMIT 1;", deleteIn(Family.MYSQL))
+        assertEquals("DELETE FROM \"dst\".\"log\" WHERE \"line\" = 'gone' AND \"n\" IS NULL AND ROWNUM = 1;", deleteIn(Family.ORACLE))
+        // 같은 키가 이어 와도 되지만 순서는 지켜야 한다
+        assertFailsWith<DataCompare.OrderBroken> {
+            DataCompare.merge(plan, rows(row("b", "1", null), row("a", "1", null)), rows(), { 0L })
+        }
+    }
+
+    @Test
+    fun conditionsAreOneExpression() {
+        assertEquals(mapOf("emp" to "id <= 3"), DataCompare.conditions(mapOf("EMP" to " id <= 3 ", "dept" to ""), Family.POSTGRES))
+        assertEquals(mapOf("t" to "note = 'a;b)' -- why;"), DataCompare.conditions(mapOf("t" to "note = 'a;b)' -- why;"), Family.ORACLE, Family.MYSQL))
+        for (bad in listOf("1=1; DELETE FROM t", "1=1) OR (1=1", "(a = 1", "a = 'x", "a = 1 /* x")) {
+            assertFailsWith<java.sql.SQLException>(bad) { DataCompare.conditions(mapOf("t" to bad), Family.POSTGRES) }
+        }
+        // 조건은 괄호로 감싸고 줄을 바꿔 닫는다 (끝의 -- 주석이 ORDER BY를 먹지 않게)
+        assertEquals(
+            "SELECT \"id\" FROM \"s\".\"t\" WHERE (id <= 3 -- note\n) ORDER BY \"id\"",
+            DataCompare.select(Family.POSTGRES, "s", "t", listOf("id" to ColumnType(Kind.NUMBER)), 1, "id <= 3 -- note"),
+        )
+        // 키가 없으면 NULL을 맨 앞으로 (MySQL은 원래 앞)
+        val line = listOf("line" to ColumnType(Kind.TEXT), "n" to ColumnType(Kind.NUMBER))
+        assertEquals(
+            "SELECT \"line\", \"n\" FROM \"S\".\"T\" ORDER BY NLSSORT(TO_NCHAR(\"line\"), 'NLS_SORT=BINARY') NULLS FIRST, \"n\" NULLS FIRST",
+            DataCompare.select(Family.ORACLE, "S", "T", line, 2, nullsFirst = true),
+        )
+        assertEquals(
+            "SELECT `line`, `n` FROM `s`.`t` ORDER BY CAST(CONVERT(`line` USING utf8mb4) AS BINARY), `n`",
+            DataCompare.select(Family.MYSQL, "s", "t", line, 2, nullsFirst = true),
+        )
+    }
+
+    @Test
+    fun comparesAcrossDatabaseKinds() {
+        val oracle = table("ITEMS") {
+            column("ID", "NUMBER(10)", nullable = false)
+            column("MADE", "DATE")
+            column("UPDATED", "TIMESTAMP(3)")
+            column("ACTIVE", "NUMBER(1)")
+            column("NOTE", "CLOB")
+            column("DATA", "BLOB")
+            column("SEEN", "TIMESTAMP(3) WITH TIME ZONE")
+            constraints.add(Constraint("ITEMS_PK", 'P', listOf("ID")))
+        }
+        val postgres = table("items") {
+            column("id", "integer", nullable = false)
+            column("made", "date")
+            column("updated", "timestamp(3) without time zone")
+            column("active", "boolean")
+            column("note", "text")
+            column("data", "bytea")
+            column("seen", "timestamp(3) without time zone")
+            constraints.add(Constraint("items_pkey", 'P', listOf("id")))
+        }
+        // Oracle → PostgreSQL: 이름은 대소문자를 무시하고 짝짓는다. 시간대가 있는 쪽과 없는 쪽은 비교하지 않는다
+        val layout = DataCompare.layout(Family.ORACLE, oracle, postgres, emptyList(), Family.POSTGRES)
+        assertNull(layout.problem)
+        assertEquals(listOf("ID", "MADE", "UPDATED", "ACTIVE", "NOTE", "DATA"), layout.columns.map { it.name })
+        assertEquals(listOf("id", "made", "updated", "active", "note", "data"), layout.columns.map { it.targetName })
+        assertEquals(listOf("SEEN" to "type"), layout.skipped)
+        val plan = DataCompare.Plan(Family.ORACLE, "ITEMS", "dst", "items", layout.columns, layout.keyCount, 100, targetFamily = Family.POSTGRES)
+        val outcome = DataCompare.merge(
+            plan,
+            rows(row("1", "2024-01-02 00:00:00", "2024-01-02 03:04:05.5", "1", "a", "00FF"), row("2", "2024-01-03 10:00:00", null, "0", null, null),
+                row("3", null, null, "1", "new", null)),
+            rows(row("1", "2024-01-02", "2024-01-02 03:04:05.5", "true", "a", "00FF"), row("2", "2024-01-03", null, "true", null, null)),
+            { 0L },
+        )
+        assertEquals(1, outcome.same)
+        assertEquals(1, outcome.different)
+        assertEquals(1, outcome.sourceOnly)
+        assertEquals(
+            listOf(
+                "UPDATE dst.items SET made = '2024-01-03 10:00:00', active = false WHERE id = 2;",
+                "INSERT INTO dst.items (id, made, updated, active, note, data) VALUES (3, NULL, NULL, true, 'new', NULL);",
+            ),
+            outcome.rows.map { it.sql },
+        )
+        // 보이는 원본 값도 대상 형식으로
+        assertEquals(listOf("2", "2024-01-03 10:00:00", null, "false", null, null), outcome.rows[0].source!!.toList())
+
+        // PostgreSQL → Oracle: 날짜만은 자정으로, true/false는 1/0
+        val back = DataCompare.layout(Family.POSTGRES, postgres, oracle, emptyList(), Family.ORACLE)
+        val backPlan = DataCompare.Plan(Family.POSTGRES, "items", "DST", "ITEMS", back.columns, back.keyCount, 100, targetFamily = Family.ORACLE)
+        val inserted = DataCompare.merge(backPlan, rows(row("1", "2024-01-02", "2024-01-02 03:04:05.5", "true", "a", "00FF")), rows(), { 0L })
+        assertEquals(
+            "INSERT INTO DST.ITEMS (ID, MADE, UPDATED, ACTIVE, NOTE, DATA) VALUES " +
+                "(1, TO_DATE('2024-01-02 00:00:00', 'YYYY-MM-DD HH24:MI:SS'), TIMESTAMP '2024-01-02 03:04:05.5', 1, 'a', HEXTORAW('00FF'));",
+            inserted.rows.single().sql,
+        )
+        assertEquals("CAST(TIMESTAMP '2024-01-02 03:04:05.5' AS DATE)", Statements.literal(Family.ORACLE, Kind.DATETIME, false, "2024-01-02 03:04:05.5"))
+        assertEquals("true", DataCompare.convert("2", Kind.NUMBER, Kind.BOOL))
+        assertEquals("false", DataCompare.convert("0", Kind.NUMBER, Kind.BOOL))
+        assertEquals("2024-01-02 10:00:00", DataCompare.convert("2024-01-02 10:00:00", Kind.DATETIME, Kind.DAY))
+        assertEquals("a0eebc99-9c0b", DataCompare.convert("A0EEBC99-9C0B", Kind.TEXT, Kind.UUID))
+
+        // 키 형식이 맞지 않으면 비교하지 못한다
+        val textKey = table("ITEMS") {
+            column("ID", "VARCHAR2(10)", nullable = false)
+            constraints.add(Constraint("ITEMS_PK", 'P', listOf("ID")))
+        }
+        assertEquals("error", DataCompare.layout(Family.ORACLE, textKey, postgres, emptyList(), Family.POSTGRES).status)
+
+        // 한쪽만 Oracle이면 글자 키를 코드 포인트 순서로 맞댄다: 이모지와 전각 글자가 같은 자리면 순서를 어겼다고 멈춘다
+        val codes = table("CODES") {
+            column("CODE", "VARCHAR2(10)", nullable = false)
+            constraints.add(Constraint("CODES_PK", 'P', listOf("CODE")))
+        }
+        val codesTarget = table("codes") {
+            column("code", "varchar(10)", nullable = false)
+            constraints.add(Constraint("codes_pkey", 'P', listOf("code")))
+        }
+        val codesLayout = DataCompare.layout(Family.ORACLE, codes, codesTarget, emptyList(), Family.POSTGRES)
+        val codesPlan = DataCompare.Plan(Family.ORACLE, "CODES", "dst", "codes", codesLayout.columns, codesLayout.keyCount, 100, targetFamily = Family.POSTGRES)
+        val broken = assertFailsWith<DataCompare.OrderBroken> { DataCompare.merge(codesPlan, rows(row("😀"), row("！")), rows(), { 0L }) }
+        assertContains(broken.message!!, "emoji")
     }
 
     @Test

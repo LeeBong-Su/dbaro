@@ -587,6 +587,42 @@ void QuerySession::executeBatch(const QStringList &statements, bool stopOnError,
                       });
 }
 
+void QuerySession::insertTestData(QCborMap params, std::function<void(const QCborMap &, const EngineError &)> done)
+{
+    if (!isConnected() || m_busy || !m_engine) {
+        done({}, EngineError::of(tr("The tab is not connected or is busy.")));
+        return;
+    }
+    setActivity(tr("Inserting test data"), params.value(QStringLiteral("table")).toString());
+    setBusy(true);
+    QPointer<QuerySession> self(this);
+    const QString sessionId = m_sessionId;
+    params.insert(QStringLiteral("sessionId"), m_sessionId);
+    params.insert(QStringLiteral("mode"), QStringLiteral("insert"));
+    m_engine->request(QStringLiteral("testData"), params, [self, done, sessionId, params](const QCborMap &result, const EngineError &error) {
+        if (!self)
+            return;
+        if (error.isError() && self->canRetryAfterLoss(sessionId, error)) {
+            self->reconnectAfterLoss(sessionId, [self, done, error, params](bool ok) {
+                if (!self)
+                    return;
+                self->setBusy(false);
+                if (ok)
+                    self->insertTestData(params, done);
+                else
+                    done({}, error);
+            });
+            return;
+        }
+        self->setBusy(false);
+        if (error.isError())
+            self->recoverIfLost(sessionId, error);
+        if (!error.isError() && result.value(QStringLiteral("inserted")).toInteger() > 0 && !self->m_autoCommit)
+            self->setPendingTransaction(true);
+        done(result, error);
+    });
+}
+
 void QuerySession::explain(const SqlStatement &statement, bool actual)
 {
     if (!isConnected() || m_busy || !m_engine)
@@ -640,7 +676,10 @@ void QuerySession::explain(const SqlStatement &statement, bool actual)
                               emit self->message(tr("Actual plan in %1 ms. The statement ran and its changes were rolled back.").arg(elapsed), false);
                           else
                               emit self->message(tr("Actual plan in %1 ms. The statement ran.").arg(elapsed), false);
-                          emit self->planReceived(result);
+                          // 계획 비교에 쓰도록 문장을 함께 (계획 보기는 쓰지 않는다)
+                          QCborMap plan = result;
+                          plan.insert(QStringLiteral("sql"), statement.text);
+                          emit self->planReceived(plan);
                           ExecutionInfo info;
                           info.kind = ExecutionInfo::Kind::Plan;
                           info.actualPlan = actual;

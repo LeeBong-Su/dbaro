@@ -168,6 +168,15 @@ class Server(
                 if (source == null || target == null) replyError(id, ErrorInfo.lost("The session is not connected."))
                 else workers.execute { respond(id) { DataCompare.run(source, target, params) } }
             }
+            "users" -> withSession(id, params) { it.users() }
+            "userDetails" -> withSession(id, params) {
+                it.userDetails(params.string("name"), params.stringOrNull("host"), params.stringOrNull("kind"))
+            }
+            "objectGrants" -> withSession(id, params) { it.objectGrants(params.string("schema"), params.string("name")) }
+            "testDataPlan" -> withSession(id, params) {
+                it.testDataPlan(params.string("schema"), params.string("table"), params.stringOrNull("locale") ?: "en")
+            }
+            "testData" -> withSession(id, params) { it.testData(params) }
             "schemaDdl" -> withSession(id, params) {
                 it.schemaDdl(params.string("schema"), only(params), params.bool("includeViews", true), params.bool("includeRoutines", true))
             }

@@ -201,6 +201,8 @@ QTableView#historyList { background: @editor@; }
 QToolBar#resultToolbar { background: @panel@; border: none; border-bottom: 1px solid @border@; padding: 2px 4px; spacing: 2px; }
 QToolBar#resultToolbar QToolButton { padding: 2px 7px; border-radius: 3px; }
 QToolBar#resultToolbar QToolButton:checked { background: @selection@; color: @selectionText@; }
+QWidget#chartBar { background: @panel@; border-bottom: 1px solid @border@; }
+QWidget#chartBar QToolButton { padding: 2px 7px; border-radius: 3px; }
 QLineEdit#resultFilter { background: @editor@; border: 1px solid @border@; border-radius: 4px; padding: 2px 6px; }
 QLabel#resultRowsLabel { color: @textDim@; padding: 0px 8px; }
 QLabel#importStatus[error="true"] { color: #e06c6c; }
