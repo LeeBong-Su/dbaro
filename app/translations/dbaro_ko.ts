@@ -6075,6 +6075,14 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <translation>값</translation>
     </message>
     <message>
+        <source>Copy Values</source>
+        <translation>값만 복사</translation>
+    </message>
+    <message>
+        <source>Copy Column Names</source>
+        <translation>컬럼 이름 복사</translation>
+    </message>
+    <message>
         <source>Checking the table...</source>
         <translation>테이블 확인 중...</translation>
     </message>

@@ -9,12 +9,14 @@
 #include <QAction>
 #include <QCborMap>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
 #include <QLabel>
 #include <QMenu>
 #include <QSettings>
 #include <QTableView>
+#include <QTableWidget>
 #include <QTimeZone>
 #include <QToolButton>
 #include <QtTest>
@@ -346,6 +348,80 @@ private slots:
         view.setData(build(t, classify(t), {Type::Bar, 0, {}, false}));
         QCOMPARE(view.hitAt(QPointF(320, 180)).point, -1);
         QVERIFY(!view.grab().isNull());
+    }
+
+    // 세로 보기(Record): 지금 셀의 컬럼 행만 골라 두고, 고른 칸·값·컬럼 이름을 원래 값으로 복사한다
+    void resultPanelRecord()
+    {
+        ResultPanel panel;
+        panel.setAttribute(Qt::WA_DontShowOnScreen);
+        panel.resize(900, 420);
+        panel.show();
+        panel.startResult(columns({{"DNAME", false}, {"CNT", true}, {"NOTE", false}, {"LOC", false}}));
+        panel.appendRows(rowsOf({{v("ACCOUNTING"), 3, v("line1\nline2\tend"), v("NEW YORK")}, {v("RESEARCH"), 5, v("x"), v("DALLAS")}}),
+                         false);
+        panel.setRecordViewVisible(true);
+        QTableView *grid = panel.grid();
+        QTableWidget *record = panel.recordView();
+        auto selectedRows = [record] {
+            QSet<int> rows;
+            for (const QModelIndex &index : record->selectionModel()->selectedIndexes())
+                rows.insert(index.row());
+            return rows;
+        };
+        // 지금 셀을 컬럼마다 옮겨도 그 컬럼의 행 하나만 골라져 있다 (전에는 지나온 행이 쌓였다)
+        for (int column = 0; column < 4; ++column)
+            grid->setCurrentIndex(grid->model()->index(0, column));
+        QCOMPARE(record->rowCount(), 4);
+        QCOMPARE(selectedRows(), QSet<int>{3});
+        grid->setCurrentIndex(grid->model()->index(0, 2));
+        QCOMPARE(selectedRows(), QSet<int>{2});
+        QCOMPARE(record->selectionModel()->selectedIndexes().size(), 2); // 이름·값 칸
+        // Record 표에는 줄인 글(⏎)이 보이지만 복사는 원래 값
+        QVERIFY(record->item(2, 1)->text().contains(QStringLiteral("⏎")));
+
+        // Ctrl+C·Ctrl+Shift+C와 메뉴
+        QStringList shortcuts;
+        for (QAction *action : record->actions())
+            shortcuts << action->shortcut().toString();
+        QVERIFY(shortcuts.contains(QKeySequence(QKeySequence::Copy).toString()));
+        QCOMPARE(record->contextMenuPolicy(), Qt::ActionsContextMenu);
+
+        // 값 칸 하나: 줄바꿈·탭까지 그대로
+        record->setCurrentCell(2, 1, QItemSelectionModel::ClearAndSelect);
+        QCOMPARE(panel.recordSelectionText(), QStringLiteral("line1\nline2\tend"));
+        // 클립보드에도 (Windows는 다른 프로그램이 잠시 잡고 있으면 넣지 못하므로 몇 번 해 본다)
+        QClipboard *clipboard = QGuiApplication::clipboard();
+        bool copied = false;
+        for (int attempt = 0; attempt < 20 && !copied; ++attempt) {
+            panel.copyRecordSelection();
+            copied = clipboard->text() == QStringLiteral("line1\nline2\tend");
+            if (!copied)
+                QTest::qWait(100);
+        }
+        QVERIFY2(copied, qPrintable(clipboard->text()));
+        // 이름 칸 하나
+        record->setCurrentCell(0, 0, QItemSelectionModel::ClearAndSelect);
+        QCOMPARE(panel.recordSelectionText(), QStringLiteral("DNAME"));
+        // 블록(두 행 × 이름·값): 고른 것만, 탭으로
+        record->clearSelection();
+        record->setRangeSelected(QTableWidgetSelectionRange(1, 0, 2, 1), true);
+        QCOMPARE(panel.recordSelectionText(), QStringLiteral("CNT\t3\nNOTE\tline1 line2 end"));
+        // 값 칸만 세 행
+        record->clearSelection();
+        record->setRangeSelected(QTableWidgetSelectionRange(0, 1, 2, 1), true);
+        QCOMPARE(panel.recordSelectionText(), QStringLiteral("ACCOUNTING\n3\nline1 line2 end"));
+        // 고른 행의 값만, 컬럼 이름만 (이름 칸만 골라도 그 행의 값)
+        record->clearSelection();
+        record->setRangeSelected(QTableWidgetSelectionRange(0, 0, 0, 0), true);
+        record->setRangeSelected(QTableWidgetSelectionRange(3, 0, 3, 0), true);
+        QCOMPARE(panel.recordValuesText(), QStringLiteral("ACCOUNTING\nNEW YORK"));
+        QCOMPARE(panel.recordNamesText(), QStringLiteral("DNAME, LOC"));
+
+        // 다른 행으로 옮기면 그 행의 값
+        grid->setCurrentIndex(grid->model()->index(1, 3));
+        QCOMPARE(selectedRows(), QSet<int>{3});
+        QCOMPARE(panel.recordValuesText(), QStringLiteral("DALLAS"));
     }
 
     void resultPanelChart()

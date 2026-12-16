@@ -339,8 +339,23 @@ void ResultPanel::createResultPage()
     m_record->horizontalHeader()->setStretchLastSection(true);
     m_record->verticalHeader()->hide();
     m_record->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_record->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_record->setSelectionBehavior(QAbstractItemView::SelectItems); // 이름·값 칸을 골라 복사할 수 있게
     m_record->setWordWrap(false);
     m_record->setFrameShape(QFrame::NoFrame);
+    // 복사: Ctrl+C는 고른 칸 그대로, 메뉴에 값만·컬럼 이름 (값은 줄이지 않은 원래 값)
+    auto *copyRecord = new QAction(tr("Copy"), m_record);
+    copyRecord->setShortcut(QKeySequence::Copy);
+    copyRecord->setShortcutContext(Qt::WidgetShortcut);
+    connect(copyRecord, &QAction::triggered, this, &ResultPanel::copyRecordSelection);
+    auto *copyRecordValues = new QAction(tr("Copy Values"), m_record);
+    copyRecordValues->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+    copyRecordValues->setShortcutContext(Qt::WidgetShortcut);
+    connect(copyRecordValues, &QAction::triggered, this, &ResultPanel::copyRecordValues);
+    auto *copyRecordNames = new QAction(tr("Copy Column Names"), m_record);
+    connect(copyRecordNames, &QAction::triggered, this, &ResultPanel::copyRecordNames);
+    m_record->addActions({copyRecord, copyRecordValues, copyRecordNames});
+    m_record->setContextMenuPolicy(Qt::ActionsContextMenu);
     m_value = new QPlainTextEdit(m_resultPage);
     m_value->setObjectName(QStringLiteral("resultValue"));
     m_value->setReadOnly(true);
@@ -577,7 +592,10 @@ void ResultPanel::updateSidePanel()
         return;
     const QModelIndex current = m_proxy->mapToSource(m_grid->currentIndex());
     const int columns = m_model->columnCount();
+    // 전에 고른 칸은 지운다 (행을 다시 채워도 선택은 남아서, 지나온 컬럼들이 줄줄이 골라진 채로 보였다)
+    m_record->clearSelection();
     m_record->setRowCount(current.isValid() ? columns : 0);
+    m_recordRow = current.isValid() ? current.row() : -1;
     if (!current.isValid()) {
         m_value->clear();
         return;
@@ -594,12 +612,13 @@ void ResultPanel::updateSidePanel()
         item->setToolTip(ResultExport::valueText(value).left(4000));
         m_record->setItem(c, 0, name);
         m_record->setItem(c, 1, item);
-        if (c == current.column()) {
-            name->setSelected(true);
-            item->setSelected(true);
-        }
     }
     m_record->resizeColumnToContents(0);
+    // 지금 셀의 컬럼 행만 골라 보이게 둔다
+    if (current.column() >= 0 && current.column() < columns) {
+        m_record->setCurrentCell(current.column(), 0, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        m_record->scrollToItem(m_record->item(current.column(), 0));
+    }
 
     // 지금 셀의 값을 통째로. JSON이면 보기 좋게 펼친다.
     const QCborValue value = m_model->value(current.row(), current.column());
@@ -1118,6 +1137,98 @@ void ResultPanel::fitColumns()
     const int maxWidth = qMax(280, m_grid->viewport()->width() / 2);
     for (int column = 0; column < m_model->columnCount(); ++column)
         m_grid->setColumnWidth(column, qBound(minWidth, m_grid->columnWidth(column), maxWidth));
+}
+
+QString ResultPanel::recordSelectionText() const
+{
+    const QModelIndexList selected = m_record->selectionModel()->selectedIndexes();
+    if (selected.isEmpty() || m_recordRow < 0)
+        return {};
+    // Record 표의 r번째 행 = 원본의 r번째 컬럼. 0번 칸은 컬럼 이름, 1번 칸은 값
+    auto text = [this](int row, int column) {
+        return column == 0 ? m_model->columnName(row) : m_model->copyText(m_recordRow, row);
+    };
+    int top = INT_MAX, bottom = -1, left = INT_MAX, right = -1;
+    QSet<QPair<int, int>> cells;
+    for (const QModelIndex &index : selected) {
+        top = qMin(top, index.row());
+        bottom = qMax(bottom, index.row());
+        left = qMin(left, index.column());
+        right = qMax(right, index.column());
+        cells.insert({index.row(), index.column()});
+    }
+    // 칸 하나는 값 그대로 (줄바꿈·탭을 살리고 Record 표에서 줄인 글이 아닌 원래 값)
+    if (cells.size() == 1)
+        return text(top, left);
+    QStringList lines;
+    for (int row = top; row <= bottom; ++row) {
+        QStringList values;
+        for (int column = left; column <= right; ++column) {
+            QString cell = cells.contains({row, column}) ? text(row, column) : QString();
+            cell.replace(u'\t', u' ').replace(u'\n', u' ').replace(u'\r', u' ');
+            values << cell;
+        }
+        lines << values.join(u'\t');
+    }
+    return lines.join(u'\n');
+}
+
+namespace {
+QList<int> selectedRecordRows(const QTableWidget *record)
+{
+    QSet<int> rows;
+    for (const QModelIndex &index : record->selectionModel()->selectedIndexes())
+        rows.insert(index.row());
+    if (rows.isEmpty() && record->currentRow() >= 0)
+        rows.insert(record->currentRow());
+    QList<int> sorted(rows.begin(), rows.end());
+    std::sort(sorted.begin(), sorted.end());
+    return sorted;
+}
+} // namespace
+
+QString ResultPanel::recordValuesText() const
+{
+    if (m_recordRow < 0)
+        return {};
+    const QList<int> rows = selectedRecordRows(m_record);
+    if (rows.size() == 1)
+        return m_model->copyText(m_recordRow, rows.first());
+    QStringList values;
+    for (int row : rows) {
+        QString value = m_model->copyText(m_recordRow, row);
+        value.replace(u'\t', u' ').replace(u'\n', u' ').replace(u'\r', u' ');
+        values << value;
+    }
+    return values.join(u'\n');
+}
+
+QString ResultPanel::recordNamesText() const
+{
+    QStringList names;
+    for (int row : selectedRecordRows(m_record))
+        names << m_model->columnName(row);
+    return names.join(QStringLiteral(", "));
+}
+
+void ResultPanel::copyRecordSelection()
+{
+    const QString text = recordSelectionText();
+    if (!text.isEmpty() || !m_record->selectionModel()->selectedIndexes().isEmpty())
+        QGuiApplication::clipboard()->setText(text);
+}
+
+void ResultPanel::copyRecordValues()
+{
+    if (m_recordRow >= 0 && !selectedRecordRows(m_record).isEmpty())
+        QGuiApplication::clipboard()->setText(recordValuesText());
+}
+
+void ResultPanel::copyRecordNames()
+{
+    const QString text = recordNamesText();
+    if (!text.isEmpty())
+        QGuiApplication::clipboard()->setText(text);
 }
 
 void ResultPanel::copySelection(bool withHeader)

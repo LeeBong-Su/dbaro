@@ -78,6 +78,13 @@ public:
     void setRecordViewVisible(bool visible);
     QSortFilterProxyModel *viewModel() const;
     QTableWidget *recordView() const { return m_record; }
+    // Record 표 복사: 고른 칸 그대로(칸 하나면 값 전체, 줄바꿈 포함), 고른 행의 값만(한 줄에 하나), 컬럼 이름(쉼표로)
+    void copyRecordSelection();
+    void copyRecordValues();
+    void copyRecordNames();
+    QString recordSelectionText() const; // 위 복사가 클립보드에 넣는 글
+    QString recordValuesText() const;
+    QString recordNamesText() const;
 
     // 차트
     void setChartVisible(bool visible);
@@ -147,6 +154,7 @@ private:
     QSplitter *m_splitter = nullptr;
     QTabWidget *m_side = nullptr;
     QTableWidget *m_record = nullptr;
+    int m_recordRow = -1; // Record 표가 보여 주는 원본 행
     QPlainTextEdit *m_value = nullptr;
     QAction *m_fetchAllAction = nullptr;
     QAction *m_recordAction = nullptr;
