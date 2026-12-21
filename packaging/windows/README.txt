@@ -74,5 +74,6 @@ Claude Code에서 쓰기 (API 키 없이 자기 Claude 로그인으로)
   어느 경우든 사용자 데이터는 남는다. 모두 지우려면 위 위치도 지운다.
 
 라이선스
-  함께 들어 있는 구성 요소의 라이선스는 THIRD_PARTY_NOTICES.md 에 있다.
+  DBaro는 Apache License 2.0을 따른다 (LICENSE.txt).
+  함께 들어 있는 구성 요소의 라이선스는 THIRD_PARTY_NOTICES.md 에, LGPL-3.0·GPL-3.0 전문은 licenses\ 에 있다.
   빌드에 쓴 버전은 BUILD-INFO.txt 에 있다.

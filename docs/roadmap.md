@@ -144,5 +144,6 @@
 ## 그 밖의 후보
 
 - MSI 다시 빌드해서 설치 확인 (작업 표시줄 고정 아이콘·점프 목록)
-- 코드 서명 인증서 마련 (스크립트는 `DBARO_SIGN_ARGS`로 서명할 준비가 돼 있다. 스마트 앱 제어가 켜진 PC는 서명이 없으면 실행을 막는다)
+- 코드 서명: SignPath Foundation 무료 오픈소스 서명 신청과 첫 서명 릴리스 (스마트 앱 제어가 켜진 PC는 서명이 없으면 실행을 막는다)
+  준비된 것: Apache-2.0 라이선스와 LGPL·GPL 전문을 배포본에 넣기, `CODE_SIGNING_POLICY.md`(서명 범위·팀 역할·개인정보 처리), GitHub Actions(`.github/workflows/windows.yml`)가 windows-2022에서 MSI·ZIP을 만들고 `v<버전>` 태그면 SignPath 서명 요청·서명 확인(`scripts/verify-signatures-windows.ps1`)·릴리스 초안, SignPath 아티팩트 구성(`packaging/windows/signpath-artifact-configuration.xml`). 남은 것: GitHub 다단계 인증, 첫 릴리스 게시, signpath.org 신청, 승인 뒤 저장소 Secret·Variable 설정, 첫 서명 요청에서 MSI 안 경로(`**/dbaro.exe`)와 제품 버전 검사가 통하는지 보기. 자체 인증서로 서명할 때는 지금처럼 `DBARO_SIGN_ARGS`를 쓴다.
 - macOS·Linux 빌드

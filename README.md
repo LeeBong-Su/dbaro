@@ -3,6 +3,10 @@
 DB를 바로 다루는 크로스플랫폼 DB 접속 툴.
 Oracle, MariaDB, MySQL, PostgreSQL, Tibero를 지원한다.
 
+- 내려받기: [GitHub Releases](https://github.com/LeeBong-Su/dbaro/releases) (Windows MSI·ZIP)
+- 라이선스: [Apache License 2.0](LICENSE)
+- 코드 서명: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (신청 중). [코드 서명 정책과 개인정보 처리](CODE_SIGNING_POLICY.md)
+
 ## 폴더 구조
 
 ```
@@ -12,8 +16,9 @@ dbaro/
 ├─ protocol/   앱과 엔진 사이 통신 규약
 ├─ dev/        개발·테스트용 DB (Docker Compose)
 ├─ bench/      성능 기준과 측정
-├─ packaging/  배포본에 넣는 안내문, 제3자 라이선스 고지
+├─ packaging/  배포본에 넣는 안내문, 제3자 라이선스 고지와 전문
 ├─ scripts/    빌드·배포 스크립트
+├─ .github/    GitHub Actions (Windows 빌드·서명·릴리스)
 └─ docs/       설계 문서
 ```
 
@@ -44,7 +49,7 @@ Windows 설치 방법은 [docs/dev-setup-windows.md](docs/dev-setup-windows.md)�
 | `vcruntime140*.dll`, `msvcp140*.dll` 등 | MSVC 런타임 (앱 옆에 두는 방식) |
 | `engine\lib\*.jar` | 엔진 |
 | `runtime\` | `jlink`로 만든 Java 21 런타임 (JDBC·TLS·한국어 문자셋에 필요한 모듈만) |
-| `README.txt`, `THIRD_PARTY_NOTICES.md`, `BUILD-INFO.txt` | 안내문, 제3자 라이선스 고지, 빌드에 쓴 버전 |
+| `README.txt`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md`, `licenses\`, `BUILD-INFO.txt` | 안내문, DBaro 라이선스, 제3자 라이선스 고지와 전문(LGPL-3.0, GPL-3.0), 빌드에 쓴 버전 |
 
 스크립트는 마지막에 배포본의 Java로 엔진을 띄워 응답하는지 확인한다. JDBC 드라이버는 넣지 않는다 (첫 연결 때 내려받거나 사용자가 지정).
 
@@ -81,6 +86,29 @@ $env:DBARO_SIGN_ARGS = '/sha1 <인증서 지문>'   # Windows 인증서 저장�
 - Azure Artifact Signing은 `/dlib <경로>\Azure.CodeSigning.Dlib.dll /dmdf <경로>\metadata.json`을 넣고 `DBARO_SIGN_TIMESTAMP`를 `http://timestamp.acs.microsoft.com`으로 바꾼다.
 - 타임스탬프 서버 기본값은 `http://timestamp.digicert.com`이다 (서명할 때 파일 해시를 보낸다).
 - 자체 서명 인증서는 스마트 앱 제어가 받아 주지 않는다. 스크립트도 신뢰할 수 없는 서명이면 실패한다. 자세한 내용은 `scripts\sign-windows.ps1` 머리말에 있다.
+
+### GitHub Actions 빌드와 SignPath 서명
+
+[`.github/workflows/windows.yml`](.github/workflows/windows.yml)이 GitHub 호스팅 러너(windows-2022)에서 MSI와 ZIP을 만든다.
+
+- main에 푸시하거나 PR을 열면 서명 없는 MSI·ZIP을 빌드 결과물(artifact)로 올린다.
+- `v<버전>` 태그를 푸시하면 같은 빌드를 하고, 태그가 `app/CMakeLists.txt`의 버전과 다르면 실패한다.
+  SignPath가 설정돼 있으면 서명을 요청하고, 서명된(또는 아직 설정 전이면 서명 없는) 파일로 GitHub 릴리스 초안을 만든다.
+  릴리스 초안은 내용을 확인한 뒤 손으로 게시한다.
+- SignPath는 [SignPath Foundation](https://signpath.org/)의 무료 오픈소스 서명을 쓴다. 인증서의 게시자는 SignPath Foundation이다.
+  서명 요청은 SignPath 웹에서 승인해야 진행된다 (워크플로는 최대 1시간 기다린다).
+- 저장소 설정 (Settings → Secrets and variables → Actions):
+
+| 이름 | 종류 | 값 |
+|---|---|---|
+| `SIGNPATH_API_TOKEN` | Secret | SignPath에서 만든 CI 사용자(submitter 권한)의 API 토큰 |
+| `SIGNPATH_ORGANIZATION_ID` | Variable | SignPath 조직 ID. 이 값이 있어야 서명 단계가 돈다 |
+| `SIGNPATH_PROJECT_SLUG` | Variable | SignPath 프로젝트 슬러그 (없으면 `dbaro`) |
+| `SIGNPATH_SIGNING_POLICY_SLUG` | Variable | 서명 정책 슬러그 (없으면 `release-signing`) |
+
+- SignPath 프로젝트의 기본 아티팩트 구성에는 [`packaging/windows/signpath-artifact-configuration.xml`](packaging/windows/signpath-artifact-configuration.xml)을 넣는다.
+  MSI 안과 ZIP 안의 `dbaro.exe`, `dbaro-cli.exe`에 서명한 뒤 MSI에 서명하고, 제품 이름(DBaro)과 버전이 맞는지 확인한다.
+- 서명된 파일은 `scripts\verify-signatures-windows.ps1`이 MSI와 ZIP을 풀어 모든 exe·dll의 서명을 확인한다.
 
 ## 다른 프로그램에서 바로 접속 (`--connect`)
 

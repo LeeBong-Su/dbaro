@@ -218,7 +218,9 @@ Invoke-Native (Join-Path $JdkHome 'bin\jlink.exe') @('--add-modules', ($javaModu
     '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6', '--output', (Join-Path $stage 'runtime'))
 
 Write-Step 'Adding notices and build info'
+Copy-Item (Join-Path $repo 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $repo 'packaging\THIRD_PARTY_NOTICES.md') $stage
+Copy-Item (Join-Path $repo 'packaging\licenses') (Join-Path $stage 'licenses') -Recurse
 Copy-Item (Join-Path $repo 'packaging\windows\README.txt') $stage
 $jars = (Get-ChildItem $engineLib -Filter *.jar | ForEach-Object { "  - $($_.Name)" }) -join "`r`n"
 $buildInfo = @"

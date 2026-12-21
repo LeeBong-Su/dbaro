@@ -1,6 +1,7 @@
 # 제3자 구성 요소 고지 (Third-Party Notices)
 
-DBaro 배포본에는 아래 구성 요소가 함께 들어 있다. 실제로 쓴 버전은 `BUILD-INFO.txt`에 있다.
+DBaro는 Apache License 2.0을 따른다 (`LICENSE.txt`).
+배포본에는 아래 구성 요소가 함께 들어 있다. 실제로 쓴 버전은 `BUILD-INFO.txt`에 있다.
 
 | 구성 요소 | 라이선스 | 위치 | 출처 |
 |---|---|---|---|
@@ -14,8 +15,8 @@ DBaro 배포본에는 아래 구성 요소가 함께 들어 있다. 실제로 �
 
 DBaro는 Qt를 동적 링크(DLL)로 사용한다. 사용자는 같은 버전 계열의 Qt DLL로 바꿔 실행할 수 있다.
 Qt 소스 코드는 위 출처에서 받을 수 있다. DBaro는 Qt 소스를 수정하지 않았다.
-
-> 정식 배포 전 할 일: LGPL-3.0과 GPL-3.0 전문을 `packaging\licenses\`에 넣고 배포본에 함께 복사한다.
+LGPL-3.0과 그것이 기대는 GPL-3.0의 전문은 배포본의 `licenses\LGPL-3.0.txt`, `licenses\GPL-3.0.txt`에 있다.
+Kotlin 표준 라이브러리와 JetBrains Java Annotations가 따르는 Apache-2.0 전문은 `LICENSE.txt`와 같다.
 
 ## 함께 배포하지 않는 구성 요소
 

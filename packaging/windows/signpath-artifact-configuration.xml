@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for DBaro.
+  Paste this into the SignPath project as its default artifact configuration (SignPath does not read it from the repository).
+
+  The GitHub artifact from .github/workflows/windows.yml is a ZIP that holds
+  DBaro-<version>-windows-x64.msi and DBaro-<version>-windows-x64.zip.
+  - Signs dbaro.exe and dbaro-cli.exe inside the MSI and inside the ZIP, then the MSI itself.
+    Third-party files (Qt, Java runtime, MSVC runtime) are left as they are, with their own signatures.
+  - The workflow passes the version from app/CMakeLists.txt as the "version" parameter.
+    The exe version resources must say ProductName "DBaro" and ProductVersion "<version>".
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <msi-file path="DBaro-${version}-windows-x64.msi">
+      <pe-file-set product-name="DBaro" product-version="${version}">
+        <include path="**/dbaro.exe" />
+        <include path="**/dbaro-cli.exe" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+      <authenticode-sign />
+    </msi-file>
+    <zip-file path="DBaro-${version}-windows-x64.zip">
+      <pe-file-set product-name="DBaro" product-version="${version}">
+        <include path="DBaro-${version}-windows-x64/dbaro.exe" />
+        <include path="DBaro-${version}-windows-x64/dbaro-cli.exe" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>
