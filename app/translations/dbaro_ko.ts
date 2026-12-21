@@ -2450,7 +2450,7 @@ Target: %2</source>
     </message>
     <message>
         <source>-- Check the free disk space first. Without DB_CREATE_FILE_DEST, give the data file a path: ADD DATAFILE &apos;/path/name.dbf&apos;.</source>
-        <translation>-- 먼저 디스크 여유 공간을 확인한다. DB_CREATE_FILE_DEST가 없으면 데이터 파일 경로를 적는다: ADD DATAFILE '/path/name.dbf'.</translation>
+        <translation>-- 먼저 디스크 여유 공간을 확인한다. DB_CREATE_FILE_DEST가 없으면 데이터 파일 경로를 적는다: ADD DATAFILE &apos;/path/name.dbf&apos;.</translation>
     </message>
     <message>
         <source>-- Changing a column type rewrites the table and locks it while it runs.</source>
@@ -2479,6 +2479,18 @@ Target: %2</source>
     <message>
         <source>-- VACUUM does not lock reads or writes, but it reads the whole table.</source>
         <translation>-- VACUUM은 읽기·쓰기를 잠그지 않지만 테이블 전체를 읽는다.</translation>
+    </message>
+    <message>
+        <source>-- Dropping a replication slot frees its WAL, but the replica or subscriber that used it must be set up again. Before growing the recovery area, check the disk and delete obsolete backups with RMAN.</source>
+        <translation>-- 복제 슬롯을 지우면 붙잡던 WAL이 풀리지만, 그 슬롯을 쓰던 복제본·구독자는 다시 설정해야 한다. 복구 영역을 늘리기 전에 디스크를 확인하고 RMAN으로 필요 없는 백업을 지운다.</translation>
+    </message>
+    <message>
+        <source>-- Starting replication again only helps if it was stopped by hand: fix the error first.</source>
+        <translation>-- 복제를 다시 시작하는 것은 손으로 멈춘 경우에만 도움이 된다: 오류가 있으면 먼저 고친다.</translation>
+    </message>
+    <message>
+        <source>-- VACUUM (FREEZE) reads and writes the whole table: run it when the load is low, biggest age first.</source>
+        <translation>-- VACUUM (FREEZE)는 테이블 전체를 읽고 쓴다: 부하가 적을 때, 나이가 많은 것부터 실행한다.</translation>
     </message>
     <message>
         <source>Failed: %1</source>
@@ -2569,6 +2581,22 @@ Target: %2</source>
         <translation>죽은 행</translation>
     </message>
     <message>
+        <source>Backups and archiving</source>
+        <translation>백업·아카이브</translation>
+    </message>
+    <message>
+        <source>Archive and log space</source>
+        <translation>아카이브·로그 공간</translation>
+    </message>
+    <message>
+        <source>Replication</source>
+        <translation>복제</translation>
+    </message>
+    <message>
+        <source>Transaction ID wraparound</source>
+        <translation>트랜잭션 ID 랩어라운드</translation>
+    </message>
+    <message>
         <source>PL/SQL, views and other objects that fail when they are used. Objects with compile errors need their source fixed; the others usually compile again as they are.</source>
         <translation>쓰려고 하면 오류가 나는 PL/SQL·뷰 등. 컴파일 오류가 있는 것은 소스를 고쳐야 하고, 나머지는 보통 그대로 다시 컴파일하면 된다.</translation>
     </message>
@@ -2619,6 +2647,22 @@ Target: %2</source>
     <message>
         <source>Tables with many deleted or updated rows VACUUM has not cleaned up yet: they take space and slow scans.</source>
         <translation>지우거나 고친 행을 VACUUM이 아직 치우지 않은 테이블: 공간을 차지하고 읽기를 느리게 한다.</translation>
+    </message>
+    <message>
+        <source>Whether the database can be restored to a point in time: redo or WAL archiving and the binary log, the last RMAN backups and failed ones (Oracle), and failing WAL archiving (PostgreSQL). Backups made by other tools are not visible here.</source>
+        <translation>DB를 원하는 시점으로 되돌릴 수 있는지: 리두·WAL 아카이브와 바이너리 로그, 마지막 RMAN 백업과 실패한 백업(Oracle), 실패하는 WAL 아카이브(PostgreSQL). 다른 도구로 만든 백업은 여기서 보이지 않는다.</translation>
+    </message>
+    <message>
+        <source>Space that fills up when logs are kept: the Oracle recovery area and archive destinations, WAL held back by replication slots (PostgreSQL), and binary logs that are never purged (MySQL, MariaDB). When it is full, the database stops or archiving fails.</source>
+        <translation>로그를 쌓아 두면 차는 공간: Oracle 복구 영역과 아카이브 대상, 복제 슬롯이 붙잡은 WAL(PostgreSQL), 지우지 않는 바이너리 로그(MySQL, MariaDB). 다 차면 DB가 멈추거나 아카이브가 실패한다.</translation>
+    </message>
+    <message>
+        <source>Standby databases and replicas: destinations that fail or have a gap, replicas that stopped or are more than 5 minutes behind (an error at 1 hour).</source>
+        <translation>대기 DB와 복제본: 실패하거나 간격이 생긴 대상, 멈췄거나 5분 넘게 뒤처진 복제본 (1시간이면 오류).</translation>
+    </message>
+    <message>
+        <source>How much of the transaction ID (and MultiXact) range databases and tables have used since they were last frozen. Near the end PostgreSQL stops accepting writes until VACUUM freezes the old rows.</source>
+        <translation>DB와 테이블이 마지막으로 얼린(freeze) 뒤 트랜잭션 ID(와 MultiXact) 범위를 얼마나 썼는지. 끝에 가까워지면 VACUUM이 오래된 행을 얼릴 때까지 PostgreSQL이 쓰기를 받지 않는다.</translation>
     </message>
     <message>
         <source>Error</source>
@@ -2823,6 +2867,130 @@ Target: %2</source>
     <message>
         <source>, last vacuumed %1</source>
         <translation>, 마지막 VACUUM %1</translation>
+    </message>
+    <message>
+        <source>NOARCHIVELOG: redo is not archived, so there is no point-in-time recovery and no online backup</source>
+        <translation>NOARCHIVELOG: 리두를 아카이브하지 않아 시점 복구도, 온라인 백업도 할 수 없다</translation>
+    </message>
+    <message>
+        <source>No RMAN database backup is recorded</source>
+        <translation>기록된 RMAN DB 백업이 없다</translation>
+    </message>
+    <message numerus="yes">
+        <source>Last RMAN database backup ended %1, %n day(s) ago</source>
+        <translation>
+            <numerusform>마지막 RMAN DB 백업이 %1에 끝남, %n일 전</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The last %1 backup failed: %2, started %3</source>
+        <translation>마지막 %1 백업이 실패: %2, 시작 %3</translation>
+    </message>
+    <message>
+        <source>archive_mode is off: WAL is not archived, so there is no point-in-time recovery</source>
+        <translation>archive_mode가 꺼짐: WAL을 아카이브하지 않아 시점 복구를 할 수 없다</translation>
+    </message>
+    <message>
+        <source>archive_mode is on but archive_command is empty: WAL files pile up until the disk is full</source>
+        <translation>archive_mode는 켰지만 archive_command가 비어 있음: 디스크가 찰 때까지 WAL 파일이 쌓인다</translation>
+    </message>
+    <message numerus="yes">
+        <source>WAL archiving is failing: %n failure(s), the last at %1</source>
+        <translation>
+            <numerusform>WAL 아카이브가 실패하고 있음: %n번 실패, 마지막 %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The binary log is off: no point-in-time recovery and no replication</source>
+        <translation>바이너리 로그가 꺼짐: 시점 복구도 복제도 할 수 없다</translation>
+    </message>
+    <message>
+        <source>Last archived %1</source>
+        <translation>마지막 아카이브 %1</translation>
+    </message>
+    <message>
+        <source>%1% used: %2 of %3, %4 reclaimable</source>
+        <translation>%1% 사용: %3 중 %2, 되찾을 수 있는 공간 %4</translation>
+    </message>
+    <message>
+        <source>Archiving to %1 fails: %2</source>
+        <translation>%1(으)로 아카이브 실패: %2</translation>
+    </message>
+    <message>
+        <source>The slot lost WAL it still needed: its replica or subscriber cannot continue</source>
+        <translation>슬롯이 아직 필요한 WAL을 잃음: 그 복제본·구독자는 이어갈 수 없다</translation>
+    </message>
+    <message>
+        <source>The slot is about to lose WAL it needs (max_slot_wal_keep_size %1)</source>
+        <translation>슬롯이 필요한 WAL을 곧 잃는다 (max_slot_wal_keep_size %1)</translation>
+    </message>
+    <message>
+        <source>Unused slot holds %1 of WAL</source>
+        <translation>쓰지 않는 슬롯이 WAL %1을(를) 붙잡고 있음</translation>
+    </message>
+    <message>
+        <source>, with no limit (max_slot_wal_keep_size = -1)</source>
+        <translation>, 한도 없음 (max_slot_wal_keep_size = -1)</translation>
+    </message>
+    <message>
+        <source>The slot&apos;s consumer is %1 of WAL behind</source>
+        <translation>슬롯을 쓰는 쪽이 WAL %1만큼 뒤처짐</translation>
+    </message>
+    <message>
+        <source>Binary logs are never purged (binlog_expire_logs_seconds = 0): they fill the disk</source>
+        <translation>바이너리 로그를 지우지 않음 (binlog_expire_logs_seconds = 0): 디스크를 채운다</translation>
+    </message>
+    <message>
+        <source>Sending redo to the standby fails: %1</source>
+        <translation>대기 DB로 리두 보내기 실패: %1</translation>
+    </message>
+    <message>
+        <source>The standby destination is %1: redo is not sent</source>
+        <translation>대기 DB 대상이 %1: 리두를 보내지 않는다</translation>
+    </message>
+    <message>
+        <source>Archive gap: %1</source>
+        <translation>아카이브 간격: %1</translation>
+    </message>
+    <message>
+        <source>Not streaming: %1</source>
+        <translation>스트리밍 아님: %1</translation>
+    </message>
+    <message>
+        <source>The WAL receiver is not running: this standby gets no WAL from the primary</source>
+        <translation>WAL 수신 프로세스가 없음: 이 대기 서버는 주 서버에서 WAL을 받지 못한다</translation>
+    </message>
+    <message>
+        <source>Replication is stopped (%1)</source>
+        <translation>복제가 멈춤 (%1)</translation>
+    </message>
+    <message>
+        <source>%1 behind</source>
+        <translation>%1 뒤처짐</translation>
+    </message>
+    <message>
+        <source>, %1 behind</source>
+        <translation>, %1 뒤처짐</translation>
+    </message>
+    <message>
+        <source>, %1 of WAL to replay</source>
+        <translation>, 적용할 WAL %1</translation>
+    </message>
+    <message>
+        <source>%1% of the MultiXact range used (%2 of %3)</source>
+        <translation>MultiXact 범위의 %1% 사용 (%3 중 %2)</translation>
+    </message>
+    <message>
+        <source>%1% of the transaction ID range used (%2 of %3)</source>
+        <translation>트랜잭션 ID 범위의 %1% 사용 (%3 중 %2)</translation>
+    </message>
+    <message>
+        <source>: freeze its oldest tables (vacuumdb --freeze)</source>
+        <translation>: 가장 오래된 테이블을 얼린다 (vacuumdb --freeze)</translation>
+    </message>
+    <message>
+        <source>: VACUUM (FREEZE) it</source>
+        <translation>: VACUUM (FREEZE)를 실행한다</translation>
     </message>
     <message>
         <source>-- Fixes from the DB health check. Review each statement before running it: some lock the table or take long on big tables.</source>

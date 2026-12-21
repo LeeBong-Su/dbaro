@@ -1756,16 +1756,23 @@ HealthCheckTab *MainWindow::openHealthCheck(const QString &schema)
         const QString schema = item.value(QStringLiteral("schema")).toString();
         const QString object = item.value(QStringLiteral("object")).toString();
         const QString reason = item.value(QStringLiteral("reason")).toString();
+        // 설정을 바꿔 고치는 것은 파라미터 탭에서 그 파라미터를 고른다
+        const QString parameter = id == u"risky_settings" || (id == u"failed_jobs" && reason == u"scheduler_off")
+                                      ? object
+                                      : item.value(QStringLiteral("parameter")).toString();
         if (id == u"invalid_objects") {
             editSource(activeMetadataId(), schema, object, item.value(QStringLiteral("type")).toString());
-        } else if (id == u"risky_settings" || (id == u"failed_jobs" && reason == u"scheduler_off")) {
+        } else if (!parameter.isEmpty()) {
             if (ParametersTab *parameters = openParameters()) {
                 if (parameters->isLoaded())
-                    parameters->selectParameter(object);
+                    parameters->selectParameter(parameter);
                 else
-                    connect(parameters, &ParametersTab::loaded, parameters, [parameters, object] { parameters->selectParameter(object); },
-                            Qt::SingleShotConnection);
+                    connect(parameters, &ParametersTab::loaded, parameters,
+                            [parameters, parameter] { parameters->selectParameter(parameter); }, Qt::SingleShotConnection);
             }
+        } else if (id == u"backups" || id == u"archive_space" || id == u"replication"
+                   || (id == u"xid_wraparound" && item.value(QStringLiteral("type")).toString() == u"DATABASE")) {
+            // 열어 볼 객체가 없다
         } else if (id == u"failed_jobs") {
             if (JobsTab *jobs = openJobs()) {
                 if (jobs->isLoaded())

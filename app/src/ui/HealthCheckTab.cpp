@@ -1,4 +1,5 @@
 #include "HealthCheckTab.h"
+#include "JobsTab.h"
 #include "QuerySession.h"
 #include "StatisticsTab.h"
 #include "Theme.h"
@@ -120,6 +121,13 @@ QString fixNote(const QString &check)
         return HealthCheckTab::tr("-- Queries that use a dropped index can slow down: check their plans first (Oracle: try ALTER INDEX ... INVISIBLE before dropping).");
     if (check == u"dead_rows")
         return HealthCheckTab::tr("-- VACUUM does not lock reads or writes, but it reads the whole table.");
+    if (check == u"archive_space")
+        return HealthCheckTab::tr("-- Dropping a replication slot frees its WAL, but the replica or subscriber that used it must be set up again. "
+                                  "Before growing the recovery area, check the disk and delete obsolete backups with RMAN.");
+    if (check == u"replication")
+        return HealthCheckTab::tr("-- Starting replication again only helps if it was stopped by hand: fix the error first.");
+    if (check == u"xid_wraparound")
+        return HealthCheckTab::tr("-- VACUUM (FREEZE) reads and writes the whole table: run it when the load is low, biggest age first.");
     return {};
 }
 
@@ -181,13 +189,15 @@ QString markdownCell(QString text)
 QStringList HealthCheckTab::checksFor(DbType type)
 {
     QStringList checks{QStringLiteral("invalid_objects"),  QStringLiteral("unusable_indexes"), QStringLiteral("failed_jobs"),
-                       QStringLiteral("tablespace_full"),  QStringLiteral("sequence_limit"),   QStringLiteral("fk_without_index"),
-                       QStringLiteral("no_primary_key"),   QStringLiteral("stale_statistics"), QStringLiteral("disabled"),
-                       QStringLiteral("risky_settings"),   QStringLiteral("duplicate_index"),  QStringLiteral("unused_index"),
-                       QStringLiteral("dead_rows")};
+                       QStringLiteral("backups"),          QStringLiteral("archive_space"),    QStringLiteral("replication"),
+                       QStringLiteral("tablespace_full"),  QStringLiteral("sequence_limit"),   QStringLiteral("xid_wraparound"),
+                       QStringLiteral("fk_without_index"), QStringLiteral("no_primary_key"),   QStringLiteral("stale_statistics"),
+                       QStringLiteral("disabled"),         QStringLiteral("risky_settings"),   QStringLiteral("duplicate_index"),
+                       QStringLiteral("unused_index"),     QStringLiteral("dead_rows")};
     switch (type) {
     case DbType::Oracle:
     case DbType::Tibero:
+        checks.removeAll(QStringLiteral("xid_wraparound"));
         checks.removeAll(QStringLiteral("dead_rows"));
         break;
     case DbType::PostgreSQL:
@@ -195,7 +205,7 @@ QStringList HealthCheckTab::checksFor(DbType type)
         checks.removeAll(QStringLiteral("tablespace_full"));
         break;
     default:
-        for (const char *id : {"invalid_objects", "unusable_indexes", "tablespace_full", "fk_without_index", "dead_rows"})
+        for (const char *id : {"invalid_objects", "unusable_indexes", "tablespace_full", "xid_wraparound", "fk_without_index", "dead_rows"})
             checks.removeAll(QLatin1String(id));
         if (type == DbType::MariaDB)
             checks.removeAll(QStringLiteral("disabled"));
@@ -232,6 +242,14 @@ QString HealthCheckTab::checkTitle(const QString &check)
         return tr("Unused indexes");
     if (check == u"dead_rows")
         return tr("Dead rows");
+    if (check == u"backups")
+        return tr("Backups and archiving");
+    if (check == u"archive_space")
+        return tr("Archive and log space");
+    if (check == u"replication")
+        return tr("Replication");
+    if (check == u"xid_wraparound")
+        return tr("Transaction ID wraparound");
     return check;
 }
 
@@ -275,6 +293,20 @@ QString HealthCheckTab::checkDescription(const QString &check)
                   "and over a full business cycle before dropping.");
     if (check == u"dead_rows")
         return tr("Tables with many deleted or updated rows VACUUM has not cleaned up yet: they take space and slow scans.");
+    if (check == u"backups")
+        return tr("Whether the database can be restored to a point in time: redo or WAL archiving and the binary log, the last "
+                  "RMAN backups and failed ones (Oracle), and failing WAL archiving (PostgreSQL). Backups made by other tools "
+                  "are not visible here.");
+    if (check == u"archive_space")
+        return tr("Space that fills up when logs are kept: the Oracle recovery area and archive destinations, WAL held back by "
+                  "replication slots (PostgreSQL), and binary logs that are never purged (MySQL, MariaDB). When it is full, "
+                  "the database stops or archiving fails.");
+    if (check == u"replication")
+        return tr("Standby databases and replicas: destinations that fail or have a gap, replicas that stopped or are more "
+                  "than 5 minutes behind (an error at 1 hour).");
+    if (check == u"xid_wraparound")
+        return tr("How much of the transaction ID (and MultiXact) range databases and tables have used since they were last "
+                  "frozen. Near the end PostgreSQL stops accepting writes until VACUUM freezes the old rows.");
     return {};
 }
 
@@ -401,6 +433,72 @@ QString HealthCheckTab::detailText(const QString &check, const QCborMap &item, Q
     } else if (check == u"dead_rows") {
         text = tr("%1% dead rows: %2 dead, %3 live").arg(percent(item), number(item, "value"), number(item, "limit"));
         text += info.isEmpty() ? tr(", never vacuumed") : tr(", last vacuumed %1").arg(info);
+    } else if (check == u"backups") {
+        if (reason == u"noarchivelog")
+            text = tr("NOARCHIVELOG: redo is not archived, so there is no point-in-time recovery and no online backup");
+        else if (reason == u"never")
+            text = tr("No RMAN database backup is recorded");
+        else if (reason == u"old")
+            text = tr("Last RMAN database backup ended %1, %n day(s) ago", nullptr, int(item.value(QStringLiteral("value")).toInteger())).arg(info);
+        else if (reason == u"last_failed")
+            text = tr("The last %1 backup failed: %2, started %3").arg(plain(item, "object"), plain(item, "related"), info);
+        else if (reason == u"archive_off")
+            text = tr("archive_mode is off: WAL is not archived, so there is no point-in-time recovery");
+        else if (reason == u"archive_command_empty")
+            text = tr("archive_mode is on but archive_command is empty: WAL files pile up until the disk is full");
+        else if (reason == u"archive_failing")
+            text = tr("WAL archiving is failing: %n failure(s), the last at %1", nullptr, int(item.value(QStringLiteral("value")).toInteger())).arg(info);
+        else if (reason == u"binlog_off")
+            text = tr("The binary log is off: no point-in-time recovery and no replication");
+        if (reason == u"archive_failing" && !plain(item, "related").isEmpty())
+            more = tr("Last archived %1").arg(plain(item, "related"));
+    } else if (check == u"archive_space") {
+        const qint64 bytes = item.value(QStringLiteral("value")).toInteger();
+        if (reason == u"recovery_area")
+            text = tr("%1% used: %2 of %3, %4 reclaimable")
+                       .arg(percent(item), formatBytes(bytes), formatBytes(item.value(QStringLiteral("limit")).toInteger()),
+                            formatBytes(info.toLongLong()));
+        else if (reason == u"dest_error")
+            text = tr("Archiving to %1 fails: %2").arg(plain(item, "related"), firstLine(info));
+        else if (reason == u"slot_lost")
+            text = tr("The slot lost WAL it still needed: its replica or subscriber cannot continue");
+        else if (reason == u"slot_unreserved")
+            text = tr("The slot is about to lose WAL it needs (max_slot_wal_keep_size %1)").arg(info);
+        else if (reason == u"slot_inactive")
+            text = tr("Unused slot holds %1 of WAL").arg(formatBytes(bytes))
+                   + (info == u"-1" ? tr(", with no limit (max_slot_wal_keep_size = -1)") : QString());
+        else if (reason == u"slot_behind")
+            text = tr("The slot's consumer is %1 of WAL behind").arg(formatBytes(bytes));
+        else if (reason == u"binlog_no_expiry")
+            text = tr("Binary logs are never purged (binlog_expire_logs_seconds = 0): they fill the disk");
+    } else if (check == u"replication") {
+        const QCborValue lag = item.value(QStringLiteral("value"));
+        const QCborValue behind = item.value(QStringLiteral("limit"));
+        if (reason == u"dest_error")
+            text = tr("Sending redo to the standby fails: %1").arg(firstLine(info));
+        else if (reason == u"dest_deferred")
+            text = tr("The standby destination is %1: redo is not sent").arg(info);
+        else if (reason == u"gap")
+            text = tr("Archive gap: %1").arg(info);
+        else if (reason == u"not_streaming")
+            text = tr("Not streaming: %1").arg(info);
+        else if (reason == u"receiver_down")
+            text = tr("The WAL receiver is not running: this standby gets no WAL from the primary");
+        else if (reason == u"stopped")
+            text = tr("Replication is stopped (%1)").arg(plain(item, "type")) + (info.isEmpty() ? QString() : QStringLiteral(": ") + firstLine(info));
+        else if (reason == u"lag")
+            text = tr("%1 behind").arg(JobsTab::formatDuration(double(lag.toInteger())));
+        if (reason != u"lag" && lag.isInteger() && lag.toInteger() > 0)
+            text += tr(", %1 behind").arg(JobsTab::formatDuration(double(lag.toInteger())));
+        if (behind.isInteger() && behind.toInteger() > 0)
+            text += tr(", %1 of WAL to replay").arg(formatBytes(behind.toInteger()));
+        if (reason == u"stopped" || reason == u"dest_error")
+            more = info;
+    } else if (check == u"xid_wraparound") {
+        const bool database = plain(item, "type") == u"DATABASE";
+        text = (reason == u"mxid" ? tr("%1% of the MultiXact range used (%2 of %3)") : tr("%1% of the transaction ID range used (%2 of %3)"))
+                   .arg(percent(item), number(item, "value"), number(item, "limit"));
+        text += database ? tr(": freeze its oldest tables (vacuumdb --freeze)") : tr(": VACUUM (FREEZE) it");
     } else {
         text = reason;
     }

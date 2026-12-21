@@ -1825,6 +1825,7 @@ abstract class RealDbTest(
                 )
             }
             drops.forEach { runCatching { run(it) } }
+            if (type == "postgres") runCatching { query("SELECT pg_drop_replication_slot('dbaro_hc_slot')") }
         }
         cleanup()
         try {
@@ -1856,6 +1857,8 @@ abstract class RealDbTest(
                     run("CREATE TABLE dbaro_hc_dead (id int) WITH (autovacuum_enabled = false)")
                     run("INSERT INTO dbaro_hc_dead SELECT g FROM generate_series(1, 2000) g")
                     run("DELETE FROM dbaro_hc_dead WHERE id > 500")
+                    // 쓰지 않는 복제 슬롯 (WAL을 붙잡는다)
+                    query("SELECT pg_create_physical_replication_slot('dbaro_hc_slot', true)")
                     Thread.sleep(2500) // 지운 행 수는 세션이 쉬는 동안 1초쯤 뒤에 모인다
                 }
                 "mysql" -> run("ALTER TABLE dbaro_hc_child ADD CONSTRAINT dbaro_hc_chk CHECK (grp >= 0) NOT ENFORCED")
@@ -1942,6 +1945,57 @@ abstract class RealDbTest(
                 }
                 else -> assertEquals(false, checks.getValue("unusable_indexes")["applicable"])
             }
+            // 백업·아카이브·복제: 개발용 DB는 아카이브를 하지 않고 복제도 없다
+            fun applicable(id: String) = checks.getValue(id)["applicable"] as Boolean
+            when (type) {
+                "oracle" -> {
+                    val logMode = query("SELECT log_mode FROM V${'$'}DATABASE")[0][0]
+                    assertEquals(logMode == "NOARCHIVELOG", find(checks, "backups", "LOG_MODE")?.get("reason") == "noarchivelog")
+                    if (query("SELECT COUNT(*) FROM V${'$'}RMAN_BACKUP_JOB_DETAILS")[0][0].toString() == "0") {
+                        assertEquals("never", find(checks, "backups", "DB")?.get("reason"), items(checks, "backups").toString())
+                    }
+                    if (logMode == "NOARCHIVELOG") assertEquals(false, applicable("archive_space"))
+                    assertEquals(false, applicable("xid_wraparound"))
+                }
+                "postgres" -> {
+                    val archive = query("SELECT current_setting('archive_mode')")[0][0]
+                    assertEquals(archive == "off", find(checks, "backups", "archive_mode")?.get("reason") == "archive_off")
+                    val slot = find(checks, "archive_space", "dbaro_hc_slot")
+                    assertTrue(slot != null && slot["reason"] == "slot_inactive", items(checks, "archive_space").toString())
+                    assertEquals("physical", slot["type"])
+                    assertEquals(true, applicable("xid_wraparound"))
+                    assertTrue(items(checks, "xid_wraparound").none { it["object"] == child }, items(checks, "xid_wraparound").toString())
+                }
+                else -> {
+                    val binlog = query("SELECT @@global.log_bin")[0][0].toString()
+                    assertEquals(binlog == "0", find(checks, "backups", "log_bin")?.get("reason") == "binlog_off")
+                    assertEquals(binlog != "0", applicable("archive_space"))
+                    assertEquals(false, applicable("xid_wraparound"))
+                }
+            }
+            if (query(
+                    when (type) {
+                        "oracle" -> "SELECT COUNT(*) FROM V${'$'}ARCHIVE_DEST WHERE target = 'STANDBY' AND destination IS NOT NULL"
+                        "postgres" -> "SELECT COUNT(*) FROM pg_stat_replication"
+                        else -> "SELECT 0"
+                    },
+                )[0][0].toString() == "0"
+            ) {
+                assertEquals(false, applicable("replication"), checks.getValue("replication").toString())
+            }
+            // 권한이 있는 계정은 복제 상태를 읽는다 (복제본이 아니므로 해당 없음, 오류 없이)
+            if (catalogs) {
+                val admin = connect(autoCommit = true, admin = true)
+                try {
+                    val r = (admin.healthCheck(schema, listOf("replication"))["checks"] as List<Map<String, Any?>>).single()
+                    assertEquals(null, r["error"])
+                    assertEquals(false, r["applicable"])
+                    assertContains((r["notes"] as List<*>).joinToString(), "not a replica")
+                } finally {
+                    admin.close()
+                }
+            }
+
             if (!catalogs) {
                 val stale = find(checks, "stale_statistics", nopk)
                 assertTrue(stale != null && stale["reason"] == "never", items(checks, "stale_statistics").toString())
@@ -1954,7 +2008,9 @@ abstract class RealDbTest(
             if (type != "mariadb") apply(find(checks, "disabled", child, n("dbaro_hc_chk")))
             if (oracle) apply(find(checks, "unusable_indexes", nopk, "DBARO_HC_NOPK_A"))
             if (!catalogs) apply(find(checks, "stale_statistics", nopk))
+            if (type == "postgres") apply(find(checks, "archive_space", "dbaro_hc_slot"))
             val after = check()
+            if (type == "postgres") assertEquals(null, find(after, "archive_space", "dbaro_hc_slot"))
             if (!catalogs) assertEquals(null, find(after, "fk_without_index", child, n("dbaro_hc_child_fk")))
             assertEquals(null, find(after, "duplicate_index", child, n("dbaro_hc_grp")))
             assertTrue(items(after, "sequence_limit").none { it["object"] == seq["object"] }, items(after, "sequence_limit").toString())

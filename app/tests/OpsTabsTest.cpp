@@ -656,6 +656,32 @@ private slots:
         QCOMPARE(HealthCheckTab::checksFor(DbType::MySQL).contains(QStringLiteral("fk_without_index")), false);
         QCOMPARE(HealthCheckTab::checksFor(DbType::MariaDB).contains(QStringLiteral("disabled")), false);
         QCOMPARE(HealthCheckTab::checksFor(DbType::Oracle).first(), QStringLiteral("invalid_objects"));
+        QVERIFY(HealthCheckTab::checksFor(DbType::PostgreSQL).contains(QStringLiteral("xid_wraparound")));
+        QVERIFY(!HealthCheckTab::checksFor(DbType::Oracle).contains(QStringLiteral("xid_wraparound")));
+        QVERIFY(HealthCheckTab::checksFor(DbType::MariaDB).contains(QStringLiteral("replication")));
+
+        // 백업·복제
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("backups"), QCborMap{{QStringLiteral("reason"), QStringLiteral("never")}}),
+                 QStringLiteral("No RMAN database backup is recorded"));
+        const QCborMap slot{{QStringLiteral("object"), QStringLiteral("old_replica")}, {QStringLiteral("value"), 16777216},
+                            {QStringLiteral("info"), QStringLiteral("-1")}, {QStringLiteral("reason"), QStringLiteral("slot_inactive")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("archive_space"), slot),
+                 QStringLiteral("Unused slot holds %1 of WAL, with no limit (max_slot_wal_keep_size = -1)").arg(HealthCheckTab::formatBytes(16777216)));
+        const QCborMap lag{{QStringLiteral("object"), QStringLiteral("standby1")}, {QStringLiteral("value"), 600},
+                           {QStringLiteral("limit"), 1048576}, {QStringLiteral("reason"), QStringLiteral("lag")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("replication"), lag),
+                 QStringLiteral("10 min 0 s behind, %1 of WAL to replay").arg(HealthCheckTab::formatBytes(1048576)));
+        const QCborMap stopped{{QStringLiteral("object"), QStringLiteral("db1")}, {QStringLiteral("type"), QStringLiteral("IO Yes / SQL No")},
+                               {QStringLiteral("info"), QStringLiteral("Error 'Duplicate entry' on query\nmore")},
+                               {QStringLiteral("reason"), QStringLiteral("stopped")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("replication"), stopped),
+                 QStringLiteral("Replication is stopped (IO Yes / SQL No): Error 'Duplicate entry' on query"));
+        const QCborMap xid{{QStringLiteral("object"), QStringLiteral("app")}, {QStringLiteral("type"), QStringLiteral("DATABASE")},
+                           {QStringLiteral("value"), qint64(1100000000)}, {QStringLiteral("limit"), qint64(2147483648LL)},
+                           {QStringLiteral("percent"), 51.2}, {QStringLiteral("reason"), QStringLiteral("xid")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("xid_wraparound"), xid),
+                 QStringLiteral("%1% of the transaction ID range used (%2 of %3): freeze its oldest tables (vacuumdb --freeze)")
+                     .arg(QLocale().toString(51.2, 'f', 1), QLocale().toString(qint64(1100000000)), QLocale().toString(qint64(2147483648LL))));
 
         const QCborMap fk{{QStringLiteral("severity"), QStringLiteral("warning")}, {QStringLiteral("schema"), QStringLiteral("app")},
                           {QStringLiteral("object"), QStringLiteral("orders")}, {QStringLiteral("name"), QStringLiteral("orders_cust_fk")},
