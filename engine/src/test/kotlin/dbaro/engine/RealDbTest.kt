@@ -1800,4 +1800,169 @@ abstract class RealDbTest(
             }
         }
     }
+
+    // DB 점검: 일부러 만든 문제를 찾고, 고치는 문장을 실행하면 사라진다
+    @Test
+    fun healthCheckFindsProblemsAndTheFixesWork() {
+        fun run(sql: String) = session.execute(sql, 10, 0)
+        val number = if (oracle) "NUMBER" else "INT"
+        val parent = n("dbaro_hc_parent")
+        val child = n("dbaro_hc_child")
+        val nopk = n("dbaro_hc_nopk")
+        fun cleanup() {
+            val drops = when (type) {
+                "oracle" -> listOf(
+                    "DROP TABLE DBARO_HC_CHILD PURGE", "DROP TABLE DBARO_HC_PARENT PURGE", "DROP TABLE DBARO_HC_NOPK PURGE",
+                    "DROP SEQUENCE DBARO_HC_SEQ", "DROP PROCEDURE DBARO_HC_BAD",
+                )
+                "postgres" -> listOf(
+                    "DROP TABLE IF EXISTS dbaro_hc_child", "DROP TABLE IF EXISTS dbaro_hc_parent", "DROP TABLE IF EXISTS dbaro_hc_nopk",
+                    "DROP TABLE IF EXISTS dbaro_hc_ser", "DROP TABLE IF EXISTS dbaro_hc_dead", "DROP TABLE IF EXISTS dbaro_hc_dup",
+                )
+                else -> listOf(
+                    "DROP TABLE IF EXISTS dbaro_hc_child", "DROP TABLE IF EXISTS dbaro_hc_parent", "DROP TABLE IF EXISTS dbaro_hc_nopk",
+                    "DROP TABLE IF EXISTS dbaro_hc_ai",
+                )
+            }
+            drops.forEach { runCatching { run(it) } }
+        }
+        cleanup()
+        try {
+            run("CREATE TABLE $parent (id $number PRIMARY KEY)")
+            run(
+                "CREATE TABLE $child (id $number PRIMARY KEY, parent_id $number, grp $number, " +
+                    "CONSTRAINT ${n("dbaro_hc_child_fk")} FOREIGN KEY (parent_id) REFERENCES $parent (id))",
+            )
+            run("CREATE INDEX ${n("dbaro_hc_grp")} ON $child (grp)")
+            run("CREATE INDEX ${n("dbaro_hc_grp2")} ON $child (grp, id)")
+            run("CREATE TABLE $nopk (a $number)")
+            run("INSERT INTO $nopk (a) VALUES (1)")
+            when (type) {
+                "oracle" -> {
+                    run("ALTER TABLE DBARO_HC_CHILD ADD CONSTRAINT DBARO_HC_CHK CHECK (grp >= 0) DISABLE")
+                    run("CREATE SEQUENCE DBARO_HC_SEQ START WITH 96 MAXVALUE 100 NOCACHE")
+                    runCatching { run("CREATE OR REPLACE PROCEDURE DBARO_HC_BAD IS BEGIN dbaro_no_such_proc; END;") }
+                    run("CREATE INDEX DBARO_HC_NOPK_A ON DBARO_HC_NOPK (a)")
+                    run("ALTER INDEX DBARO_HC_NOPK_A UNUSABLE")
+                }
+                "postgres" -> {
+                    run("ALTER TABLE dbaro_hc_child ADD CONSTRAINT dbaro_hc_chk CHECK (grp >= 0) NOT VALID")
+                    run("CREATE TABLE dbaro_hc_ser (id serial PRIMARY KEY)")
+                    query("SELECT setval('dbaro_hc_ser_id_seq', 1800000000)")
+                    // CONCURRENTLY로 만들다 실패한 유니크 인덱스는 INVALID로 남는다
+                    run("CREATE TABLE dbaro_hc_dup (a int)")
+                    run("INSERT INTO dbaro_hc_dup VALUES (1), (1)")
+                    runCatching { run("CREATE UNIQUE INDEX CONCURRENTLY dbaro_hc_bad_ux ON dbaro_hc_dup (a)") }
+                    run("CREATE TABLE dbaro_hc_dead (id int) WITH (autovacuum_enabled = false)")
+                    run("INSERT INTO dbaro_hc_dead SELECT g FROM generate_series(1, 2000) g")
+                    run("DELETE FROM dbaro_hc_dead WHERE id > 500")
+                    Thread.sleep(2500) // 지운 행 수는 세션이 쉬는 동안 1초쯤 뒤에 모인다
+                }
+                "mysql" -> run("ALTER TABLE dbaro_hc_child ADD CONSTRAINT dbaro_hc_chk CHECK (grp >= 0) NOT ENFORCED")
+            }
+            if (catalogs) run("CREATE TABLE dbaro_hc_ai (id SMALLINT AUTO_INCREMENT PRIMARY KEY) AUTO_INCREMENT = 32000")
+
+            fun check(): Map<String, Map<String, Any?>> =
+                (session.healthCheck(schema, null)["checks"] as List<Map<String, Any?>>).associateBy { it["id"] as String }
+            fun items(checks: Map<String, Map<String, Any?>>, id: String) = checks.getValue(id)["items"] as List<Map<String, Any?>>
+            fun find(checks: Map<String, Map<String, Any?>>, id: String, obj: String, name: String? = null) =
+                items(checks, id).firstOrNull { it["object"] == obj && (name == null || it["name"] == name) }
+            fun apply(item: Map<String, Any?>?) {
+                val fix = item?.get("fix") as String? ?: error("no fix: $item")
+                if (fix.startsWith("BEGIN")) run(fix.removeSuffix("/").trim())
+                else fix.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { run(it) }
+            }
+
+            val checks = check()
+            dump("healthCheck", checks.values.map { c -> c - "items" + ("count" to (c["items"] as List<*>).size) })
+            checks.values.forEach { assertEquals(null, it["error"], "${it["id"]}: ${it["error"]}") }
+            assertEquals(dbaro.engine.exec.HealthCheck.CHECKS, checks.keys.toList())
+
+            // 인덱스 없는 외래 키 (InnoDB는 스스로 만든다)
+            val fk = find(checks, "fk_without_index", child, n("dbaro_hc_child_fk"))
+            if (catalogs) {
+                assertEquals(false, checks.getValue("fk_without_index")["applicable"])
+            } else {
+                assertTrue(fk != null, items(checks, "fk_without_index").toString())
+                assertEquals("warning", fk["severity"])
+                assertEquals(n("parent_id"), fk["columns"])
+                assertEquals(parent, fk["related"])
+            }
+            // 기본 키 없는 테이블
+            val noKey = find(checks, "no_primary_key", nopk)
+            assertTrue(noKey != null && noKey["reason"] == "no_key", items(checks, "no_primary_key").toString())
+            // 다른 인덱스의 앞 컬럼과 같은 인덱스
+            val dup = find(checks, "duplicate_index", child, n("dbaro_hc_grp"))
+            assertTrue(dup != null, items(checks, "duplicate_index").toString())
+            assertEquals(n("dbaro_hc_grp2"), dup["related"])
+            assertEquals("prefix", dup["reason"])
+            assertEquals(null, find(checks, "duplicate_index", child, n("dbaro_hc_grp2")))
+            // 한도에 가까운 시퀀스·AUTO_INCREMENT
+            val seq = when (type) {
+                "oracle" -> find(checks, "sequence_limit", "DBARO_HC_SEQ")
+                "postgres" -> find(checks, "sequence_limit", "dbaro_hc_ser_id_seq")
+                else -> find(checks, "sequence_limit", "dbaro_hc_ai", "id")
+            }
+            assertTrue(seq != null, items(checks, "sequence_limit").toString())
+            if (type == "postgres") {
+                assertEquals("warning", seq["severity"])
+                assertEquals("dbaro_hc_ser.id", seq["related"])
+            } else {
+                assertEquals("error", seq["severity"])
+            }
+            // 꺼 둔·검증하지 않은 제약 (MariaDB는 끌 수 없다)
+            if (type == "mariadb") {
+                assertEquals(false, checks.getValue("disabled")["applicable"])
+            } else {
+                val off = find(checks, "disabled", child, n("dbaro_hc_chk"))
+                assertTrue(off != null, items(checks, "disabled").toString())
+                assertEquals(
+                    when (type) {
+                        "oracle" -> "disabled"
+                        "postgres" -> "not_validated"
+                        else -> "not_enforced"
+                    },
+                    off["reason"],
+                )
+            }
+            when (type) {
+                "oracle" -> {
+                    val bad = find(checks, "invalid_objects", "DBARO_HC_BAD")
+                    assertTrue(bad != null && bad["severity"] == "error", items(checks, "invalid_objects").toString())
+                    assertContains(bad["fix"] as String, "COMPILE")
+                    assertTrue(find(checks, "unusable_indexes", nopk, "DBARO_HC_NOPK_A") != null, items(checks, "unusable_indexes").toString())
+                    assertEquals(true, checks.getValue("tablespace_full")["applicable"])
+                }
+                "postgres" -> {
+                    assertTrue(find(checks, "unusable_indexes", "dbaro_hc_dup", "dbaro_hc_bad_ux") != null, items(checks, "unusable_indexes").toString())
+                    val dead = find(checks, "dead_rows", "dbaro_hc_dead")
+                    assertTrue(dead != null && dead["severity"] == "warning", items(checks, "dead_rows").toString())
+                    assertTrue(find(checks, "unused_index", child, "dbaro_hc_grp") != null, items(checks, "unused_index").toString())
+                    assertEquals(false, checks.getValue("invalid_objects")["applicable"])
+                }
+                else -> assertEquals(false, checks.getValue("unusable_indexes")["applicable"])
+            }
+            if (!catalogs) {
+                val stale = find(checks, "stale_statistics", nopk)
+                assertTrue(stale != null && stale["reason"] == "never", items(checks, "stale_statistics").toString())
+            }
+
+            // 고치는 문장을 실행하면 사라진다
+            if (!catalogs) apply(fk)
+            apply(dup)
+            apply(seq)
+            if (type != "mariadb") apply(find(checks, "disabled", child, n("dbaro_hc_chk")))
+            if (oracle) apply(find(checks, "unusable_indexes", nopk, "DBARO_HC_NOPK_A"))
+            if (!catalogs) apply(find(checks, "stale_statistics", nopk))
+            val after = check()
+            if (!catalogs) assertEquals(null, find(after, "fk_without_index", child, n("dbaro_hc_child_fk")))
+            assertEquals(null, find(after, "duplicate_index", child, n("dbaro_hc_grp")))
+            assertTrue(items(after, "sequence_limit").none { it["object"] == seq["object"] }, items(after, "sequence_limit").toString())
+            if (type != "mariadb") assertEquals(null, find(after, "disabled", child, n("dbaro_hc_chk")))
+            if (oracle) assertEquals(null, find(after, "unusable_indexes", nopk, "DBARO_HC_NOPK_A"))
+            if (!catalogs) assertEquals(null, find(after, "stale_statistics", nopk))
+        } finally {
+            cleanup()
+        }
+    }
 }

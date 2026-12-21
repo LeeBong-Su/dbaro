@@ -521,7 +521,7 @@ object Monitor {
         return mapOf("tablespaces" to tablespaces, "databases" to databases, "objects" to objects, "errors" to errors)
     }
 
-    private fun oracleTablespaces(c: Connection): List<Map<String, Any?>> {
+    internal fun oracleTablespaces(c: Connection): List<Map<String, Any?>> {
         fun sql(tempFree: Boolean) = """
             SELECT t.tablespace_name AS name, t.contents AS type, t.status,
                    NVL(d.bytes, 0) AS allocated, NVL(d.maxbytes, 0) AS max_bytes, d.files, d.autoext,

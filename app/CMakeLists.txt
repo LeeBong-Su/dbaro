@@ -206,6 +206,7 @@ qt_add_library(dbaro_lib STATIC
     src/ui/ParametersTab.cpp
     src/ui/StatisticsTab.cpp
     src/ui/JobsTab.cpp
+    src/ui/HealthCheckTab.cpp
     src/ui/UsersTab.h
     src/ui/InvalidObjectsTab.h
     src/ui/SourceSearchTab.h
@@ -214,6 +215,7 @@ qt_add_library(dbaro_lib STATIC
     src/ui/ParametersTab.h
     src/ui/StatisticsTab.h
     src/ui/JobsTab.h
+    src/ui/HealthCheckTab.h
     src/ui/Theme.cpp
     src/ui/Theme.h
     src/ui/UiHelpers.h

@@ -86,6 +86,7 @@ signals:
     void parametersRequested(const QString &connectionId);
     void jobsRequested(const QString &connectionId);
     void statisticsRequested(const QString &connectionId, const QString &schema, const QString &table);
+    void healthCheckRequested(const QString &connectionId, const QString &schema); // DB 점검 (schema가 비면 기본 스키마)
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

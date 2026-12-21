@@ -32,6 +32,7 @@
 #include "UsersTab.h"
 #include "InvalidObjectsTab.h"
 #include "JobsTab.h"
+#include "HealthCheckTab.h"
 #include "ParametersTab.h"
 #include "StatisticsTab.h"
 #include "MultiRunTab.h"
@@ -360,6 +361,10 @@ void MainWindow::createActions()
     m_jobsAction = new QAction(tr("Jobs"), this);
     m_jobsAction->setToolTip(tr("Scheduled jobs and events with their next run and run history"));
     connect(m_jobsAction, &QAction::triggered, this, [this] { openJobs(); });
+    m_healthCheckAction = new QAction(tr("Health Check"), this);
+    m_healthCheckAction->setToolTip(tr("Check a schema for invalid objects, failed jobs, full tablespaces, missing keys and indexes, stale "
+                                       "statistics and risky settings, with statements that fix them and a report to save"));
+    connect(m_healthCheckAction, &QAction::triggered, this, [this] { openHealthCheck(); });
     m_invalidObjectsAction = new QAction(tr("Invalid Objects"), this);
     m_invalidObjectsAction->setToolTip(tr("Invalid PL/SQL objects and views with their compile errors, and compiling them again (Oracle, Tibero)"));
     connect(m_invalidObjectsAction, &QAction::triggered, this, [this] { openInvalidObjects(); });
@@ -640,6 +645,7 @@ void MainWindow::createDocks()
     connect(m_explorer, &ObjectExplorer::usersRequested, this, [this] { openUsers(); });
     connect(m_explorer, &ObjectExplorer::parametersRequested, this, [this] { openParameters(); });
     connect(m_explorer, &ObjectExplorer::jobsRequested, this, [this] { openJobs(); });
+    connect(m_explorer, &ObjectExplorer::healthCheckRequested, this, [this](const QString &, const QString &schema) { openHealthCheck(schema); });
     connect(m_explorer, &ObjectExplorer::statisticsRequested, this,
             [this](const QString &, const QString &schema, const QString &table) { openStatistics(schema, table); });
     connect(m_explorer, &ObjectExplorer::editSourceRequested, this,
@@ -800,6 +806,7 @@ void MainWindow::createMenus()
     databaseMenu->addAction(m_parametersAction);
     databaseMenu->addAction(m_statisticsAction);
     databaseMenu->addAction(m_jobsAction);
+    databaseMenu->addAction(m_healthCheckAction);
     databaseMenu->addAction(m_invalidObjectsAction);
     databaseMenu->addAction(m_sourceSearchAction);
     connect(databaseMenu, &QMenu::aboutToShow, this, [this] {
@@ -1651,20 +1658,7 @@ StatisticsTab *MainWindow::openStatistics(const QString &schema, const QString &
     const ConnectionProfile *profile = this->profile();
     if (!profile)
         return nullptr;
-    QString start = schema;
-    if (start.isEmpty()) {
-        if (QueryTab *tab = currentQueryTab())
-            start = tab->currentSchema();
-    }
-    if (start.isEmpty()) {
-        // 쿼리 탭이 없으면: Oracle은 접속 사용자, PostgreSQL은 public, MySQL은 보고 있는 DB
-        if (profile->type == DbType::Oracle || profile->type == DbType::Tibero)
-            start = profile->user.toUpper();
-        else if (profile->type == DbType::PostgreSQL)
-            start = QStringLiteral("public");
-        else
-            start = profileOn(m_activeDatabase).database;
-    }
+    const QString start = schema.isEmpty() ? toolSchema() : schema;
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (auto *existing = qobject_cast<StatisticsTab *>(m_tabs->widget(i))) {
             m_tabs->setCurrentIndex(i);
@@ -1719,6 +1713,85 @@ JobsTab *MainWindow::openJobs()
     m_tabs->setCurrentIndex(index);
     jobs->start(m_app->connectSpec(target, password, true));
     return jobs;
+}
+
+QString MainWindow::toolSchema() const
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return {};
+    if (QueryTab *tab = currentQueryTab()) {
+        if (!tab->currentSchema().isEmpty())
+            return tab->currentSchema();
+    }
+    if (profile->type == DbType::Oracle || profile->type == DbType::Tibero)
+        return profile->user.toUpper();
+    if (profile->type == DbType::PostgreSQL)
+        return QStringLiteral("public");
+    return profileOn(m_activeDatabase).database;
+}
+
+HealthCheckTab *MainWindow::openHealthCheck(const QString &schema)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<HealthCheckTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!schema.isEmpty() && schema != existing->schema())
+                existing->setSchema(schema);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    auto *check = new HealthCheckTab(m_app->engine(), target, schema.isEmpty() ? toolSchema() : schema, m_tabs);
+    connect(check, &HealthCheckTab::openSqlRequested, this, [this, database = target.database](const QString &sql, const QString &title) {
+        openSqlTab(sql, title, database);
+    });
+    connect(check, &HealthCheckTab::openRequested, this, [this](const QString &id, const QCborMap &item) {
+        const QString schema = item.value(QStringLiteral("schema")).toString();
+        const QString object = item.value(QStringLiteral("object")).toString();
+        const QString reason = item.value(QStringLiteral("reason")).toString();
+        if (id == u"invalid_objects") {
+            editSource(activeMetadataId(), schema, object, item.value(QStringLiteral("type")).toString());
+        } else if (id == u"risky_settings" || (id == u"failed_jobs" && reason == u"scheduler_off")) {
+            if (ParametersTab *parameters = openParameters()) {
+                if (parameters->isLoaded())
+                    parameters->selectParameter(object);
+                else
+                    connect(parameters, &ParametersTab::loaded, parameters, [parameters, object] { parameters->selectParameter(object); },
+                            Qt::SingleShotConnection);
+            }
+        } else if (id == u"failed_jobs") {
+            if (JobsTab *jobs = openJobs()) {
+                if (jobs->isLoaded())
+                    jobs->selectJob(schema, object);
+                else
+                    connect(jobs, &JobsTab::loaded, jobs, [jobs, schema, object] { jobs->selectJob(schema, object); }, Qt::SingleShotConnection);
+            }
+        } else if (id == u"stale_statistics") {
+            openStatistics(schema, object);
+        } else if (id == u"tablespace_full") {
+            openMonitor(int(MonitorTab::Page::Space));
+        } else {
+            QString table = object;
+            if (id == u"sequence_limit" && reason != u"auto_increment") {
+                // 시퀀스: PostgreSQL은 그 시퀀스를 쓰는 테이블, 아니면 연 것이 없다
+                table = item.value(QStringLiteral("related")).toString().section(u'.', 0, 0);
+            }
+            if (!table.isEmpty())
+                openTableDetails(activeMetadataId(), schema, table, true, true);
+        }
+    });
+    const int index = m_tabs->addTab(check, Icons::get(QStringLiteral("database")), tr("Health Check"));
+    m_tabs->setTabToolTip(index, tr("Health check of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    check->start(m_app->connectSpec(target, password, true));
+    return check;
 }
 
 InvalidObjectsTab *MainWindow::openInvalidObjects(const QString &schema)

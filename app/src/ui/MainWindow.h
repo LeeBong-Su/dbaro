@@ -31,6 +31,7 @@ class InvalidObjectsTab;
 class ParametersTab;
 class StatisticsTab;
 class JobsTab;
+class HealthCheckTab;
 class MultiRunTab;
 class PlanCompareTab;
 class AiPanel;
@@ -92,6 +93,8 @@ public:
     ParametersTab *openParameters(const QString &compareWith = {});
     StatisticsTab *openStatistics(const QString &schema = {}, const QString &table = {});
     JobsTab *openJobs();
+    // DB 점검 리포트 (창마다 하나). schema가 비면 통계 탭과 같은 스키마. 찾은 것을 두 번 클릭하면 소스·작업·파라미터·통계·테이블 정보를 연다
+    HealthCheckTab *openHealthCheck(const QString &schema = {});
     // 탐색기에서 다시 컴파일 (Oracle·Tibero). 읽기 전용 연결은 하지 않고 운영 연결은 먼저 묻는다
     void compileObject(const QString &metadataId, const QString &schema, const QString &name, const QString &type);
 
@@ -196,6 +199,8 @@ private:
     ConnectionProfile profileOn(const QString &database) const;
     // 지금 보고 있는 DB의 메타데이터 id (지금 쿼리 탭의 DB. 탐색기도 이 DB를 보인다)
     QString activeMetadataId() const;
+    // 운영 도구가 처음 볼 스키마: 지금 쿼리 탭의 스키마, 없으면 Oracle은 접속 사용자, PostgreSQL은 public, MySQL은 보고 있는 DB
+    QString toolSchema() const;
     // 탐색기를 지금 보고 있는 DB로 맞춘다 (펼쳐 있었으면 다시 펼친다). force면 같은 DB여도 다시 만든다
     void syncExplorerDatabase(bool force = false);
     void applyWindowColor();
@@ -236,6 +241,7 @@ private:
     QAction *m_parametersAction = nullptr;
     QAction *m_statisticsAction = nullptr;
     QAction *m_jobsAction = nullptr;
+    QAction *m_healthCheckAction = nullptr;
     QAction *m_sourceSearchAction = nullptr;
     QAction *m_multiRunAction = nullptr;
     QAction *m_reverseAction = nullptr;

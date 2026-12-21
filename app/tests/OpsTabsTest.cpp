@@ -3,6 +3,7 @@
 // - 파라미터 탭: DB마다 읽기·거르기·바꾼 것만, 같은 DB끼리 견주면 차이 없음, MySQL ↔ MariaDB 차이와 맞추는 문장
 // - 통계 탭: DB마다 통계를 모은 테이블과 모은 적 없는 테이블, 인덱스·컬럼 통계, 모으는 문장
 // - 작업 탭: Oracle 스케줄러 작업의 실행 기록, MySQL·MariaDB 이벤트의 다음 실행·정의 열기, pg_cron이 없을 때
+// - DB 점검: 찾은 것의 글, 고치는 문장, 리포트(HTML·Markdown). DB마다 점검 탭을 돌려 기본 키 없는 테이블·겹치는 인덱스를 찾고 저장
 // - 창: 탭은 창마다 하나씩
 // 실제 DB(개발용 docker): DBARO_TEST_{ORACLE,PG,MYSQL,MARIADB}_USER·_PASSWORD가 없는 DB는 건너뛴다.
 
@@ -11,6 +12,7 @@
 #include "core/ConnectionStore.h"
 #include "ipc/EngineClient.h"
 #include "ui/AppController.h"
+#include "ui/HealthCheckTab.h"
 #include "ui/JobsTab.h"
 #include "ui/MainWindow.h"
 #include "ui/ParametersTab.h"
@@ -27,6 +29,8 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTest>
@@ -644,7 +648,178 @@ private slots:
         exec(*d, drops(*d));
     }
 
-    // 창: 파라미터·통계·작업 탭은 창마다 하나씩
+    // DB 점검: 찾은 것의 글, 고치는 문장(점검마다 머리 주석, 고칠 문장이 없는 것은 빠짐), 리포트
+    void healthCheckTexts()
+    {
+        QCOMPARE(HealthCheckTab::checksFor(DbType::PostgreSQL).contains(QStringLiteral("dead_rows")), true);
+        QCOMPARE(HealthCheckTab::checksFor(DbType::PostgreSQL).contains(QStringLiteral("invalid_objects")), false);
+        QCOMPARE(HealthCheckTab::checksFor(DbType::MySQL).contains(QStringLiteral("fk_without_index")), false);
+        QCOMPARE(HealthCheckTab::checksFor(DbType::MariaDB).contains(QStringLiteral("disabled")), false);
+        QCOMPARE(HealthCheckTab::checksFor(DbType::Oracle).first(), QStringLiteral("invalid_objects"));
+
+        const QCborMap fk{{QStringLiteral("severity"), QStringLiteral("warning")}, {QStringLiteral("schema"), QStringLiteral("app")},
+                          {QStringLiteral("object"), QStringLiteral("orders")}, {QStringLiteral("name"), QStringLiteral("orders_cust_fk")},
+                          {QStringLiteral("columns"), QStringLiteral("customer_id")}, {QStringLiteral("related"), QStringLiteral("customers")},
+                          {QStringLiteral("reason"), QStringLiteral("no_index")},
+                          {QStringLiteral("fix"), QStringLiteral("CREATE INDEX ON app.orders (customer_id);")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("fk_without_index"), fk), QStringLiteral("No index on (customer_id), references customers"));
+        const QCborMap seq{{QStringLiteral("severity"), QStringLiteral("error")}, {QStringLiteral("object"), QStringLiteral("ORDER_SEQ")},
+                           {QStringLiteral("value"), 97}, {QStringLiteral("limit"), 100}, {QStringLiteral("percent"), 96.9},
+                           {QStringLiteral("reason"), QStringLiteral("sequence")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("sequence_limit"), seq), QStringLiteral("96.9% used: 97 of 100"));
+        const QCborMap job{{QStringLiteral("severity"), QStringLiteral("error")}, {QStringLiteral("object"), QStringLiteral("NIGHTLY")},
+                           {QStringLiteral("reason"), QStringLiteral("failed")}, {QStringLiteral("related"), QStringLiteral("2026-12-01 03:00:00")},
+                           {QStringLiteral("info"), QStringLiteral("ORA-01652: unable to extend temp segment\nORA-06512: at line 3")}};
+        QString tip;
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("failed_jobs"), job, &tip),
+                 QStringLiteral("Last run failed (2026-12-01 03:00:00): ORA-01652: unable to extend temp segment"));
+        QVERIFY(tip.contains(QStringLiteral("ORA-06512")));
+        const QCborMap pk{{QStringLiteral("severity"), QStringLiteral("info")}, {QStringLiteral("object"), QStringLiteral("logs")},
+                          {QStringLiteral("value"), 1200}, {QStringLiteral("related"), QStringLiteral("logs_uk")},
+                          {QStringLiteral("reason"), QStringLiteral("unique_index")}};
+        QCOMPARE(HealthCheckTab::detailText(QStringLiteral("no_primary_key"), pk),
+                 QStringLiteral("No primary key, but unique index logs_uk, about %1 rows").arg(QLocale().toString(1200)));
+        const QCborMap setting{{QStringLiteral("severity"), QStringLiteral("warning")}, {QStringLiteral("object"), QStringLiteral("autovacuum")},
+                               {QStringLiteral("info"), QStringLiteral("off")}, {QStringLiteral("related"), QStringLiteral("on")},
+                               {QStringLiteral("reason"), QStringLiteral("autovacuum_off")},
+                               {QStringLiteral("fix"), QStringLiteral("ALTER SYSTEM SET autovacuum = on;\nSELECT pg_reload_conf();")}};
+
+        const QString script = HealthCheckTab::fixScript(DbType::PostgreSQL, {{QStringLiteral("fk_without_index"), fk},
+                                                                             {QStringLiteral("no_primary_key"), pk},
+                                                                             {QStringLiteral("risky_settings"), setting}});
+        QVERIFY2(script.contains(QStringLiteral("-- == Foreign keys without an index ==")), qPrintable(script));
+        QVERIFY(script.contains(QStringLiteral("-- orders (orders_cust_fk): No index on (customer_id), references customers\nCREATE INDEX ON app.orders (customer_id);")));
+        QVERIFY(script.contains(QStringLiteral("SELECT pg_reload_conf();")));
+        QVERIFY(!script.contains(QStringLiteral("Tables without a primary key"))); // 고칠 문장이 없다
+        QCOMPARE(HealthCheckTab::fixScript(DbType::PostgreSQL, {{QStringLiteral("no_primary_key"), pk}}), QString());
+
+        HealthCheckTab::ReportInfo info{QStringLiteral("dev <test>"), QStringLiteral("PostgreSQL"), QStringLiteral("app"),
+                                        QDateTime(QDate(2026, 12, 21), QTime(9, 30))};
+        const QCborArray results{
+            QCborMap{{QStringLiteral("id"), QStringLiteral("fk_without_index")}, {QStringLiteral("applicable"), true},
+                     {QStringLiteral("items"), QCborArray{fk}}, {QStringLiteral("notes"), QCborArray{}}},
+            QCborMap{{QStringLiteral("id"), QStringLiteral("no_primary_key")}, {QStringLiteral("applicable"), true},
+                     {QStringLiteral("items"), QCborArray{}}, {QStringLiteral("notes"), QCborArray{}}},
+            QCborMap{{QStringLiteral("id"), QStringLiteral("invalid_objects")}, {QStringLiteral("applicable"), false},
+                     {QStringLiteral("notes"), QCborArray{QStringLiteral("Only Oracle and Tibero keep invalid objects.")}}},
+            QCborMap{{QStringLiteral("id"), QStringLiteral("stale_statistics")}, {QStringLiteral("applicable"), true},
+                     {QStringLiteral("error"), QStringLiteral("permission denied")}}};
+        const QString html = HealthCheckTab::reportHtml(info, results);
+        QVERIFY(html.startsWith(QStringLiteral("<!DOCTYPE html>")));
+        QVERIFY(html.contains(QStringLiteral("dev &lt;test&gt;")));
+        QVERIFY(html.contains(QStringLiteral("<h2 id=\"fk_without_index\">Foreign keys without an index</h2>")));
+        QVERIFY(html.contains(QStringLiteral("1 warning")));
+        QVERIFY(html.contains(QStringLiteral("Not applicable")));
+        QVERIFY(html.contains(QStringLiteral("Failed: permission denied")));
+        QVERIFY(html.contains(QStringLiteral("Nothing found.")));
+        QVERIFY(html.contains(QStringLiteral("CREATE INDEX ON app.orders (customer_id);")));
+        QVERIFY(!html.contains(QStringLiteral("<h2 id=\"invalid_objects\">")));
+        const QString md = HealthCheckTab::reportMarkdown(info, results);
+        QVERIFY(md.startsWith(QStringLiteral("# DB Health Check")));
+        QVERIFY(md.contains(QStringLiteral("| Foreign keys without an index | 1 warning(s) |")));
+        QVERIFY(md.contains(QStringLiteral("| Warning | app | orders | orders_cust_fk | No index on (customer_id), references customers |")));
+        QVERIFY(md.contains(QStringLiteral("```sql\n-- Fixes from the DB health check.")));
+    }
+
+    void healthCheckTab_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::newRow("oracle") << int(DbType::Oracle);
+        QTest::newRow("postgres") << int(DbType::PostgreSQL);
+        QTest::newRow("mysql") << int(DbType::MySQL);
+        QTest::newRow("mariadb") << int(DbType::MariaDB);
+    }
+
+    // 점검 탭: 모든 점검이 오류 없이 돌고, 기본 키 없는 테이블과 겹치는 인덱스를 찾아 고치는 문장·리포트에 담는다
+    void healthCheckTab()
+    {
+        QFETCH(int, type);
+        const DbType dbType = DbType(type);
+        const TestDb *d = db(dbType);
+        if (!d)
+            QSKIP("this database is not set up");
+        const QString number = dbType == DbType::Oracle ? QStringLiteral("NUMBER") : QStringLiteral("INT");
+        exec(*d, drops(*d));
+        QCOMPARE(exec(*d, {QStringLiteral("CREATE TABLE dbaro_ops_t (id %1 NOT NULL PRIMARY KEY, grp %1)").arg(number),
+                           QStringLiteral("CREATE INDEX dbaro_ops_grp ON dbaro_ops_t (grp)"),
+                           QStringLiteral("CREATE INDEX dbaro_ops_grp2 ON dbaro_ops_t (grp, id)"),
+                           QStringLiteral("CREATE TABLE dbaro_ops_new (id %1)").arg(number)}),
+                 QStringList());
+
+        HealthCheckTab tab(&m_engine, d->profile, d->owner);
+        QString sql;
+        connect(&tab, &HealthCheckTab::openSqlRequested, &tab, [&](const QString &text, const QString &) { sql = text; });
+        QSignalSpy opened(&tab, &HealthCheckTab::openRequested);
+        tab.start(d->spec);
+        QVERIFY(tab.isRunning());
+        QTRY_VERIFY_WITH_TIMEOUT(tab.isFinished(), 180000);
+        QVERIFY(!tab.isRunning());
+        const QStringList order = HealthCheckTab::checksFor(dbType);
+        QCOMPARE(tab.results().size(), order.size());
+        for (const QCborValue &value : tab.results()) {
+            const QCborMap result = value.toMap();
+            QVERIFY2(result.value(QStringLiteral("error")).toString().isEmpty(),
+                     qPrintable(result.value(QStringLiteral("id")).toString() + u": " + result.value(QStringLiteral("error")).toString()));
+        }
+        QVERIFY2(tab.statusText().startsWith(QStringLiteral("Checked ")), qPrintable(tab.statusText()));
+        QTRY_VERIFY_WITH_TIMEOUT(tab.schemaBox()->count() > 1, 30000);
+        QCOMPARE(tab.schemaBox()->currentData().toString(), d->owner);
+        // 이 DB에서 할 수 없는 점검은 목록에서 감춘다
+        for (int r = 0; r < order.size(); ++r) {
+            const bool applicable = tab.result(order.at(r)).value(QStringLiteral("applicable")).toBool(true);
+            QCOMPARE(tab.checksTable()->isRowHidden(r), !applicable);
+        }
+
+        QVERIFY(tab.selectCheck(QStringLiteral("no_primary_key")));
+        QTableWidget *items = tab.itemsTable();
+        const int noKey = rowOf(items, 2, n(dbType, QStringLiteral("dbaro_ops_new")));
+        QVERIFY2(noKey >= 0, qPrintable(QString::number(items->rowCount())));
+        QCOMPARE(rowOf(items, 2, n(dbType, QStringLiteral("dbaro_ops_t"))), -1);
+        tab.activateItem(noKey);
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(opened.first().at(0).toString(), QStringLiteral("no_primary_key"));
+        QCOMPARE(opened.first().at(1).value<QCborMap>().value(QStringLiteral("object")).toString(), n(dbType, QStringLiteral("dbaro_ops_new")));
+
+        QVERIFY(tab.selectCheck(QStringLiteral("duplicate_index")));
+        const int dup = rowOf(items, 3, n(dbType, QStringLiteral("dbaro_ops_grp")));
+        QVERIFY2(dup >= 0, qPrintable(QString::number(items->rowCount())));
+        QVERIFY(items->item(dup, 4)->text().contains(n(dbType, QStringLiteral("dbaro_ops_grp2"))));
+        items->selectRow(dup);
+        tab.openFixScript(true);
+        const QString drop = dbType == DbType::Oracle       ? QStringLiteral("DROP INDEX DBARO_OPS_GRP;")
+                             : dbType == DbType::PostgreSQL ? QStringLiteral("DROP INDEX public.dbaro_ops_grp;")
+                                                            : QStringLiteral("ALTER TABLE `dbaro`.`dbaro_ops_t` DROP INDEX `dbaro_ops_grp`;");
+        QVERIFY2(sql.contains(drop) || sql.contains(QStringLiteral("DROP INDEX %1.DBARO_OPS_GRP;").arg(d->owner)), qPrintable(sql));
+        sql.clear();
+        tab.openAllFixes();
+        QVERIFY2(sql.contains(QStringLiteral("-- == Redundant indexes ==")), qPrintable(sql));
+
+        QTemporaryDir dir;
+        QVERIFY(tab.saveReport(dir.filePath(QStringLiteral("report.html"))));
+        QVERIFY(tab.saveReport(dir.filePath(QStringLiteral("report.md"))));
+        QFile html(dir.filePath(QStringLiteral("report.html")));
+        QVERIFY(html.open(QIODevice::ReadOnly));
+        const QString page = QString::fromUtf8(html.readAll());
+        QVERIFY(page.contains(QStringLiteral("Tables without a primary key")));
+        QVERIFY(page.contains(n(dbType, QStringLiteral("dbaro_ops_new"))));
+        QVERIFY(page.contains(d->profile.name));
+        QFile markdown(dir.filePath(QStringLiteral("report.md")));
+        QVERIFY(markdown.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(markdown.readAll()).startsWith(QStringLiteral("# DB Health Check")));
+
+        // 고치고 다시 점검하면 사라진다
+        exec(*d, {dbType == DbType::MySQL || dbType == DbType::MariaDB ? QStringLiteral("ALTER TABLE dbaro_ops_t DROP INDEX dbaro_ops_grp")
+                                                                         : QStringLiteral("DROP INDEX dbaro_ops_grp")});
+        bool again = false;
+        connect(&tab, &HealthCheckTab::finished, &tab, [&] { again = true; });
+        tab.run();
+        QTRY_VERIFY_WITH_TIMEOUT(again, 180000);
+        QCOMPARE(tab.currentCheck(), QStringLiteral("duplicate_index"));
+        QCOMPARE(rowOf(items, 3, n(dbType, QStringLiteral("dbaro_ops_grp"))), -1);
+        exec(*d, drops(*d));
+    }
+
+    // 창: 파라미터·통계·작업·점검 탭은 창마다 하나씩
     void mainWindowOpensOneOfEach()
     {
         const TestDb *pg = db(DbType::PostgreSQL);
@@ -684,6 +859,11 @@ private slots:
             QVERIFY(jobs);
             QTRY_VERIFY_WITH_TIMEOUT(jobs->isLoaded(), 60000);
             QCOMPARE(window->openJobs(), jobs);
+            HealthCheckTab *check = window->openHealthCheck();
+            QVERIFY(check);
+            QCOMPARE(check->schema(), QStringLiteral("public"));
+            QTRY_VERIFY_WITH_TIMEOUT(check->isFinished(), 180000);
+            QCOMPARE(window->openHealthCheck(), check);
         }
         answer.stop();
         QFile::remove(seed.filePath());

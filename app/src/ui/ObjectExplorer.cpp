@@ -637,6 +637,7 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Users and Privileges"), this, [this, connectionId] { emit usersRequested(connectionId); });
         menu.addAction(tr("Parameters"), this, [this, connectionId] { emit parametersRequested(connectionId); });
         menu.addAction(tr("Jobs"), this, [this, connectionId] { emit jobsRequested(connectionId); });
+        menu.addAction(tr("Health Check"), this, [this, connectionId] { emit healthCheckRequested(connectionId, QString()); });
         menu.addSeparator();
         menu.addAction(tr("Edit Connection..."), this, [this, connectionId] { emit editConnectionRequested(connectionId); });
         break;
@@ -675,6 +676,9 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         });
         menu.addAction(tr("Statistics"), this, [this, connectionId, item] {
             emit statisticsRequested(connectionId, item->data(SchemaRole).toString(), QString());
+        });
+        menu.addAction(tr("Health Check"), this, [this, connectionId, item] {
+            emit healthCheckRequested(connectionId, item->data(SchemaRole).toString());
         });
         menu.addSeparator();
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });

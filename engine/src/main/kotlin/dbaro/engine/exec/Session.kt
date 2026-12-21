@@ -350,6 +350,9 @@ class Session(val id: String, private val type: String, private val connection: 
     fun jobs(includeSystem: Boolean): Map<String, Any?> = timed { Jobs.list(type, connection, includeSystem) }
     fun jobRuns(kind: String, jobId: String, limit: Int): Map<String, Any?> = timed { Jobs.runs(type, connection, kind, jobId, limit) }
 
+    /** DB 점검 ([HealthCheck]): 손봐야 할 것과 고치는 문장. checks가 비면 모든 점검 */
+    fun healthCheck(schema: String, checks: List<String>?): Map<String, Any?> = timed { HealthCheck.run(type, connection, schema, checks) }
+
     // PL/SQL 객체 (컴파일 오류·INVALID 객체·다시 컴파일은 Oracle·Tibero, 고칠 소스는 모든 DB의 루틴)
     private fun requireOracle() {
         if (!oracleFamily) throw java.sql.SQLException("Only Oracle and Tibero keep compile errors and invalid objects.")

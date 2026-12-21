@@ -181,6 +181,9 @@ class Server(
             "jobRuns" -> withSession(id, params) {
                 it.jobRuns(params.string("kind"), params.string("jobId"), params.int("limit", 100).coerceIn(1, 1000))
             }
+            "healthCheck" -> withSession(id, params) {
+                it.healthCheck(params.string("schema"), (params["checks"] as? List<*>)?.map { c -> c.toString() })
+            }
             "compileErrors" -> withSession(id, params) {
                 it.compileErrors(params.string("schema"), params.string("name"), (params["types"] as? List<*>).orEmpty().map { t -> t.toString() })
             }

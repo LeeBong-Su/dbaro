@@ -2423,6 +2423,607 @@ Target: %2</source>
     </message>
 </context>
 <context>
+    <name>HealthCheckTab</name>
+    <message>
+        <source>Foreign key</source>
+        <translation>외래 키</translation>
+    </message>
+    <message>
+        <source>Primary key</source>
+        <translation>기본 키</translation>
+    </message>
+    <message>
+        <source>Unique constraint</source>
+        <translation>유니크 제약</translation>
+    </message>
+    <message>
+        <source>Check constraint</source>
+        <translation>CHECK 제약</translation>
+    </message>
+    <message>
+        <source>Trigger</source>
+        <translation>트리거</translation>
+    </message>
+    <message>
+        <source>-- Rebuilding reads the whole table: on a big table run it when the load is low (or add ONLINE).</source>
+        <translation>-- 다시 만들면 테이블 전체를 읽는다: 큰 테이블은 부하가 적을 때 실행한다 (또는 ONLINE을 붙인다).</translation>
+    </message>
+    <message>
+        <source>-- Check the free disk space first. Without DB_CREATE_FILE_DEST, give the data file a path: ADD DATAFILE &apos;/path/name.dbf&apos;.</source>
+        <translation>-- 먼저 디스크 여유 공간을 확인한다. DB_CREATE_FILE_DEST가 없으면 데이터 파일 경로를 적는다: ADD DATAFILE '/path/name.dbf'.</translation>
+    </message>
+    <message>
+        <source>-- Changing a column type rewrites the table and locks it while it runs.</source>
+        <translation>-- 컬럼 형식을 바꾸면 테이블을 다시 쓰고, 그동안 테이블을 잠근다.</translation>
+    </message>
+    <message>
+        <source>-- Creating an index locks writes to the table while it builds (Oracle: add ONLINE, PostgreSQL: add CONCURRENTLY).</source>
+        <translation>-- 인덱스를 만드는 동안 테이블 쓰기가 잠긴다 (Oracle은 ONLINE, PostgreSQL은 CONCURRENTLY를 붙인다).</translation>
+    </message>
+    <message>
+        <source>-- Gathering statistics reads the whole table and can change execution plans: run it when the load is low.</source>
+        <translation>-- 통계를 모으면 테이블 전체를 읽고 실행 계획이 바뀔 수 있다: 부하가 적을 때 실행한다.</translation>
+    </message>
+    <message>
+        <source>-- Enabling or validating a constraint fails if existing rows break it, and reads the whole table.</source>
+        <translation>-- 제약을 켜거나 검증하면 테이블 전체를 읽고, 규칙에 어긋나는 행이 있으면 실패한다.</translation>
+    </message>
+    <message>
+        <source>-- Some settings only take effect after a restart. Ask whoever runs the server before changing them.</source>
+        <translation>-- 어떤 설정은 다시 시작해야 적용된다. 바꾸기 전에 서버 담당자와 상의한다.</translation>
+    </message>
+    <message>
+        <source>-- Queries that use a dropped index can slow down: check their plans first (Oracle: try ALTER INDEX ... INVISIBLE before dropping).</source>
+        <translation>-- 지운 인덱스를 쓰던 쿼리가 느려질 수 있다: 먼저 실행 계획을 확인한다 (Oracle은 지우기 전에 ALTER INDEX ... INVISIBLE로 시험해 본다).</translation>
+    </message>
+    <message>
+        <source>-- VACUUM does not lock reads or writes, but it reads the whole table.</source>
+        <translation>-- VACUUM은 읽기·쓰기를 잠그지 않지만 테이블 전체를 읽는다.</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>실패: %1</translation>
+    </message>
+    <message>
+        <source>Not applicable</source>
+        <translation>해당 없음</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>문제 없음</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n error(s)</source>
+        <translation>
+            <numerusform>오류 %n건</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n warning(s)</source>
+        <translation>
+            <numerusform>경고 %n건</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n info</source>
+        <translation>
+            <numerusform>정보 %n건</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source> (first %n shown)</source>
+        <translation>
+            <numerusform> (앞의 %n건만 보임)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Invalid objects</source>
+        <translation>INVALID 객체</translation>
+    </message>
+    <message>
+        <source>Unusable indexes</source>
+        <translation>쓸 수 없는 인덱스</translation>
+    </message>
+    <message>
+        <source>Failed jobs</source>
+        <translation>실패한 작업</translation>
+    </message>
+    <message>
+        <source>Tablespaces nearly full</source>
+        <translation>거의 찬 테이블스페이스</translation>
+    </message>
+    <message>
+        <source>Sequences near their limit</source>
+        <translation>한도에 가까운 시퀀스</translation>
+    </message>
+    <message>
+        <source>Foreign keys without an index</source>
+        <translation>인덱스 없는 외래 키</translation>
+    </message>
+    <message>
+        <source>Tables without a primary key</source>
+        <translation>기본 키 없는 테이블</translation>
+    </message>
+    <message>
+        <source>Stale statistics</source>
+        <translation>오래된 통계</translation>
+    </message>
+    <message>
+        <source>Disabled constraints and triggers</source>
+        <translation>꺼 둔 제약·트리거</translation>
+    </message>
+    <message>
+        <source>Risky settings</source>
+        <translation>위험한 설정</translation>
+    </message>
+    <message>
+        <source>Redundant indexes</source>
+        <translation>겹치는 인덱스</translation>
+    </message>
+    <message>
+        <source>Unused indexes</source>
+        <translation>쓰지 않는 인덱스</translation>
+    </message>
+    <message>
+        <source>Dead rows</source>
+        <translation>죽은 행</translation>
+    </message>
+    <message>
+        <source>PL/SQL, views and other objects that fail when they are used. Objects with compile errors need their source fixed; the others usually compile again as they are.</source>
+        <translation>쓰려고 하면 오류가 나는 PL/SQL·뷰 등. 컴파일 오류가 있는 것은 소스를 고쳐야 하고, 나머지는 보통 그대로 다시 컴파일하면 된다.</translation>
+    </message>
+    <message>
+        <source>Indexes (or index partitions) the database cannot use: queries skip them and DML on the table can fail. They stay this way until rebuilt.</source>
+        <translation>DB가 쓸 수 없는 인덱스(또는 인덱스 파티션): 쿼리는 건너뛰고, 그 테이블의 DML이 실패할 수 있다. 다시 만들 때까지 그대로다.</translation>
+    </message>
+    <message>
+        <source>Jobs whose last run failed or that the database stopped after repeated failures, and events that never run because the event scheduler is off. Checks the whole database.</source>
+        <translation>마지막 실행이 실패했거나 실패가 거듭되어 DB가 멈춘 작업, 이벤트 스케줄러가 꺼져 돌지 않는 이벤트. DB 전체를 본다.</translation>
+    </message>
+    <message>
+        <source>Permanent tablespaces more than 85% full, counting what autoextend can still add. Inserts fail when one is full.</source>
+        <translation>자동 확장으로 늘 수 있는 만큼까지 쳐서 85% 넘게 찬 영구 테이블스페이스. 다 차면 INSERT가 실패한다.</translation>
+    </message>
+    <message>
+        <source>Sequences and auto-increment columns that used more than 80% of their range (in PostgreSQL also the range of the column that uses the sequence). Inserts fail when the range runs out.</source>
+        <translation>범위의 80% 넘게 쓴 시퀀스와 AUTO_INCREMENT 컬럼 (PostgreSQL은 그 시퀀스를 쓰는 컬럼 형식의 범위도). 범위를 다 쓰면 INSERT가 실패한다.</translation>
+    </message>
+    <message>
+        <source>Foreign keys with no index starting with their columns: deleting or updating a parent row scans the child table (and locks it in Oracle), and joins on the key are slow.</source>
+        <translation>그 컬럼으로 시작하는 인덱스가 없는 외래 키: 부모 행을 지우거나 고치면 자식 테이블을 전부 읽고(Oracle은 잠그고), 그 키로 하는 조인이 느리다.</translation>
+    </message>
+    <message>
+        <source>Tables without a primary key: rows cannot be told apart reliably, and replication, editing tools and data compare need a key. A unique index makes it less urgent.</source>
+        <translation>기본 키가 없는 테이블: 행을 확실히 가려낼 수 없고, 복제·편집 도구·데이터 비교에 키가 필요하다. 유니크 인덱스가 있으면 덜 급하다.</translation>
+    </message>
+    <message>
+        <source>Tables whose optimizer statistics were never gathered or are out of date: the optimizer guesses row counts and can pick bad plans.</source>
+        <translation>옵티마이저 통계를 모은 적이 없거나 오래된 테이블: 옵티마이저가 행 수를 짐작해 나쁜 계획을 고를 수 있다.</translation>
+    </message>
+    <message>
+        <source>Constraints that are switched off or that did not check the existing rows, and disabled triggers. The data may break the rule they describe.</source>
+        <translation>꺼 두었거나 이미 있는 행을 검사하지 않은 제약, 꺼 둔 트리거. 데이터가 그 규칙에 어긋날 수 있다.</translation>
+    </message>
+    <message>
+        <source>Server settings that can lose or corrupt data in a crash, stop statistics or jobs, or leave memory at the small default. Checks the whole server.</source>
+        <translation>장애 때 데이터를 잃거나 깨뜨릴 수 있는 설정, 통계·작업을 멈추는 설정, 작은 기본값 그대로인 메모리 설정. 서버 전체를 본다.</translation>
+    </message>
+    <message>
+        <source>Indexes whose columns are the leading columns of another index: the other index serves the same queries, and each extra index slows every write.</source>
+        <translation>컬럼이 다른 인덱스의 앞 컬럼과 같은 인덱스: 다른 인덱스가 같은 쿼리를 맡고, 인덱스가 늘 때마다 쓰기가 느려진다.</translation>
+    </message>
+    <message>
+        <source>Indexes no query used since the statistics started (PostgreSQL, MySQL) or in the last 30 days (Oracle). Unique indexes and indexes that serve a foreign key are left out. Check on the primary and replicas and over a full business cycle before dropping.</source>
+        <translation>통계를 모으기 시작한 뒤(PostgreSQL, MySQL) 또는 최근 30일 동안(Oracle) 어떤 쿼리도 쓰지 않은 인덱스. 유니크 인덱스와 외래 키에 쓰이는 인덱스는 뺀다. 지우기 전에 주 서버와 복제 서버에서, 업무 주기 전체에 걸쳐 확인한다.</translation>
+    </message>
+    <message>
+        <source>Tables with many deleted or updated rows VACUUM has not cleaned up yet: they take space and slow scans.</source>
+        <translation>지우거나 고친 행을 VACUUM이 아직 치우지 않은 테이블: 공간을 차지하고 읽기를 느리게 한다.</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
+    </message>
+    <message>
+        <source>Warning</source>
+        <translation>경고</translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation>정보</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n compile error(s)</source>
+        <translation>
+            <numerusform>컴파일 오류 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Invalid without compile errors: compiling it again may be enough</source>
+        <translation>컴파일 오류 없이 INVALID: 다시 컴파일하면 될 수 있다</translation>
+    </message>
+    <message>
+        <source>Last changed %1</source>
+        <translation>마지막 변경 %1</translation>
+    </message>
+    <message>
+        <source>Invalid index (left by a failed CREATE INDEX CONCURRENTLY or REINDEX)</source>
+        <translation>INVALID 인덱스 (실패한 CREATE INDEX CONCURRENTLY나 REINDEX가 남긴 것)</translation>
+    </message>
+    <message>
+        <source>Unusable index partition %1</source>
+        <translation>쓸 수 없는 인덱스 파티션 %1</translation>
+    </message>
+    <message>
+        <source>Unusable index</source>
+        <translation>쓸 수 없는 인덱스</translation>
+    </message>
+    <message numerus="yes">
+        <source>The event scheduler is %1: %n enabled event(s) never run</source>
+        <translation>
+            <numerusform>이벤트 스케줄러가 %1: 켜 둔 이벤트 %n개가 돌지 않는다</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stopped after repeated failures</source>
+        <translation>실패가 거듭되어 멈춤</translation>
+    </message>
+    <message>
+        <source>Last run failed</source>
+        <translation>마지막 실행 실패</translation>
+    </message>
+    <message>
+        <source> (%1)</source>
+        <translation> (%1)</translation>
+    </message>
+    <message>
+        <source>%1% used: %2 of %3</source>
+        <translation>%1% 사용: %3 중 %2</translation>
+    </message>
+    <message>
+        <source>, data files do not autoextend</source>
+        <translation>, 데이터 파일이 자동 확장되지 않음</translation>
+    </message>
+    <message>
+        <source>, counting autoextend</source>
+        <translation>, 자동 확장까지 쳐서</translation>
+    </message>
+    <message>
+        <source>, column %1 (%2)</source>
+        <translation>, 컬럼 %1 (%2)</translation>
+    </message>
+    <message>
+        <source>, column type %1</source>
+        <translation>, 컬럼 형식 %1</translation>
+    </message>
+    <message>
+        <source>No index on (%1), references %2</source>
+        <translation>(%1)에 인덱스 없음, %2 참조</translation>
+    </message>
+    <message>
+        <source>No primary key, but unique index %1</source>
+        <translation>기본 키는 없지만 유니크 인덱스 %1 있음</translation>
+    </message>
+    <message>
+        <source>No primary key or unique index</source>
+        <translation>기본 키도 유니크 인덱스도 없음</translation>
+    </message>
+    <message>
+        <source>, about %1 rows</source>
+        <translation>, 약 %1행</translation>
+    </message>
+    <message>
+        <source>Last gathered %1.</source>
+        <translation>마지막 수집 %1.</translation>
+    </message>
+    <message>
+        <source>%1 is not validated: existing rows were not checked</source>
+        <translation>%1 검증 안 됨: 이미 있는 행은 검사하지 않았다</translation>
+    </message>
+    <message>
+        <source>%1 is not enforced</source>
+        <translation>%1 적용 안 됨 (NOT ENFORCED)</translation>
+    </message>
+    <message>
+        <source>%1 is disabled</source>
+        <translation>%1 꺼짐</translation>
+    </message>
+    <message>
+        <source>fsync is off: a crash or power loss can corrupt the database</source>
+        <translation>fsync가 꺼짐: 장애나 정전이 나면 DB가 깨질 수 있다</translation>
+    </message>
+    <message>
+        <source>full_page_writes is off: a crash can leave torn pages that recovery cannot repair</source>
+        <translation>full_page_writes가 꺼짐: 장애가 나면 복구가 고칠 수 없는 깨진 페이지가 남을 수 있다</translation>
+    </message>
+    <message>
+        <source>autovacuum is off: dead rows pile up and statistics are not refreshed</source>
+        <translation>autovacuum이 꺼짐: 죽은 행이 쌓이고 통계가 새로 모이지 않는다</translation>
+    </message>
+    <message>
+        <source>track_counts is off: autovacuum cannot see which tables changed</source>
+        <translation>track_counts가 꺼짐: autovacuum이 어느 테이블이 바뀌었는지 알 수 없다</translation>
+    </message>
+    <message>
+        <source>synchronous_commit is off: the last commits can be lost in a crash (the database stays consistent)</source>
+        <translation>synchronous_commit이 꺼짐: 장애가 나면 마지막 커밋 몇 개를 잃을 수 있다 (DB는 일관성을 지킨다)</translation>
+    </message>
+    <message>
+        <source>shared_buffers is still the default (%1): usually set to about a quarter of the memory</source>
+        <translation>shared_buffers가 기본값 그대로 (%1): 보통 메모리의 4분의 1쯤으로 둔다</translation>
+    </message>
+    <message>
+        <source>statistics_level is BASIC: table monitoring, advisors and AWR are off</source>
+        <translation>statistics_level이 BASIC: 테이블 모니터링·어드바이저·AWR이 꺼진다</translation>
+    </message>
+    <message>
+        <source>job_queue_processes is 0: scheduler jobs and DBMS_JOB do not run</source>
+        <translation>job_queue_processes가 0: 스케줄러 작업과 DBMS_JOB이 돌지 않는다</translation>
+    </message>
+    <message>
+        <source>Hidden parameter set to %1: keep it only if Oracle Support asked for it</source>
+        <translation>숨은 파라미터를 %1(으)로 바꿈: Oracle 지원이 요청한 경우에만 둔다</translation>
+    </message>
+    <message>
+        <source>innodb_flush_log_at_trx_commit is %1: about a second of commits can be lost in a crash</source>
+        <translation>innodb_flush_log_at_trx_commit이 %1: 장애가 나면 1초쯤의 커밋을 잃을 수 있다</translation>
+    </message>
+    <message>
+        <source>sync_binlog is 0: the binary log can lose commits in a crash, breaking replicas and point-in-time recovery</source>
+        <translation>sync_binlog가 0: 장애가 나면 바이너리 로그가 커밋을 잃어 복제와 시점 복구가 어긋날 수 있다</translation>
+    </message>
+    <message>
+        <source>innodb_buffer_pool_size is still the default (%1): usually set to most of the memory on a database server</source>
+        <translation>innodb_buffer_pool_size가 기본값 그대로 (%1): DB 전용 서버에서는 보통 메모리 대부분으로 둔다</translation>
+    </message>
+    <message>
+        <source>%1 = %2</source>
+        <translation>%1 = %2</translation>
+    </message>
+    <message>
+        <source>Now %1, recommended %2</source>
+        <translation>지금 %1, 권장 %2</translation>
+    </message>
+    <message>
+        <source>Same columns as %1</source>
+        <translation>%1과(와) 컬럼이 같음</translation>
+    </message>
+    <message>
+        <source>Leading columns of %1 (%2)</source>
+        <translation>%1 (%2)의 앞 컬럼</translation>
+    </message>
+    <message>
+        <source>(%1) </source>
+        <translation>(%1) </translation>
+    </message>
+    <message>
+        <source>Last used %1</source>
+        <translation>마지막 사용 %1</translation>
+    </message>
+    <message>
+        <source>Never used</source>
+        <translation>쓴 적 없음</translation>
+    </message>
+    <message>
+        <source>Not used since %1</source>
+        <translation>%1 뒤로 쓴 적 없음</translation>
+    </message>
+    <message>
+        <source>, %1</source>
+        <translation>, %1</translation>
+    </message>
+    <message>
+        <source>%1% dead rows: %2 dead, %3 live</source>
+        <translation>죽은 행 %1%: 죽은 행 %2, 산 행 %3</translation>
+    </message>
+    <message>
+        <source>, never vacuumed</source>
+        <translation>, VACUUM한 적 없음</translation>
+    </message>
+    <message>
+        <source>, last vacuumed %1</source>
+        <translation>, 마지막 VACUUM %1</translation>
+    </message>
+    <message>
+        <source>-- Fixes from the DB health check. Review each statement before running it: some lock the table or take long on big tables.</source>
+        <translation>-- DB 점검에서 찾은 것을 고치는 문장. 실행하기 전에 하나씩 확인한다: 테이블을 잠그거나 큰 테이블에서 오래 걸리는 것이 있다.</translation>
+    </message>
+    <message>
+        <source>DB Health Check: %1</source>
+        <translation>DB 점검: %1</translation>
+    </message>
+    <message>
+        <source>DB Health Check</source>
+        <translation>DB 점검</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>연결</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>데이터베이스</translation>
+    </message>
+    <message>
+        <source>Schema</source>
+        <translation>스키마</translation>
+    </message>
+    <message>
+        <source>Checked</source>
+        <translation>점검한 때</translation>
+    </message>
+    <message>
+        <source>Summary</source>
+        <translation>요약</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>점검</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>결과</translation>
+    </message>
+    <message>
+        <source>Nothing found.</source>
+        <translation>찾은 것이 없다.</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>심각도</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>객체</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>내용</translation>
+    </message>
+    <message>
+        <source>Fix script</source>
+        <translation>고치는 문장</translation>
+    </message>
+    <message>
+        <source>Made with DBaro.</source>
+        <translation>DBaro로 만들었다.</translation>
+    </message>
+    <message>
+        <source>Run all checks on the schema again (F5)</source>
+        <translation>스키마의 모든 점검을 다시 돌린다 (F5)</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>멈추기</translation>
+    </message>
+    <message>
+        <source>Stop after the check that is running</source>
+        <translation>지금 도는 점검이 끝나면 멈춘다</translation>
+    </message>
+    <message>
+        <source>Save Report...</source>
+        <translation>리포트 저장...</translation>
+    </message>
+    <message>
+        <source>Save the results with the fix scripts as an HTML or Markdown file</source>
+        <translation>결과와 고치는 문장을 HTML이나 Markdown 파일로 저장한다</translation>
+    </message>
+    <message>
+        <source>Save Report</source>
+        <translation>리포트 저장</translation>
+    </message>
+    <message>
+        <source>HTML (*.html);;Markdown (*.md)</source>
+        <translation>HTML (*.html);;Markdown (*.md)</translation>
+    </message>
+    <message>
+        <source>Saved the report to %1</source>
+        <translation>리포트를 %1에 저장했습니다</translation>
+    </message>
+    <message>
+        <source>Schema:</source>
+        <translation>스키마:</translation>
+    </message>
+    <message>
+        <source>Found</source>
+        <translation>찾은 것</translation>
+    </message>
+    <message>
+        <source>Fix Script</source>
+        <translation>고치는 문장</translation>
+    </message>
+    <message>
+        <source>Open the statements that fix the selected findings (or all of this check) in a query tab. They are not run.</source>
+        <translation>고른 것(없으면 이 점검 전체)을 고치는 문장을 쿼리 탭에 연다. 실행하지는 않는다.</translation>
+    </message>
+    <message>
+        <source>Selected Findings</source>
+        <translation>고른 것</translation>
+    </message>
+    <message>
+        <source>All Findings of This Check</source>
+        <translation>이 점검에서 찾은 모두</translation>
+    </message>
+    <message>
+        <source>All Checks</source>
+        <translation>모든 점검</translation>
+    </message>
+    <message>
+        <source>Stopping after this check...</source>
+        <translation>이 점검이 끝나면 멈춥니다...</translation>
+    </message>
+    <message>
+        <source>Checking %1 (%2 of %3)...</source>
+        <translation>%1 점검 중 (%3개 중 %2번째)...</translation>
+    </message>
+    <message>
+        <source>Checking...</source>
+        <translation>점검 중...</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>기다리는 중</translation>
+    </message>
+    <message>
+        <source>Not run</source>
+        <translation>돌리지 않음</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>실패</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Choose a check</source>
+        <translation>점검을 고르세요</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n check(s) failed</source>
+        <translation>
+            <numerusform>점검 %n개 실패</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stopped: %1 of %2 checks done on %3</source>
+        <translation>멈춤: %3에서 점검 %2개 중 %1개를 했습니다</translation>
+    </message>
+    <message>
+        <source>Stopped on an error after %1 of %2 checks</source>
+        <translation>점검 %2개 중 %1개를 한 뒤 오류로 멈췄습니다</translation>
+    </message>
+    <message>
+        <source>Checked %1 in %2 s</source>
+        <translation>%1 점검 완료 (%2초)</translation>
+    </message>
+    <message>
+        <source>No fix script for these findings: they need a decision rather than a statement.</source>
+        <translation>이것들은 고치는 문장이 없습니다: 문장보다 판단이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Fix: %1</source>
+        <translation>고치기: %1</translation>
+    </message>
+    <message>
+        <source>Nothing to fix by script.</source>
+        <translation>문장으로 고칠 것이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Health Check Fixes</source>
+        <translation>DB 점검 고치기</translation>
+    </message>
+    <message>
+        <source>Could not save the report: %1</source>
+        <translation>리포트를 저장하지 못했습니다: %1</translation>
+    </message>
+</context>
+<context>
     <name>HistoryDialog</name>
     <message>
         <source>Execution History</source>
@@ -3235,6 +3836,14 @@ Drag a column to move it, drag its edge to resize it. Right-click to reset the c
         <translation>정해진 때 도는 작업과 이벤트의 다음 실행과 실행 기록</translation>
     </message>
     <message>
+        <source>Health Check</source>
+        <translation>DB 점검</translation>
+    </message>
+    <message>
+        <source>Check a schema for invalid objects, failed jobs, full tablespaces, missing keys and indexes, stale statistics and risky settings, with statements that fix them and a report to save</source>
+        <translation>스키마에서 INVALID 객체, 실패한 작업, 찬 테이블스페이스, 빠진 키·인덱스, 오래된 통계, 위험한 설정을 찾고, 고치는 문장과 저장할 리포트를 만든다</translation>
+    </message>
+    <message>
         <source>Invalid Objects</source>
         <translation>INVALID 객체</translation>
     </message>
@@ -3727,6 +4336,10 @@ Save the file as UTF-8 instead?</source>
     <message>
         <source>Scheduled jobs of %1</source>
         <translation>%1의 예약 작업</translation>
+    </message>
+    <message>
+        <source>Health check of %1</source>
+        <translation>%1 DB 점검</translation>
     </message>
     <message>
         <source>Only Oracle and Tibero keep invalid objects.</source>
@@ -5772,6 +6385,10 @@ Run it anyway?</source>
     <message>
         <source>Jobs</source>
         <translation>작업(Job)</translation>
+    </message>
+    <message>
+        <source>Health Check</source>
+        <translation>DB 점검</translation>
     </message>
     <message>
         <source>Edit Connection...</source>
