@@ -145,7 +145,7 @@ jobs:
           if [ "$SIGNED" = "true" ]; then
             signing="Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)."
           else
-            signing="These files are not code-signed yet, so Windows SmartScreen or Smart App Control may warn about them or block them."
+            signing="Code signing: DBaro has applied for free code signing by the [SignPath Foundation](https://signpath.org/). Until it is approved, these files are not signed, so Windows SmartScreen or Smart App Control may warn about them or block them."
           fi
           {
             echo "DBaro $VERSION for Windows (x64)"
