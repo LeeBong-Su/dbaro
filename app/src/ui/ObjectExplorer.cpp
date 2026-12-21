@@ -2,6 +2,7 @@
 
 #include "Icons.h"
 #include "ScrollHelpers.h"
+#include "Theme.h"
 #include "UiHelpers.h"
 #include "core/SqlDialect.h"
 #include "core/SqlIdentifiers.h"
@@ -38,6 +39,7 @@ enum Role {
     LoadedRole,
     LoadingRole,
     DetailRole, // 이름 옆에 흐리게 보이는 보조 정보 (타입, 코멘트, 개수)
+    InvalidRole, // Oracle·Tibero INVALID 객체
 };
 
 enum Kind { ConnectionKind = 1, SchemaKind, FolderKind, ObjectKind, ColumnKind, PlaceholderKind };
@@ -62,7 +64,8 @@ int typeOrder(const QString &type)
 {
     static const QStringList order{QStringLiteral("TABLE"), QStringLiteral("VIEW"), QStringLiteral("MATERIALIZED VIEW"),
                                    QStringLiteral("SYNONYM"), QStringLiteral("SEQUENCE"), QStringLiteral("INDEX"),
-                                   QStringLiteral("FUNCTION"), QStringLiteral("PROCEDURE"), QStringLiteral("TYPE")};
+                                   QStringLiteral("FUNCTION"), QStringLiteral("PROCEDURE"), QStringLiteral("PACKAGE"),
+                                   QStringLiteral("TYPE"), QStringLiteral("TRIGGER")};
     const int index = int(order.indexOf(type));
     if (index >= 0)
         return index;
@@ -80,6 +83,8 @@ QString folderTitle(const QString &type)
         {QStringLiteral("INDEX"), QStringLiteral("Indexes")},
         {QStringLiteral("FUNCTION"), QStringLiteral("Functions")},
         {QStringLiteral("PROCEDURE"), QStringLiteral("Procedures")},
+        {QStringLiteral("PACKAGE"), QStringLiteral("Packages")},
+        {QStringLiteral("TRIGGER"), QStringLiteral("Triggers")},
         {QStringLiteral("TYPE"), QStringLiteral("Types")},
         {QStringLiteral("SYSTEM TABLE"), QStringLiteral("System Tables")},
         {QStringLiteral("SYSTEM VIEW"), QStringLiteral("System Views")},
@@ -98,7 +103,7 @@ QIcon objectIcon(const QString &type)
         return Icons::get(QStringLiteral("view"));
     if (type.contains(u"TABLE"))
         return Icons::get(QStringLiteral("table"));
-    if (type == u"FUNCTION" || type == u"PROCEDURE")
+    if (type == u"FUNCTION" || type == u"PROCEDURE" || type == u"PACKAGE" || type == u"TRIGGER")
         return Icons::get(QStringLiteral("routine"));
     return Icons::get(QStringLiteral("object"));
 }
@@ -413,8 +418,8 @@ void ObjectExplorer::loadObjects(QStandardItem *schema)
                 node->setData(schemaName, SchemaRole);
                 node->setData(name, NameRole);
                 node->setData(type, TypeRole);
-                node->setData(remarks, DetailRole);
-                node->setToolTip(remarks.isEmpty() ? type : QStringLiteral("%1\n%2").arg(type, remarks));
+                node->setData(remarks, Qt::UserRole); // 코멘트 (INVALID 표시를 바꿀 때 다시 쓴다)
+                setInvalidLook(node, object.value(QStringLiteral("invalid")).toBool());
                 if (hasColumns(type))
                     setPlaceholder(node, tr("Expand to load columns"));
                 else
@@ -564,6 +569,9 @@ void ObjectExplorer::onDoubleClicked(const QModelIndex &proxyIndex)
         if (hasColumns(item->data(TypeRole).toString()))
             emit openObjectRequested(item->data(ConnectionIdRole).toString(), item->data(SchemaRole).toString(),
                                      item->data(NameRole).toString());
+        else if (hasSource(item))
+            emit editSourceRequested(item->data(ConnectionIdRole).toString(), item->data(SchemaRole).toString(),
+                                     item->data(NameRole).toString(), item->data(TypeRole).toString());
         break;
     case ColumnKind:
         emit insertTextRequested(nameOf(item));
@@ -627,6 +635,8 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
             ->setEnabled(m_metadata && m_metadata->isConnected(connectionId));
         menu.addSeparator();
         menu.addAction(tr("Users and Privileges"), this, [this, connectionId] { emit usersRequested(connectionId); });
+        menu.addAction(tr("Parameters"), this, [this, connectionId] { emit parametersRequested(connectionId); });
+        menu.addAction(tr("Jobs"), this, [this, connectionId] { emit jobsRequested(connectionId); });
         menu.addSeparator();
         menu.addAction(tr("Edit Connection..."), this, [this, connectionId] { emit editConnectionRequested(connectionId); });
         break;
@@ -655,6 +665,17 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
         menu.addAction(tr("Compare Data..."), this, [this, connectionId, item] {
             emit compareDataRequested(connectionId, item->data(SchemaRole).toString(), {});
         });
+        if (isOracleFamily(connectionId)) {
+            menu.addAction(tr("Invalid Objects"), this, [this, connectionId, item] {
+                emit invalidObjectsRequested(connectionId, item->data(SchemaRole).toString());
+            });
+        }
+        menu.addAction(tr("Search Source..."), this, [this, connectionId, item] {
+            emit sourceSearchRequested(connectionId, item->data(SchemaRole).toString());
+        });
+        menu.addAction(tr("Statistics"), this, [this, connectionId, item] {
+            emit statisticsRequested(connectionId, item->data(SchemaRole).toString(), QString());
+        });
         menu.addSeparator();
         menu.addAction(tr("New Query Tab"), this, [this, connectionId] { emit newQueryRequested(connectionId); });
         menu.addAction(tr("Refresh"), this, [this, item] { reload(item); })->setShortcut(QKeySequence(Qt::Key_F5));
@@ -679,14 +700,30 @@ void ObjectExplorer::showContextMenu(const QPoint &position)
                 menu.addAction(tr("Generate Test Data..."), this,
                                [this, connectionId, schema, name] { emit testDataRequested(connectionId, schema, name); });
         }
+        const QString objectType = item->data(TypeRole).toString();
+        if (hasSource(item)) {
+            QAction *edit = menu.addAction(tr("Edit Source"), this, [this, connectionId, schema, name, objectType] {
+                emit editSourceRequested(connectionId, schema, name, objectType);
+            });
+            QFont font = edit->font();
+            font.setBold(true); // 두 번 클릭과 같은 동작
+            edit->setFont(font);
+        }
+        if (isOracleFamily(connectionId)
+            && (hasSource(item) || objectType == u"VIEW" || objectType == u"MATERIALIZED VIEW" || objectType == u"SYNONYM")) {
+            menu.addAction(tr("Compile"), this, [this, connectionId, schema, name, objectType] {
+                emit compileRequested(connectionId, schema, name, objectType);
+            });
+        }
         menu.addAction(tr("Show DDL"), this,
                        [this, connectionId, schema, name] { emit ddlRequested(connectionId, schema, name); });
-        const QString objectType = item->data(TypeRole).toString();
         if (objectType.contains(u"TABLE") && !objectType.contains(u"SYSTEM")) {
             menu.addAction(tr("Rename Table..."), this,
                            [this, connectionId, schema, name] { emit renameRequested(connectionId, schema, name, QString()); });
             menu.addAction(tr("Compare Data..."), this,
                            [this, connectionId, schema, name] { emit compareDataRequested(connectionId, schema, {name}); });
+            menu.addAction(tr("Statistics"), this,
+                           [this, connectionId, schema, name] { emit statisticsRequested(connectionId, schema, name); });
         }
         const QString qualified = qualifiedName(item);
         menu.addAction(tr("Copy Name"), this, [qualified] { QGuiApplication::clipboard()->setText(qualified); });
@@ -866,6 +903,78 @@ bool ObjectExplorer::selectedObject(QString *connectionId, QString *schema, QStr
     *schema = item->data(SchemaRole).toString();
     *name = item->data(NameRole).toString();
     return true;
+}
+
+void ObjectExplorer::setInvalidLook(QStandardItem *object, bool invalid)
+{
+    const QString type = object->data(TypeRole).toString();
+    const QString remarks = object->data(Qt::UserRole).toString();
+    object->setData(invalid, InvalidRole);
+    if (!invalid) {
+        object->setData(QVariant(), Qt::ForegroundRole);
+        object->setData(remarks, DetailRole);
+        object->setToolTip(remarks.isEmpty() ? type : QStringLiteral("%1\n%2").arg(type, remarks));
+        return;
+    }
+    // INVALID (컴파일 오류, 또는 기댄 객체가 바뀌어 다시 컴파일해야 함)
+    object->setForeground(Theme::errorUnderlineColor());
+    object->setData(remarks.isEmpty() ? tr("invalid") : tr("invalid · %1").arg(remarks), DetailRole);
+    object->setToolTip(tr("%1 (invalid: compile it again, or see its compile errors)").arg(type)
+                       + (remarks.isEmpty() ? QString() : u'\n' + remarks));
+}
+
+void ObjectExplorer::markInvalid(const QString &connectionId, const QString &schema, const QString &name, const QString &type,
+                                 bool invalid)
+{
+    QString parentType = type;
+    if (parentType.endsWith(QStringLiteral(" BODY")))
+        parentType.chop(5);
+    QStandardItem *connection = findConnection(connectionId);
+    if (!connection)
+        return;
+    for (int i = 0; i < connection->rowCount(); ++i) {
+        QStandardItem *schemaItem = connection->child(i);
+        if (kindOf(schemaItem) != SchemaKind || schemaItem->data(SchemaRole).toString() != schema)
+            continue;
+        if (!schemaItem->data(LoadedRole).toBool())
+            return; // 펼치지 않은 스키마: 펼칠 때 새로 읽는다
+        for (int f = 0; f < schemaItem->rowCount(); ++f) {
+            QStandardItem *folder = schemaItem->child(f);
+            for (int o = 0; o < folder->rowCount(); ++o) {
+                QStandardItem *object = folder->child(o);
+                if (kindOf(object) == ObjectKind && object->data(NameRole).toString() == name
+                    && object->data(TypeRole).toString() == normalizedType(parentType)) {
+                    setInvalidLook(object, invalid);
+                    return;
+                }
+            }
+        }
+        // 목록에 없다 (방금 만든 객체): 그 스키마를 다시 불러온다
+        const QPersistentModelIndex index(schemaItem->index());
+        QMetaObject::invokeMethod(this, [this, index] {
+            if (QStandardItem *item = itemAt(index))
+                reload(item);
+        }, Qt::QueuedConnection);
+        return;
+    }
+}
+
+bool ObjectExplorer::isOracleFamily(const QString &connectionId) const
+{
+    const ConnectionProfile *connection = profile(connectionId);
+    return connection && (connection->type == DbType::Oracle || connection->type == DbType::Tibero);
+}
+
+bool ObjectExplorer::hasSource(const QStandardItem *object) const
+{
+    if (kindOf(object) != ObjectKind)
+        return false;
+    const QString type = object->data(TypeRole).toString();
+    if (type == u"FUNCTION" || type == u"PROCEDURE")
+        return true;
+    // PostgreSQL의 TYPE은 복합 타입(테이블 모양)이라 고칠 소스가 없다. MySQL·MariaDB 트리거는 목록에 없다
+    return (type == u"PACKAGE" || type == u"TRIGGER" || type == u"TYPE")
+           && isOracleFamily(object->data(ConnectionIdRole).toString());
 }
 
 bool ObjectExplorer::usesDatabases(const QString &connectionId) const

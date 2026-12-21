@@ -7,6 +7,7 @@ import dbaro.engine.exec.PlanObject
 import dbaro.engine.exec.DataCompare
 import dbaro.engine.exec.SchemaCompare
 import dbaro.engine.exec.Session
+import dbaro.engine.exec.SourceSearch
 import dbaro.engine.exec.TopSql
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.net.InetSocketAddress
@@ -24,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -1341,6 +1343,233 @@ abstract class RealDbTest(
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
+    fun routineSourceCanBeRunAgain() {
+        // 고칠 소스: 그대로 다시 실행하면 같은 루틴을 바꿔 만든다
+        val owner = if (catalogs) database else schema
+        val source = session.objectSource(owner, n("raise_salary"), "PROCEDURE")
+        dump("objectSource raise_salary", source)
+        val script = source["script"] as String
+        when (type) {
+            "oracle" -> {
+                assertTrue(script.startsWith("CREATE OR REPLACE PROCEDURE $schema.raise_salary", ignoreCase = true), script)
+                session.execute(script.trimEnd().removeSuffix("/").trimEnd(), 10, 0)
+            }
+            "postgres" -> {
+                assertContains(script, "CREATE OR REPLACE PROCEDURE public.raise_salary")
+                session.execute(script, 10, 0)
+            }
+            else -> {
+                val body = script.substringAfter("DELIMITER $$\n").substringBefore("$$\nDELIMITER ;")
+                assertContains(body, "PROCEDURE `$database`.`raise_salary`")
+                if (type == "mariadb") {
+                    assertTrue(body.startsWith("CREATE OR REPLACE "), body)
+                } else {
+                    assertTrue(script.startsWith("DROP PROCEDURE IF EXISTS `$database`.`raise_salary`;"), script)
+                    session.execute(script.substringBefore(";"), 10, 0)
+                }
+                session.execute(body, 10, 0)
+            }
+        }
+        val again = session.objectSource(owner, n("raise_salary"), null)
+        assertEquals(script, again["script"])
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun searchSourceFindsLinesInRoutinesAndViews() {
+        val owner = if (catalogs) database else schema
+        val marker = "dbaro_srch_marker"
+        val procedure = n("dbaro_srch_p")
+        val view = n("dbaro_srch_v")
+        val longView = n("dbaro_srch_long_v")
+        val pkg = n("dbaro_srch_pkg")
+        val table = n("dbaro_srch_t")
+        val trigger = n("dbaro_srch_trg")
+        val mview = n("dbaro_srch_mv")
+        fun run(sql: String) = session.execute(sql, 10, 0)
+        fun cleanup() {
+            val drops = when (type) {
+                "oracle" -> listOf("DROP PROCEDURE $procedure", "DROP VIEW $view", "DROP VIEW $longView", "DROP PACKAGE $pkg")
+                "postgres" -> listOf("DROP PROCEDURE IF EXISTS $procedure", "DROP VIEW IF EXISTS $view", "DROP MATERIALIZED VIEW IF EXISTS $mview")
+                else -> listOf("DROP PROCEDURE IF EXISTS $procedure", "DROP VIEW IF EXISTS $view", "DROP TABLE IF EXISTS $table")
+            }
+            drops.forEach { runCatching { run(it) } }
+        }
+        fun search(text: String, matchCase: Boolean = false, wholeWord: Boolean = false, schema: String? = owner,
+                   types: Set<String> = SourceSearch.TYPES.toSet()): List<Map<String, Any?>> {
+            val result = session.searchSource(SourceSearch.Request(text, schema, matchCase, wholeWord, types))
+            dump("searchSource $text case=$matchCase word=$wholeWord schema=$schema", result)
+            assertEquals(false, result["truncated"])
+            return result["matches"] as List<Map<String, Any?>>
+        }
+        fun hits(matches: List<Map<String, Any?>>, name: String) =
+            matches.filter { it["name"] == name }.map { (it["line"] as Number).toInt() }
+        cleanup()
+        try {
+            // 4번 줄은 낱말 그대로, 5번 줄은 대소문자가 다르고 낱말이 더 길다 (MySQL은 BEGIN부터라 한 줄씩 앞)
+            when (type) {
+                "oracle" -> run("CREATE OR REPLACE PROCEDURE $procedure IS\n  v NUMBER;\nBEGIN\n  -- $marker here\n  v := 1; -- Dbaro_Srch_Marker2\nEND;")
+                "postgres" -> run("CREATE OR REPLACE PROCEDURE $procedure() LANGUAGE plpgsql AS \$\$\nDECLARE v int;\nBEGIN\n  -- $marker here\n  v := 1; -- Dbaro_Srch_Marker2\nEND;\n\$\$")
+                else -> run("CREATE PROCEDURE $procedure()\nBEGIN\n  DECLARE v INT;\n  -- $marker here\n  SET v = 1; -- Dbaro_Srch_Marker2\nEND")
+            }
+            run("CREATE VIEW $view AS SELECT 1 AS ${marker}_col" + if (oracle) " FROM dual" else "")
+            val first = if (catalogs) 3 else 4
+
+            val all = search(marker)
+            assertEquals(listOf(first, first + 1), hits(all, procedure))
+            val procedureHit = all.first { it["name"] == procedure }
+            assertEquals(owner, procedureHit["schema"])
+            assertEquals("PROCEDURE", procedureHit["type"])
+            assertEquals("  -- $marker here", procedureHit["text"])
+            assertEquals(6, procedureHit["column"])
+            assertEquals(listOf("VIEW"), all.filter { it["name"] == view }.map { it["type"] })
+
+            assertEquals(listOf(first), hits(search(marker, wholeWord = true), procedure))
+            assertTrue(hits(search(marker, wholeWord = true), view).isEmpty())
+            assertEquals(listOf(first + 1), hits(search("Dbaro_Srch_Marker", matchCase = true), procedure))
+            assertTrue(search("NO_SUCH_${marker}_TEXT").isEmpty())
+
+            // 종류 거르기, 모든 스키마
+            val onlyProcedures = search(marker, schema = null, types = setOf("PROCEDURE"))
+            assertEquals(listOf(first, first + 1), hits(onlyProcedures, procedure))
+            assertTrue(onlyProcedures.all { it["type"] == "PROCEDURE" }, onlyProcedures.toString())
+
+            // 찾은 뷰를 연다 (DDL 스크립트)
+            val viewSource = session.objectSource(owner, view, "VIEW")
+            assertContains(viewSource["script"] as String, "${marker}_col", ignoreCase = true)
+
+            when (type) {
+                "oracle" -> {
+                    // 패키지 본문의 줄은 본문 안의 줄 (ALL_SOURCE.LINE)
+                    run("CREATE OR REPLACE PACKAGE $pkg IS\n  PROCEDURE a;\nEND;")
+                    run("CREATE OR REPLACE PACKAGE BODY $pkg IS\n  PROCEDURE a IS\n  BEGIN\n    NULL; -- $marker body\n  END;\nEND;")
+                    // 4000바이트를 넘는 뷰는 TEXT_VC가 잘려 TEXT(LONG)로 찾는다
+                    run("CREATE VIEW $longView AS SELECT " + (1..400).joinToString(", ") { "1 AS col_$it" } + ", 1 AS $marker FROM dual")
+                    val more = search(marker, wholeWord = true)
+                    assertEquals(listOf("PACKAGE BODY" to 4), more.filter { it["name"] == pkg }.map { it["type"] to (it["line"] as Number).toInt() })
+                    assertEquals(1, more.count { it["name"] == longView }, more.toString())
+                }
+                "postgres" -> {
+                    run("CREATE MATERIALIZED VIEW $mview AS SELECT 2 AS ${marker}_mv")
+                    assertEquals(listOf("MATERIALIZED VIEW"), search("${marker}_mv").filter { it["name"] == mview }.map { it["type"] })
+                    assertTrue(search("${marker}_mv", types = setOf("VIEW")).isEmpty())
+                }
+                else -> {
+                    run("CREATE TABLE $table (id INT)")
+                    // MySQL은 바이너리 로그가 켜져 있어 트리거를 만들려면 SUPER가 필요하다 (root로 만든다)
+                    val createTrigger = "CREATE TRIGGER $database.$trigger BEFORE INSERT ON $database.$table FOR EACH ROW\nBEGIN\n  -- $marker trg\n  SET NEW.id = NEW.id;\nEND"
+                    if (type == "mysql") connect(autoCommit = true, admin = true).use { it.execute(createTrigger, 10, 0) } else run(createTrigger)
+                    assertEquals(listOf("TRIGGER" to 2), search(marker, wholeWord = true).filter { it["name"] == trigger }
+                        .map { it["type"] to (it["line"] as Number).toInt() })
+                }
+            }
+        } finally {
+            cleanup()
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun plsqlCompileErrorsInvalidObjectsAndRecompile() {
+        assumeTrue(oracle, "Oracle only")
+        val procedure = "DBARO_PLSQL_P"
+        val pkg = "DBARO_PLSQL_PKG"
+        val trigger = "DBARO_PLSQL_TRG"
+        val table = "DBARO_PLSQL_T"
+        val helper = "DBARO_PLSQL_NOPE"
+        fun run(sql: String) = session.execute(sql, 10, 0)
+        fun cleanup() = listOf(
+            "DROP PROCEDURE $procedure", "DROP PACKAGE $pkg", "DROP TABLE $table PURGE", "DROP FUNCTION $helper",
+        ).forEach { runCatching { run(it) } }
+        fun compiled(result: Map<String, Any?>) = assertNotNull(result["compiled"] as Map<String, Any?>?, result.toString())
+        fun errors(info: Map<String, Any?>) = info["errors"] as List<Map<String, Any?>>
+        cleanup()
+        try {
+            // 컴파일 오류: 1번 줄은 PROCEDURE가 있는 줄, 오류마다 문장 안 위치
+            val broken = "CREATE OR REPLACE\n  PROCEDURE $procedure(a NUMBER) IS\n  v NUMBER;\nBEGIN\n  v := no_such_thing;\nEND;"
+            val result = run(broken)
+            dump("create procedure with errors", result)
+            val info = compiled(result)
+            assertEquals("INVALID", info["status"])
+            assertEquals(listOf(schema, procedure, "PROCEDURE"), listOf(info["schema"], info["name"], info["type"]))
+            val pls201 = errors(info).first { (it["text"] as String).startsWith("PLS-00201") }
+            assertEquals(4L, pls201["line"])
+            assertTrue(broken.substring(pls201["offset"] as Int).startsWith("no_such_thing"), pls201.toString())
+
+            val fixed = compiled(run(broken.replace("no_such_thing", "a")))
+            assertEquals("VALID", fixed["status"])
+            assertTrue(errors(fixed).isEmpty(), fixed.toString())
+            assertNull(run("SELECT 1 FROM dual")["compiled"])
+
+            // 트리거: 머리를 빼고 DECLARE가 1번 줄
+            run("CREATE TABLE $table (id NUMBER)")
+            val triggerSql = "CREATE OR REPLACE TRIGGER $trigger\nBEFORE INSERT ON $table\nFOR EACH ROW\nWHEN (NEW.id > 0)\n" +
+                "DECLARE\n  v NUMBER;\nBEGIN\n  v := $helper;\nEND;"
+            val triggerInfo = compiled(run(triggerSql))
+            dump("create trigger with errors", triggerInfo)
+            assertEquals("INVALID", triggerInfo["status"])
+            val triggerError = errors(triggerInfo).first { (it["text"] as String).startsWith("PLS-00201") }
+            assertTrue(triggerSql.substring(triggerError["offset"] as Int).startsWith(helper), triggerError.toString())
+
+            // 패키지 본문만 오류
+            assertEquals("VALID", compiled(run("CREATE OR REPLACE PACKAGE $pkg IS\n  PROCEDURE a;\nEND;"))["status"])
+            val bodySql = "CREATE OR REPLACE PACKAGE BODY $pkg IS\n  PROCEDURE a IS\n  BEGIN\n    x := 1;\n  END;\nEND;"
+            val bodyInfo = compiled(run(bodySql))
+            assertEquals("PACKAGE BODY", bodyInfo["type"])
+            val bodyError = errors(bodyInfo).first()
+            assertTrue(bodySql.substring(bodyError["offset"] as Int).startsWith("x := 1"), bodyError.toString())
+
+            // ALTER ... COMPILE도 오류를 준다 (문장 안 위치는 없다)
+            val alter = compiled(run("ALTER PACKAGE $pkg COMPILE BODY"))
+            assertEquals("INVALID", alter["status"])
+            assertTrue(errors(alter).isNotEmpty() && errors(alter).none { it.containsKey("offset") }, alter.toString())
+
+            // INVALID 객체 목록 (이 스키마, 모든 스키마)
+            for (target in listOf(schema, null)) {
+                val invalid = session.invalidObjects(target)["objects"] as List<Map<String, Any?>>
+                dump("invalidObjects $target", invalid)
+                assertTrue(invalid.any { it["name"] == pkg && it["type"] == "PACKAGE BODY" && (it["errors"] as Int) > 0 }, invalid.toString())
+                assertTrue(invalid.any { it["name"] == trigger && it["type"] == "TRIGGER" }, invalid.toString())
+                assertTrue(invalid.none { it["name"] == procedure }, invalid.toString())
+            }
+            assertTrue((session.compileErrors(schema, pkg, emptyList())["errors"] as List<*>).isNotEmpty())
+
+            // 탐색기 목록: 패키지·트리거가 보이고 INVALID 표시
+            val objects = session.objects(schema)["objects"] as List<Map<String, Any?>>
+            assertTrue(objects.any { it["name"] == pkg && it["type"] == "PACKAGE" && it["invalid"] == true }, objects.toString())
+            assertTrue(objects.any { it["name"] == trigger && it["type"] == "TRIGGER" && it["invalid"] == true })
+            assertTrue(objects.any { it["name"] == procedure && it["type"] == "PROCEDURE" && it["invalid"] == null })
+
+            // 기댄 함수를 만들고 다시 컴파일하면 VALID
+            run("CREATE OR REPLACE FUNCTION $helper RETURN NUMBER IS BEGIN RETURN 1; END;")
+            val recompiled = session.compileObject(schema, trigger, "TRIGGER")
+            dump("compileObject trigger", recompiled)
+            assertEquals("VALID", recompiled["status"])
+            assertEquals("ALTER TRIGGER \"$schema\".\"$trigger\" COMPILE", recompiled["sql"])
+            val stillBroken = session.compileObject(schema, pkg, "PACKAGE")
+            assertEquals("INVALID", stillBroken["status"])
+            assertTrue(errors(stillBroken).isNotEmpty())
+
+            // 고칠 소스: 패키지는 명세와 본문, 꺼 둔 트리거는 다시 끄는 문장까지
+            run("ALTER TRIGGER $trigger DISABLE")
+            val pkgSource = session.objectSource(schema, pkg, "PACKAGE BODY")["script"] as String
+            dump("objectSource package", pkgSource)
+            assertTrue(pkgSource.startsWith("CREATE OR REPLACE PACKAGE $schema.$pkg"), pkgSource)
+            assertContains(pkgSource, "\n/\n\nCREATE OR REPLACE PACKAGE BODY $schema.$pkg")
+            val triggerSource = session.objectSource(schema, trigger, "TRIGGER")["script"] as String
+            dump("objectSource trigger", triggerSource)
+            assertTrue(triggerSource.startsWith("CREATE OR REPLACE TRIGGER $schema.$trigger"), triggerSource)
+            assertTrue(triggerSource.trimEnd().endsWith("ALTER TRIGGER $schema.$trigger DISABLE;"), triggerSource)
+            // 그 소스를 실행하면 그대로 다시 만들어진다
+            val again = compiled(run(triggerSource.substringBefore("\n/\n")))
+            assertEquals("VALID", again["status"])
+        } finally {
+            cleanup()
+        }
+    }
+
+    @Test
     fun serverOutputAndErrors() {
         if (oracle) {
             val result = session.execute("BEGIN DBMS_OUTPUT.PUT_LINE('안녕 DBaro'); END;", 10, 0)
@@ -1348,5 +1577,227 @@ abstract class RealDbTest(
         }
         val error = assertFailsWith<java.sql.SQLException> { session.execute("SELECT no_such_column FROM emp", 10, 0) }
         dump("error", error.toString())
+    }
+
+    // 파라미터: 서버 설정값, 기본값인지, 바꾸면 언제 적용되나
+    @Test
+    fun parametersShowServerSettings() {
+        val result = session.parameters()
+        dump("parameters (${(result["parameters"] as List<*>).size}) source=${result["source"]} notes=${result["notes"]}", (result["parameters"] as List<*>).take(5))
+        val list = result["parameters"] as List<Map<String, Any?>>
+        assertTrue(list.size > 100, "parameters: ${list.size}")
+        assertEquals(list.size, list.map { it["name"] }.toSet().size, "names are unique")
+        val byName = list.associateBy { it["name"] as String }
+        when (type) {
+            "oracle" -> {
+                assertEquals("V\$SYSTEM_PARAMETER", result["source"])
+                val cursors = byName.getValue("open_cursors")
+                assertEquals("300", cursors["value"])
+                assertEquals(false, cursors["isDefault"])
+                assertEquals("immediate", cursors["changeable"])
+                assertEquals("integer", cursors["kind"])
+                assertEquals("50", cursors["defaultValue"])
+                assertEquals("restart", byName.getValue("db_block_size")["changeable"])
+                // 세션에서는 바꿀 수 있어도 서버 전체로는 SPFILE + 다시 시작
+                assertEquals("restart", byName.getValue("nls_date_format")["changeable"])
+                assertEquals("string", byName.getValue("db_name")["kind"])
+            }
+            "postgres" -> {
+                val work = byName.getValue("work_mem")
+                assertEquals("4MB", work["value"])
+                assertEquals("4MB", work["defaultValue"])
+                assertEquals(true, work["isDefault"])
+                assertEquals("session", work["changeable"])
+                assertEquals("kB", work["unit"])
+                assertEquals("128MB", byName.getValue("shared_buffers")["value"])
+                assertEquals("restart", byName.getValue("shared_buffers")["changeable"])
+                assertEquals("reload", byName.getValue("autovacuum_naptime")["changeable"])
+                assertTrue((work["description"] as String).isNotEmpty())
+            }
+            else -> {
+                val connections = byName.getValue("max_connections")
+                assertEquals("151", connections["value"])
+                assertEquals(true, connections["isDefault"])
+                assertEquals("integer", connections["kind"])
+                assertEquals("boolean", byName.getValue("autocommit")["kind"])
+                if (type == "mariadb") {
+                    assertEquals("151", connections["defaultValue"])
+                    assertEquals("restart", byName.getValue("innodb_page_size")["changeable"])
+                    assertTrue((connections["description"] as String).isNotEmpty())
+                }
+            }
+        }
+    }
+
+    // 통계 정보: 모은 때·행 수, 한 번도 모으지 않은 테이블은 오래됨, 인덱스·컬럼 통계
+    @Test
+    fun statisticsShowTablesIndexesAndColumns() {
+        val owner = if (catalogs) database else schema
+        val table = n("dbaro_stat_t")
+        val fresh = n("dbaro_stat_new")
+        fun run(sql: String) = session.execute(sql, 10, 0)
+        fun cleanup() = listOf(table, fresh).forEach { runCatching { run(if (oracle) "DROP TABLE $it PURGE" else "DROP TABLE IF EXISTS $it") } }
+        cleanup()
+        try {
+            val number = if (oracle) "NUMBER" else "INT"
+            val text = if (oracle) "VARCHAR2(20)" else "VARCHAR(20)"
+            run("CREATE TABLE $table (id $number NOT NULL, grp $number, name $text, CONSTRAINT ${n("dbaro_stat_pk")} PRIMARY KEY (id))")
+            run("CREATE INDEX ${n("dbaro_stat_grp")} ON $table (grp)")
+            run("CREATE TABLE $fresh (id $number)")
+            val rows = when (type) {
+                "oracle" -> "SELECT LEVEL, MOD(LEVEL, 10), 'n' || LEVEL FROM dual CONNECT BY LEVEL <= 100"
+                "postgres" -> "SELECT g, g % 10, 'n' || g FROM generate_series(1, 100) g"
+                else -> "WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 100) SELECT i, i % 10, CONCAT('n', i) FROM s"
+            }
+            run("INSERT INTO $table (id, grp, name) $rows")
+            run("INSERT INTO $fresh (id) VALUES (1)")
+            when (type) {
+                "oracle" -> run("BEGIN DBMS_STATS.GATHER_TABLE_STATS(ownname => '$owner', tabname => '$table', cascade => TRUE); END;")
+                "postgres" -> run("ANALYZE $table")
+                else -> query("ANALYZE TABLE $table")
+            }
+
+            val result = session.statsTables(owner)
+            val tables = (result["tables"] as List<Map<String, Any?>>).associateBy { it["name"] }
+            dump("statsTables notes=${result["notes"]}", listOf(tables[table], tables[fresh]))
+            val t = tables.getValue(table)
+            assertEquals(false, t["stale"], t.toString())
+            if (type == "mysql" || type == "mariadb") {
+                assertTrue((t["rows"] as Number).toLong() > 0, t.toString())
+            } else {
+                assertEquals(100L, (t["rows"] as Number).toLong())
+                assertTrue(t["lastAnalyzed"] != null, t.toString())
+                // 한 번도 모으지 않았다 (Oracle은 일반 INSERT로 통계를 만들지 않고, PostgreSQL autovacuum은 1분 뒤에야 본다)
+                val f = tables.getValue(fresh)
+                assertEquals(true, f["stale"], f.toString())
+                assertEquals("never", f["staleReason"])
+            }
+
+            val details = session.statsDetails(owner, table)
+            dump("statsDetails notes=${details["notes"]}", details)
+            val indexes = (details["indexes"] as List<Map<String, Any?>>).associateBy { it["name"] }
+            val pk = indexes[n("dbaro_stat_pk")] ?: indexes["PRIMARY"] ?: indexes["dbaro_stat_pk"]
+            assertTrue(pk != null && pk["unique"] == true, indexes.keys.toString())
+            val grp = indexes.getValue(n("dbaro_stat_grp"))
+            if (oracle) assertEquals(10L, (grp["distinctKeys"] as Number).toLong())
+            if (catalogs) assertEquals("grp", grp["columns"])
+            val columns = (details["columns"] as List<Map<String, Any?>>).associateBy { it["name"] }
+            assertEquals(listOf(n("id"), n("grp"), n("name")), columns.keys.toList())
+            if (!catalogs) {
+                assertEquals(100L, (columns.getValue(n("id"))["distinct"] as Number).toLong())
+                assertEquals(10L, (columns.getValue(n("grp"))["distinct"] as Number).toLong())
+            }
+        } finally {
+            cleanup()
+        }
+    }
+
+    // 작업: 목록, 다음 실행, 마지막 결과와 실행 기록
+    @Test
+    fun jobsShowScheduleNextRunAndHistory() {
+        fun run(sql: String) = session.execute(sql, 10, 0)
+        when (type) {
+            "oracle" -> {
+                fun drop() = listOf("DBARO_JOB_OK", "DBARO_JOB_BAD").forEach {
+                    runCatching { run("BEGIN DBMS_SCHEDULER.DROP_JOB('$it', force => TRUE); END;") }
+                }
+                drop()
+                try {
+                    run("BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name => 'DBARO_JOB_OK', job_type => 'PLSQL_BLOCK', job_action => 'BEGIN NULL; END;', " +
+                        "repeat_interval => 'FREQ=DAILY;BYHOUR=3;BYMINUTE=0;BYSECOND=0', enabled => TRUE, comments => 'dbaro test'); END;")
+                    run("BEGIN DBMS_SCHEDULER.CREATE_JOB(job_name => 'DBARO_JOB_BAD', job_type => 'PLSQL_BLOCK', " +
+                        "job_action => 'BEGIN RAISE_APPLICATION_ERROR(-20123, ''dbaro job failed''); END;', enabled => FALSE); END;")
+                    run("BEGIN DBMS_SCHEDULER.RUN_JOB('DBARO_JOB_OK', use_current_session => TRUE); END;")
+                    runCatching { run("BEGIN DBMS_SCHEDULER.RUN_JOB('DBARO_JOB_BAD', use_current_session => TRUE); END;") }
+                    val result = session.jobs(false)
+                    val jobs = (result["jobs"] as List<Map<String, Any?>>).filter { it["owner"] == schema }.associateBy { it["name"] }
+                    dump("jobs notes=${result["notes"]}", jobs.values)
+                    val ok = jobs.getValue("DBARO_JOB_OK")
+                    assertEquals("scheduler", ok["kind"])
+                    assertEquals(true, ok["enabled"])
+                    assertEquals("SCHEDULED", ok["state"])
+                    assertTrue((ok["nextRun"] as String).endsWith(":00:00"), ok.toString())
+                    assertEquals("succeeded", ok["lastStatus"])
+                    assertEquals("dbaro test", ok["comments"])
+                    assertContains(ok["schedule"] as String, "FREQ=DAILY")
+                    val bad = jobs.getValue("DBARO_JOB_BAD")
+                    assertEquals(false, bad["enabled"])
+                    assertEquals(null, bad["nextRun"])
+                    assertEquals("failed", bad["lastStatus"])
+                    assertContains(bad["lastError"] as String, "ORA-20123")
+                    assertTrue((session.jobs(false)["jobs"] as List<Map<String, Any?>>).none { it["owner"] == "SYS" })
+                    assertTrue((session.jobs(true)["jobs"] as List<Map<String, Any?>>).any { it["owner"] == "SYS" })
+
+                    val runs = session.jobRuns("scheduler", "$schema.DBARO_JOB_BAD", 10)["runs"] as List<Map<String, Any?>>
+                    dump("jobRuns", runs)
+                    assertEquals("failed", runs.first()["status"])
+                    assertEquals("ORA-20123", runs.first()["error"])
+                    assertContains(runs.first()["message"] as String, "dbaro job failed")
+                } finally {
+                    drop()
+                }
+            }
+            "postgres" -> {
+                // pg_cron이 없는 개발 DB: 같은 모양의 표로 (cron.job, cron.job_run_details)
+                run("DROP SCHEMA IF EXISTS cron CASCADE")
+                try {
+                    run("CREATE SCHEMA cron")
+                    run("CREATE TABLE cron.job (jobid bigint PRIMARY KEY, schedule text, command text, nodename text, nodeport int, database text, username text, active boolean, jobname text)")
+                    run("CREATE TABLE cron.job_run_details (jobid bigint, runid bigint, job_pid int, database text, username text, command text, status text, return_message text, start_time timestamptz, end_time timestamptz)")
+                    run("INSERT INTO cron.job VALUES (1, '0 3 * * *', 'VACUUM', 'localhost', 5432, 'dbaro', 'dbaro', true, 'nightly'), (2, '*/5 * * * *', 'SELECT 1', 'localhost', 5432, 'dbaro', 'dbaro', false, NULL)")
+                    run("INSERT INTO cron.job_run_details VALUES (1, 1, 10, 'dbaro', 'dbaro', 'VACUUM', 'succeeded', 'VACUUM', now() - interval '2 day', now() - interval '2 day' + interval '3 second'), " +
+                        "(1, 2, 11, 'dbaro', 'dbaro', 'VACUUM', 'failed', 'ERROR: canceling statement', now() - interval '1 day', now() - interval '1 day' + interval '1 second')")
+                    val result = session.jobs(false)
+                    val jobs = (result["jobs"] as List<Map<String, Any?>>).associateBy { it["id"] }
+                    dump("jobs notes=${result["notes"]}", jobs.values)
+                    val nightly = jobs.getValue("1")
+                    assertEquals("pg_cron", nightly["kind"])
+                    assertEquals("nightly", nightly["name"])
+                    assertEquals("failed", nightly["lastStatus"])
+                    assertEquals("ERROR: canceling statement", nightly["lastError"])
+                    assertEquals(2L, nightly["runs"])
+                    assertEquals(1L, nightly["failures"])
+                    assertEquals(1.0, nightly["lastDuration"])
+                    assertTrue((nightly["nextRun"] as String).endsWith(":00:00"), nightly.toString())
+                    val off = jobs.getValue("2")
+                    assertEquals("2", off["name"])
+                    assertEquals(false, off["enabled"])
+                    assertEquals(null, off["nextRun"])
+                    val runs = session.jobRuns("pg_cron", "1", 10)["runs"] as List<Map<String, Any?>>
+                    assertEquals(listOf("failed", "succeeded"), runs.map { it["status"] })
+                } finally {
+                    run("DROP SCHEMA IF EXISTS cron CASCADE")
+                }
+                assertContains((session.jobs(false)["notes"] as List<*>).joinToString(), "pg_cron")
+            }
+            else -> {
+                run("DROP EVENT IF EXISTS dbaro_job_ev")
+                run("DROP EVENT IF EXISTS dbaro_job_ev2")
+                try {
+                    run("CREATE EVENT dbaro_job_ev ON SCHEDULE EVERY 1 DAY STARTS '2026-01-01 03:00:00' ON COMPLETION PRESERVE DO SELECT 1")
+                    run("CREATE EVENT dbaro_job_ev2 ON SCHEDULE AT '2030-01-01 00:00:00' ON COMPLETION PRESERVE DISABLE COMMENT 'later' DO SELECT 2")
+                    val result = session.jobs(false)
+                    val jobs = (result["jobs"] as List<Map<String, Any?>>).filter { it["owner"] == database }.associateBy { it["name"] }
+                    dump("jobs notes=${result["notes"]}", jobs.values)
+                    val ev = jobs.getValue("dbaro_job_ev")
+                    assertEquals("event", ev["kind"])
+                    assertEquals(true, ev["enabled"])
+                    assertEquals("EVERY 1 DAY STARTS 2026-01-01 03:00:00", ev["schedule"])
+                    assertTrue((ev["nextRun"] as String).endsWith(" 03:00:00"), ev.toString())
+                    assertEquals("SELECT 1", ev["action"])
+                    val ev2 = jobs.getValue("dbaro_job_ev2")
+                    assertEquals(false, ev2["enabled"])
+                    assertEquals(null, ev2["nextRun"])
+                    assertEquals("AT 2030-01-01 00:00:00", ev2["schedule"])
+                    assertEquals("later", ev2["comments"])
+                    val runs = session.jobRuns("event", "$database.dbaro_job_ev", 10)
+                    assertTrue((runs["runs"] as List<*>).isEmpty())
+                    assertContains((runs["notes"] as List<*>).joinToString(), "no run history")
+                } finally {
+                    run("DROP EVENT IF EXISTS dbaro_job_ev")
+                    run("DROP EVENT IF EXISTS dbaro_job_ev2")
+                }
+            }
+        }
     }
 }

@@ -177,7 +177,7 @@ object TopSql {
     }
 
     /** Oracle이 관리하는 스키마 (12c+ ALL_USERS.ORACLE_MAINTAINED, 없으면 잘 알려진 이름) */
-    private fun oracleSystemSchemas(type: String, c: Connection): String {
+    internal fun oracleSystemSchemas(type: String, c: Connection): String {
         if (type == "oracle") {
             val maintained = runCatching {
                 Monitor.scalar(c, "SELECT COUNT(*) FROM all_users WHERE oracle_maintained = 'Y' AND ROWNUM = 1")

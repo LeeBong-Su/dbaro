@@ -12,6 +12,7 @@ import dbaro.engine.exec.ErrorInfo
 import dbaro.engine.exec.PlanObject
 import dbaro.engine.exec.SchemaCompare
 import dbaro.engine.exec.Session
+import dbaro.engine.exec.SourceSearch
 import dbaro.engine.exec.TopSql
 import dbaro.engine.int
 import dbaro.engine.string
@@ -173,6 +174,36 @@ class Server(
                 it.userDetails(params.string("name"), params.stringOrNull("host"), params.stringOrNull("kind"))
             }
             "objectGrants" -> withSession(id, params) { it.objectGrants(params.string("schema"), params.string("name")) }
+            "parameters" -> withSession(id, params) { it.parameters() }
+            "statsTables" -> withSession(id, params) { it.statsTables(params.string("schema")) }
+            "statsDetails" -> withSession(id, params) { it.statsDetails(params.string("schema"), params.string("table")) }
+            "jobs" -> withSession(id, params) { it.jobs(params.bool("includeSystem", false)) }
+            "jobRuns" -> withSession(id, params) {
+                it.jobRuns(params.string("kind"), params.string("jobId"), params.int("limit", 100).coerceIn(1, 1000))
+            }
+            "compileErrors" -> withSession(id, params) {
+                it.compileErrors(params.string("schema"), params.string("name"), (params["types"] as? List<*>).orEmpty().map { t -> t.toString() })
+            }
+            "invalidObjects" -> withSession(id, params) { it.invalidObjects(params.stringOrNull("schema")?.takeIf { s -> s.isNotEmpty() }) }
+            "compileObject" -> withSession(id, params) {
+                it.compileObject(params.string("schema"), params.string("name"), params.string("type"))
+            }
+            "objectSource" -> withSession(id, params) {
+                it.objectSource(params.string("schema"), params.string("name"), params.stringOrNull("type")?.takeIf { t -> t.isNotEmpty() })
+            }
+            "searchSource" -> withSession(id, params) {
+                val types = (params["types"] as? List<*>).orEmpty().map { t -> t.toString().uppercase() }.toSet()
+                it.searchSource(
+                    SourceSearch.Request(
+                        params.string("text"),
+                        params.stringOrNull("schema")?.takeIf { s -> s.isNotEmpty() },
+                        params.bool("matchCase", false),
+                        params.bool("wholeWord", false),
+                        types.ifEmpty { SourceSearch.TYPES.toSet() },
+                        params.int("maxMatches", 2000).coerceIn(1, 20_000),
+                    ),
+                )
+            }
             "testDataPlan" -> withSession(id, params) {
                 it.testDataPlan(params.string("schema"), params.string("table"), params.stringOrNull("locale") ?: "en")
             }

@@ -763,6 +763,8 @@ void CliApp::runStatementAsync(const SqlStatement &statement, bool vertical, con
                 }
                 for (const QCborValue &warning : result.value(QStringLiteral("warnings")).toArray())
                     err(tr("Warning: %1\n").arg(warning.toString()));
+                if (result.contains(QStringLiteral("compiled")))
+                    noteCompiled(result.value(QStringLiteral("compiled")).toMap(), run->statement.text);
                 for (const QCborValue &line : result.value(QStringLiteral("output")).toArray())
                     run->serverOutput << line.toString();
 
@@ -1592,6 +1594,13 @@ void CliApp::handleClientCommand(const QString &trimmed, const FramePtr &frame, 
         done(true);
         return;
     }
+    QString showWhat = words.value(1).toUpper();
+    while (showWhat.endsWith(u';'))
+        showWhat.chop(1);
+    if (name == u"SHOW" && showWhat.startsWith(QStringLiteral("ERR")) && QStringLiteral("ERRORS").startsWith(showWhat)) {
+        showErrors(words.mid(2), done);
+        return;
+    }
     if (name == u"EXECUTE") {
         // EXEC proc(...) = BEGIN proc(...); END;
         QString call = rest;
@@ -1608,6 +1617,175 @@ void CliApp::handleClientCommand(const QString &trimmed, const FramePtr &frame, 
     // SPOOL, HOST, CONNECT, VARIABLE ...: 여기서는 할 수 없다
     err(tr("SQL*Plus command not supported here, skipped: %1\n").arg(name));
     done(true);
+}
+
+// ---------------------------------------------------------------------------
+// PL/SQL 컴파일 오류 (SQL*Plus의 "Warning: ... created with compilation errors."와 SHOW ERRORS)
+
+namespace {
+
+// PACKAGE BODY → Package Body (SQL*Plus 경고 글처럼)
+QString titleCase(const QString &type)
+{
+    QStringList words = type.toLower().split(u' ', Qt::SkipEmptyParts);
+    for (QString &word : words)
+        word[0] = word[0].toUpper();
+    return words.join(u' ');
+}
+
+// SHOW ERRORS가 받는 객체 종류 (두 낱말짜리 포함)
+const QStringList kErrorTypes{QStringLiteral("PACKAGE BODY"), QStringLiteral("TYPE BODY"),  QStringLiteral("JAVA SOURCE"),
+                              QStringLiteral("JAVA CLASS"),   QStringLiteral("FUNCTION"),   QStringLiteral("PROCEDURE"),
+                              QStringLiteral("PACKAGE"),      QStringLiteral("TRIGGER"),    QStringLiteral("VIEW"),
+                              QStringLiteral("TYPE"),         QStringLiteral("DIMENSION"),  QStringLiteral("LIBRARY")};
+
+// 따옴표 없는 이름은 대문자로 (Oracle이 저장한 대로)
+QString storedName(const QString &name)
+{
+    if (name.size() >= 2 && name.startsWith(u'"') && name.endsWith(u'"'))
+        return name.mid(1, name.size() - 2).replace(QStringLiteral("\"\""), QStringLiteral("\""));
+    return name.toUpper();
+}
+
+// schema.name (따옴표 안의 점은 이름의 일부)
+QStringList splitQualified(const QString &text)
+{
+    QStringList parts;
+    QString current;
+    bool quoted = false;
+    for (const QChar c : text) {
+        if (c == u'"')
+            quoted = !quoted;
+        if (c == u'.' && !quoted) {
+            parts << current;
+            current.clear();
+            continue;
+        }
+        current += c;
+    }
+    parts << current;
+    return parts;
+}
+
+} // namespace
+
+void CliApp::noteCompiled(const QCborMap &compiled, const QString &statement)
+{
+    const QString type = compiled.value(QStringLiteral("type")).toString();
+    m_compiledSchema = compiled.value(QStringLiteral("schema")).toString();
+    m_compiledName = compiled.value(QStringLiteral("name")).toString();
+    m_compiledTypes = QStringList{type};
+    int errors = 0;
+    int warnings = 0;
+    for (const QCborValue &value : compiled.value(QStringLiteral("errors")).toArray()) {
+        const QCborMap error = value.toMap();
+        const QString errorType = error.value(QStringLiteral("type")).toString();
+        if (!errorType.isEmpty() && !m_compiledTypes.contains(errorType))
+            m_compiledTypes << errorType; // ALTER PACKAGE ... COMPILE: 본문 오류도
+        (error.value(QStringLiteral("warning")).toBool() ? warnings : errors)++;
+    }
+    const bool altered = statement.trimmed().startsWith(QStringLiteral("ALTER"), Qt::CaseInsensitive);
+    const QString what = titleCase(type);
+    if (errors > 0 || compiled.value(QStringLiteral("status")).toString() == u"INVALID") {
+        err(altered ? tr("Warning: %1 altered with compilation errors.\n").arg(what)
+                    : tr("Warning: %1 created with compilation errors.\n").arg(what));
+        if (errors > 0 && !m_quiet)
+            err(tr("Use SHOW ERRORS to list them.\n"));
+    } else if (warnings > 0) {
+        err(altered ? tr("SP2-0805: %1 altered with compilation warnings\n").arg(what)
+                    : tr("SP2-0804: %1 created with compilation warnings\n").arg(what));
+    }
+}
+
+void CliApp::showErrors(const QStringList &words, std::function<void(bool)> done)
+{
+    if (m_profile.type != DbType::Oracle && m_profile.type != DbType::Tibero) {
+        err(tr("SHOW ERRORS works on Oracle and Tibero.\n"));
+        done(false);
+        return;
+    }
+    if (m_sessionId.isEmpty()) {
+        err(tr("Not connected.\n"));
+        done(false);
+        return;
+    }
+    QString schema = m_compiledSchema;
+    QString name = m_compiledName;
+    QStringList types = m_compiledTypes;
+    if (!words.isEmpty()) {
+        // SHOW ERRORS type [schema.]name
+        QString type;
+        int next = 0;
+        const QString two = (words.value(0) + u' ' + words.value(1)).toUpper();
+        if (kErrorTypes.contains(two)) {
+            type = two;
+            next = 2;
+        } else if (kErrorTypes.contains(words.value(0).toUpper())) {
+            type = words.value(0).toUpper();
+            next = 1;
+        }
+        QString target = words.mid(next).join(u' ').trimmed();
+        while (target.endsWith(u';'))
+            target.chop(1);
+        if (type.isEmpty() || target.isEmpty()) {
+            err(tr("Usage: SHOW ERRORS [{FUNCTION | PROCEDURE | PACKAGE | PACKAGE BODY | TRIGGER | VIEW | TYPE | TYPE BODY} "
+                   "[schema.]name]\n"));
+            done(false);
+            return;
+        }
+        const QStringList parts = splitQualified(target);
+        name = storedName(parts.last());
+        schema = parts.size() > 1 ? storedName(parts.at(parts.size() - 2)) : m_currentSchema.toUpper();
+        types = QStringList{type};
+    }
+    if (name.isEmpty()) {
+        out(tr("No errors.\n"));
+        done(true);
+        return;
+    }
+    QCborArray typeArray;
+    for (const QString &type : std::as_const(types))
+        typeArray.append(type);
+    QCborMap params = map({{QStringLiteral("sessionId"), m_sessionId},
+                           {QStringLiteral("schema"), schema},
+                           {QStringLiteral("name"), name}});
+    params.insert(QStringLiteral("types"), typeArray);
+    request(QStringLiteral("compileErrors"), params, [this, schema, name, types, done](const QCborMap &result, const EngineError &error) {
+        if (error.isError()) {
+            err(tr("ERROR: %1\n").arg(error.message));
+            done(false);
+            return;
+        }
+        const QCborArray errors = result.value(QStringLiteral("errors")).toArray();
+        if (errors.isEmpty()) {
+            out(tr("No errors.\n"));
+            done(true);
+            return;
+        }
+        // 종류마다 (패키지 명세 → 본문) SQL*Plus 모양으로
+        for (const QString &type : types) {
+            QStringList lines;
+            for (const QCborValue &value : errors) {
+                const QCborMap e = value.toMap();
+                if (e.value(QStringLiteral("type")).toString() != type)
+                    continue;
+                const QString where = QStringLiteral("%1/%2").arg(e.value(QStringLiteral("line")).toInteger())
+                                          .arg(e.value(QStringLiteral("position")).toInteger());
+                const QStringList text = e.value(QStringLiteral("text")).toString().split(u'\n');
+                lines << where.leftJustified(8) + u' ' + text.value(0).trimmed();
+                for (qsizetype i = 1; i < text.size(); ++i) {
+                    if (!text.at(i).trimmed().isEmpty())
+                        lines << QString(9, u' ') + text.at(i).trimmed();
+                }
+            }
+            if (lines.isEmpty())
+                continue;
+            out(tr("Errors for %1 %2.%3:\n\n").arg(type, schema, name));
+            out(QStringLiteral("LINE/COL ERROR\n-------- %1\n").arg(QString(65, u'-')));
+            out(lines.join(u'\n') + QStringLiteral("\n"));
+        }
+        done(true);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -2025,7 +2203,7 @@ void CliApp::handleCommand(const QString &line, std::function<void(bool)> done)
                  "  @@file                run a file next to the calling script\n"
                  "  statement\\G           show the result vertically, one row at a time\n"
                  "Oracle/Tibero scripts may use PROMPT, REM, SET ECHO/DEFINE/FEEDBACK/HEADING, ACCEPT, DEFINE, UNDEFINE,\n"
-                 "VARIABLE, PRINT, EXEC, :bind variables, &substitution variables and WHENEVER SQLERROR EXIT|CONTINUE\n"
+                 "VARIABLE, PRINT, EXEC, SHOW ERRORS, :bind variables, &substitution variables and WHENEVER SQLERROR EXIT|CONTINUE\n"
                  "(scripts go on after an error unless WHENEVER SQLERROR EXIT). MySQL/MariaDB scripts may use DELIMITER.\n"
                  "End SQL statements with ';'. Oracle PL/SQL blocks end with a line holding only '/'.\n"
                  "Ctrl+C cancels the running statement or the statement being typed.\n"));

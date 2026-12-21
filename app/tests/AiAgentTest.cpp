@@ -611,13 +611,13 @@ private slots:
             names << tool.toObject().value("name").toString();
         // PostgreSQL 연결이 있어서 list_databases와 database 인자가 있다
         QCOMPARE(names, (QStringList{"list_connections", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
-                                     "run_query", "explain_query", "open_in_dbaro"}));
-        const QJsonObject runQuery = tools.at(6).toObject();
+                                     "search_source", "run_query", "explain_query", "open_in_dbaro"}));
+        const QJsonObject runQuery = tools.at(7).toObject();
         const QJsonObject input = runQuery.value("inputSchema").toObject();
         QVERIFY(input.value("properties").toObject().contains("connection"));
         QVERIFY(input.value("properties").toObject().contains("schema"));
         QVERIFY(input.value("properties").toObject().contains("database"));
-        QVERIFY(tools.at(8).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        QVERIFY(tools.at(9).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
         QVERIFY(init.value("result").toObject().value("instructions").toString().contains("list_databases"));
         QVERIFY(input.value("required").toArray().contains(QJsonValue("connection"))); // 연결이 둘이라 꼭 정한다
         QCOMPARE(runQuery.value("annotations").toObject().value("readOnlyHint").toBool(), true);

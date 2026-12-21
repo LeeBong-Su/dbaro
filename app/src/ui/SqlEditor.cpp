@@ -22,6 +22,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QSet>
 #include <QTextBlock>
 #include <QTimer>
 #include <QToolTip>
@@ -224,6 +225,11 @@ void SqlEditor::paintLineNumberArea(QPaintEvent *event)
     }
 
     const int currentLine = textCursor().blockNumber();
+    QSet<int> errorLines; // 컴파일 오류가 있는 줄
+    for (const InspectionMark &mark : std::as_const(m_compileMarks)) {
+        if (!mark.warning && !mark.cursor.isNull())
+            errorLines.insert(document()->findBlock(mark.cursor.selectionStart()).blockNumber());
+    }
     const int width = m_lineNumberArea->width();
     const int lineHeight = fontMetrics().height();
     painter.setFont(font());
@@ -236,7 +242,8 @@ void SqlEditor::paintLineNumberArea(QPaintEvent *event)
         if (block.isVisible() && bottom >= event->rect().top()) {
             if (number >= statementFirst && number <= statementLast)
                 painter.fillRect(width - kMarkerWidth, top, kMarkerWidth, bottom - top, pal.color(QPalette::Link));
-            painter.setPen(pal.color(number == currentLine ? QPalette::Text : QPalette::PlaceholderText));
+            painter.setPen(errorLines.contains(number) ? Theme::errorUnderlineColor()
+                           : pal.color(number == currentLine ? QPalette::Text : QPalette::PlaceholderText));
             painter.drawText(0, top, width - kMarkerWidth - 6, lineHeight, Qt::AlignRight | Qt::AlignTop,
                              QString::number(number + 1));
         }
@@ -261,7 +268,7 @@ void SqlEditor::updateExtraSelections()
         selections.append(line);
     }
 
-    for (const InspectionMark &mark : std::as_const(m_inspectionMarks)) {
+    for (const InspectionMark &mark : m_inspectionMarks + m_compileMarks) {
         QTextEdit::ExtraSelection selection;
         selection.cursor = mark.cursor;
         selection.format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
@@ -320,6 +327,15 @@ void SqlEditor::setInspectionMarks(const QList<InspectionMark> &marks)
     updateExtraSelections();
 }
 
+void SqlEditor::setCompileMarks(const QList<InspectionMark> &marks)
+{
+    if (marks.isEmpty() && m_compileMarks.isEmpty())
+        return;
+    m_compileMarks = marks;
+    updateExtraSelections();
+    m_lineNumberArea->update();
+}
+
 bool SqlEditor::viewportEvent(QEvent *event)
 {
     if (event->type() == QEvent::ToolTip) {
@@ -332,11 +348,19 @@ bool SqlEditor::viewportEvent(QEvent *event)
                 && !messages.contains(mark.message))
                 messages << mark.message;
         }
+        const bool inspected = !messages.isEmpty();
+        for (const InspectionMark &mark : std::as_const(m_compileMarks)) {
+            if (mark.cursor.selectionStart() <= position && position < mark.cursor.selectionEnd()
+                && !messages.contains(mark.message))
+                messages << mark.message;
+        }
         if (messages.isEmpty()) {
             QToolTip::hideText();
             event->ignore();
         } else {
-            QToolTip::showText(help->globalPos(), messages.join(u'\n') + QStringLiteral("\n") + tr("Alt+Enter: quick fixes"),
+            // 빠른 수정은 SQL 검사의 표시에만 있다
+            QToolTip::showText(help->globalPos(),
+                               messages.join(u'\n') + (inspected ? QStringLiteral("\n") + tr("Alt+Enter: quick fixes") : QString()),
                                viewport());
         }
         return true;

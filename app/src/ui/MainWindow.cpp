@@ -30,6 +30,11 @@
 #include "SnippetDialog.h"
 #include "TableDetailTab.h"
 #include "UsersTab.h"
+#include "InvalidObjectsTab.h"
+#include "JobsTab.h"
+#include "ParametersTab.h"
+#include "StatisticsTab.h"
+#include "MultiRunTab.h"
 #include "TestDataDialog.h"
 #include "Icons.h"
 #include "Language.h"
@@ -66,6 +71,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QProgressDialog>
 #include <QPainter>
 #include <QRegularExpression>
@@ -344,6 +350,48 @@ void MainWindow::createActions()
     m_usersAction = new QAction(tr("Users and Privileges"), this);
     m_usersAction->setToolTip(tr("Users and roles with their privileges, and GRANT and REVOKE statements to change them"));
     connect(m_usersAction, &QAction::triggered, this, [this] { openUsers(); });
+    m_parametersAction = new QAction(tr("Parameters"), this);
+    m_parametersAction->setToolTip(tr("Server parameters with their defaults, and comparing them with another database"));
+    connect(m_parametersAction, &QAction::triggered, this, [this] { openParameters(); });
+    m_statisticsAction = new QAction(tr("Statistics"), this);
+    m_statisticsAction->setToolTip(tr("When the optimizer statistics of tables, indexes and columns were gathered, which are stale, "
+                                      "and statements that gather them"));
+    connect(m_statisticsAction, &QAction::triggered, this, [this] { openStatistics(); });
+    m_jobsAction = new QAction(tr("Jobs"), this);
+    m_jobsAction->setToolTip(tr("Scheduled jobs and events with their next run and run history"));
+    connect(m_jobsAction, &QAction::triggered, this, [this] { openJobs(); });
+    m_invalidObjectsAction = new QAction(tr("Invalid Objects"), this);
+    m_invalidObjectsAction->setToolTip(tr("Invalid PL/SQL objects and views with their compile errors, and compiling them again (Oracle, Tibero)"));
+    connect(m_invalidObjectsAction, &QAction::triggered, this, [this] { openInvalidObjects(); });
+    m_sourceSearchAction = new QAction(tr("Search Source..."), this);
+    m_sourceSearchAction->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F));
+    m_sourceSearchAction->setToolTip(withShortcut(tr("Find text in the source of procedures, functions, packages, triggers and views"),
+                                                  m_sourceSearchAction->shortcut()));
+    connect(m_sourceSearchAction, &QAction::triggered, this, [this] {
+        // 에디터에서 고른 글(한 줄)이 있으면 그 글을 바로 찾는다
+        QString text;
+        if (QueryTab *tab = currentQueryTab()) {
+            const QString selected = tab->editor()->textCursor().selectedText();
+            if (!selected.contains(QChar::ParagraphSeparator) && selected.trimmed().size() <= 200)
+                text = selected.trimmed();
+        }
+        openSourceSearch({}, text);
+    });
+    m_multiRunAction = new QAction(tr("Run on Multiple Databases..."), this);
+    m_multiRunAction->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_R));
+    m_multiRunAction->setToolTip(withShortcut(tr("Run the SQL of this tab (the selection, or all of it) on several databases "
+                                                 "at once and gather the results"),
+                                              m_multiRunAction->shortcut()));
+    connect(m_multiRunAction, &QAction::triggered, this, [this] {
+        QString sql;
+        if (QueryTab *tab = currentQueryTab()) {
+            sql = tab->editor()->textCursor().selectedText();
+            sql.replace(QChar::ParagraphSeparator, u'\n');
+            if (sql.trimmed().isEmpty())
+                sql = tab->editor()->toPlainText();
+        }
+        openMultiRun(sql);
+    });
 
     m_scriptFoldersAction = new QAction(tr("Script Folders..."), this);
     m_scriptFoldersAction->setToolTip(tr("Folders the CLI's @name looks in, one per DBMS"));
@@ -590,6 +638,17 @@ void MainWindow::createDocks()
                     detail->showGrants();
             });
     connect(m_explorer, &ObjectExplorer::usersRequested, this, [this] { openUsers(); });
+    connect(m_explorer, &ObjectExplorer::parametersRequested, this, [this] { openParameters(); });
+    connect(m_explorer, &ObjectExplorer::jobsRequested, this, [this] { openJobs(); });
+    connect(m_explorer, &ObjectExplorer::statisticsRequested, this,
+            [this](const QString &, const QString &schema, const QString &table) { openStatistics(schema, table); });
+    connect(m_explorer, &ObjectExplorer::editSourceRequested, this,
+            [this](const QString &id, const QString &schema, const QString &name, const QString &type) { editSource(id, schema, name, type); });
+    connect(m_explorer, &ObjectExplorer::sourceSearchRequested, this,
+            [this](const QString &, const QString &schema) { openSourceSearch(schema); });
+    connect(m_explorer, &ObjectExplorer::compileRequested, this, &MainWindow::compileObject);
+    connect(m_explorer, &ObjectExplorer::invalidObjectsRequested, this,
+            [this](const QString &, const QString &schema) { openInvalidObjects(schema); });
     connect(m_explorer, &ObjectExplorer::importRequested, this,
             [this](const QString &id, const QString &schema, const QString &name) { importData(id, schema, name); });
     connect(m_explorer, &ObjectExplorer::testDataRequested, this,
@@ -738,6 +797,15 @@ void MainWindow::createMenus()
     databaseMenu->addAction(m_topSqlAction);
     databaseMenu->addAction(m_spaceUsageAction);
     databaseMenu->addAction(m_usersAction);
+    databaseMenu->addAction(m_parametersAction);
+    databaseMenu->addAction(m_statisticsAction);
+    databaseMenu->addAction(m_jobsAction);
+    databaseMenu->addAction(m_invalidObjectsAction);
+    databaseMenu->addAction(m_sourceSearchAction);
+    connect(databaseMenu, &QMenu::aboutToShow, this, [this] {
+        const ConnectionProfile *p = profile();
+        m_invalidObjectsAction->setVisible(p && (p->type == DbType::Oracle || p->type == DbType::Tibero));
+    });
     databaseMenu->addSeparator();
     databaseMenu->addAction(m_reverseAction);
     databaseMenu->addAction(m_schemaCompareAction);
@@ -751,6 +819,7 @@ void MainWindow::createMenus()
     QMenu *queryMenu = menuBar()->addMenu(tr("&Query"));
     queryMenu->addAction(m_executeAction);
     queryMenu->addAction(m_executeScriptAction);
+    queryMenu->addAction(m_multiRunAction);
     queryMenu->addAction(m_explainAction);
     queryMenu->addAction(m_explainActualAction);
     queryMenu->addAction(m_comparePlansAction);
@@ -943,6 +1012,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
         pending += tab->session()->hasPendingTransaction() ? 1 : 0;
     for (ConsoleTab *console : findChildren<ConsoleTab *>())
         pending += console->hasPendingTransaction() ? 1 : 0;
+    for (MultiRunTab *multi : findChildren<MultiRunTab *>())
+        pending += multi->hasPendingTransactions() ? 1 : 0;
     if (pending > 0) {
         const auto answer = QMessageBox::warning(
             this, tr("Uncommitted Changes"),
@@ -1538,6 +1609,354 @@ UsersTab *MainWindow::openUsers(const QString &select)
     return users;
 }
 
+ParametersTab *MainWindow::openParameters(const QString &compareWith)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<ParametersTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!compareWith.isEmpty())
+                existing->compareWith(compareWith);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    // 비교할 연결은 고를 때 비밀번호를 묻는다
+    auto provider = [this](const ConnectionProfile &other, bool autoCommit, ConnectSpec *spec) {
+        QString otherPassword;
+        if (!m_app->passwordFor(other, &otherPassword, true, this))
+            return false;
+        *spec = m_app->connectSpec(other, otherPassword, autoCommit);
+        return true;
+    };
+    auto *parameters = new ParametersTab(m_app->engine(), target, m_app->store().profiles(), provider, m_tabs);
+    connect(m_app, &AppController::connectionsChanged, parameters, [this, parameters] { parameters->setProfiles(m_app->store().profiles()); });
+    connect(parameters, &ParametersTab::openSqlRequested, this, &MainWindow::openCompareScript);
+    const int index = m_tabs->addTab(parameters, Icons::get(QStringLiteral("database")), tr("Parameters"));
+    m_tabs->setTabToolTip(index, tr("Server parameters of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    parameters->start(m_app->connectSpec(target, password, true));
+    if (!compareWith.isEmpty())
+        parameters->compareWith(compareWith);
+    return parameters;
+}
+
+StatisticsTab *MainWindow::openStatistics(const QString &schema, const QString &table)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    QString start = schema;
+    if (start.isEmpty()) {
+        if (QueryTab *tab = currentQueryTab())
+            start = tab->currentSchema();
+    }
+    if (start.isEmpty()) {
+        // 쿼리 탭이 없으면: Oracle은 접속 사용자, PostgreSQL은 public, MySQL은 보고 있는 DB
+        if (profile->type == DbType::Oracle || profile->type == DbType::Tibero)
+            start = profile->user.toUpper();
+        else if (profile->type == DbType::PostgreSQL)
+            start = QStringLiteral("public");
+        else
+            start = profileOn(m_activeDatabase).database;
+    }
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<StatisticsTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!schema.isEmpty() && schema != existing->schema())
+                existing->setSchema(schema);
+            if (!table.isEmpty())
+                existing->selectTable(table);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    auto *statistics = new StatisticsTab(m_app->engine(), target, start, m_tabs);
+    connect(statistics, &StatisticsTab::openSqlRequested, this, [this, database = target.database](const QString &sql, const QString &title) {
+        openSqlTab(sql, title, database);
+    });
+    if (!table.isEmpty())
+        connect(statistics, &StatisticsTab::loaded, statistics, [statistics, table] { statistics->selectTable(table); }, Qt::SingleShotConnection);
+    const int index = m_tabs->addTab(statistics, Icons::get(QStringLiteral("table")), tr("Statistics"));
+    m_tabs->setTabToolTip(index, tr("Optimizer statistics of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    statistics->start(m_app->connectSpec(target, password, true));
+    return statistics;
+}
+
+JobsTab *MainWindow::openJobs()
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<JobsTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    auto *jobs = new JobsTab(m_app->engine(), target, m_tabs);
+    connect(jobs, &JobsTab::openSqlRequested, this, [this, database = target.database](const QString &sql, const QString &title) {
+        openSqlTab(sql, title, database);
+    });
+    connect(jobs, &JobsTab::editSourceRequested, this, [this](const QString &schema, const QString &name, const QString &type) {
+        editSource(activeMetadataId(), schema, name, type);
+    });
+    const int index = m_tabs->addTab(jobs, Icons::get(QStringLiteral("monitor")), tr("Jobs"));
+    m_tabs->setTabToolTip(index, tr("Scheduled jobs of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    jobs->start(m_app->connectSpec(target, password, true));
+    return jobs;
+}
+
+InvalidObjectsTab *MainWindow::openInvalidObjects(const QString &schema)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    if (profile->type != DbType::Oracle && profile->type != DbType::Tibero) {
+        statusBar()->showMessage(tr("Only Oracle and Tibero keep invalid objects."), 8000);
+        return nullptr;
+    }
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<InvalidObjectsTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!schema.isEmpty() && existing->schema() != schema)
+                existing->setSchema(schema);
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    QString start = schema;
+    if (start.isEmpty()) {
+        if (QueryTab *tab = currentQueryTab())
+            start = tab->currentSchema();
+        if (start.isEmpty())
+            start = profile->user.toUpper();
+    }
+    auto *invalid = new InvalidObjectsTab(m_app->engine(), *profile, start, m_tabs);
+    const QString metadataId = activeMetadataId();
+    connect(invalid, &InvalidObjectsTab::editSourceRequested, this,
+            [this, metadataId](const QString &s, const QString &n, const QString &t) { editSource(metadataId, s, n, t); });
+    connect(invalid, &InvalidObjectsTab::objectCompiled, this,
+            [this, metadataId](const QString &s, const QString &n, const QString &t, bool valid) {
+                m_explorer->markInvalid(metadataId, s, n, t, !valid);
+            });
+    const int index = m_tabs->addTab(invalid, Icons::get(QStringLiteral("routine")), tr("Invalid Objects"));
+    m_tabs->setTabToolTip(index, tr("Invalid objects of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    invalid->start(m_app->connectSpec(*profile, password, true));
+    return invalid;
+}
+
+void MainWindow::editSource(const QString &metadataId, const QString &schema, const QString &name, const QString &type,
+                            const SourceLocation &at)
+{
+    if (!m_app->profile(Db::baseProfileId(metadataId)))
+        return;
+    // 패키지와 그 본문은 한 탭 (명세와 본문을 함께 연다). 고치던 탭이 있으면 그대로 그 탭으로
+    const QString key = metadataId + u'|' + schema + u'.' + name;
+    for (QueryTab *candidate : queryTabs()) {
+        if (candidate->property("dbaroSourceKey").toString() == key) {
+            m_tabs->setCurrentWidget(candidate);
+            if (at.isValid())
+                SourceSearchTab::goToLocation(candidate->editor(), type, at);
+            candidate->editor()->setFocus();
+            return;
+        }
+    }
+    QCborMap params;
+    params.insert(QStringLiteral("schema"), schema);
+    params.insert(QStringLiteral("name"), name);
+    params.insert(QStringLiteral("type"), type);
+    const QString display = schema + u'.' + name;
+    statusBar()->showMessage(tr("Reading the source of %1 ...").arg(display));
+    m_app->metadata()->request(
+        metadataId, QStringLiteral("objectSource"), params,
+        [this, metadataId, key, display, type, at](const QCborMap &result, const QString &error) {
+            if (!error.isEmpty()) {
+                statusBar()->showMessage(tr("Could not read the source of %1.").arg(display), 8000);
+                QMessageBox::warning(this, tr("Edit Source"), tr("Could not read the source of %1:\n%2").arg(display, error));
+                return;
+            }
+            for (QueryTab *candidate : queryTabs()) { // 기다리는 동안 같은 탭을 이미 열었으면
+                if (candidate->property("dbaroSourceKey").toString() == key) {
+                    m_tabs->setCurrentWidget(candidate);
+                    if (at.isValid())
+                        SourceSearchTab::goToLocation(candidate->editor(), type, at);
+                    return;
+                }
+            }
+            const QString objectType = result.value(QStringLiteral("type")).toString();
+            QueryTab *tab = addQueryTabOn(Db::databaseOf(metadataId)); // 그 객체가 있는 DB로
+            tab->setProperty("dbaroSourceKey", key);
+            tab->setProperty(kTitleSource, kFixedTitle);
+            const int index = m_tabs->indexOf(tab);
+            m_tabs->setTabText(index, result.value(QStringLiteral("name")).toString());
+            m_tabs->setTabToolTip(index, tr("Source of %1 (%2). Run it (F5) to compile.").arg(display, objectType));
+            tab->editor()->setPlainText(result.value(QStringLiteral("script")).toString());
+            tab->editor()->moveCursor(QTextCursor::Start);
+            m_tabs->setCurrentWidget(tab);
+            if (at.isValid())
+                SourceSearchTab::goToLocation(tab->editor(), type, at);
+            tab->editor()->setFocus();
+            statusBar()->showMessage(tr("Source of %1 (%2): fix it and run it (F5) to compile.").arg(display, objectType), 8000);
+        },
+        true, true);
+}
+
+void MainWindow::compileObject(const QString &metadataId, const QString &schema, const QString &name, const QString &type)
+{
+    const ConnectionProfile *p = m_app->profile(Db::baseProfileId(metadataId));
+    if (!p)
+        return;
+    const QString display = QStringLiteral("%1 %2.%3").arg(type, schema, name);
+    if (p->readOnly) {
+        QMessageBox::information(this, tr("Compile"), tr("This connection is read-only."));
+        return;
+    }
+    if (p->environment == Environment::Production
+        && QMessageBox::question(this, tr("Compile"), tr("Compile %1 on the production database %2?").arg(display, p->name))
+               != QMessageBox::Yes)
+        return;
+    QCborMap params;
+    params.insert(QStringLiteral("schema"), schema);
+    params.insert(QStringLiteral("name"), name);
+    params.insert(QStringLiteral("type"), type);
+    statusBar()->showMessage(tr("Compiling %1 ...").arg(display));
+    m_app->metadata()->request(
+        metadataId, QStringLiteral("compileObject"), params,
+        [this, metadataId, schema, name, type, display](const QCborMap &result, const QString &error) {
+            if (!error.isEmpty()) {
+                statusBar()->showMessage(tr("Could not compile %1.").arg(display), 8000);
+                QMessageBox::warning(this, tr("Compile"), tr("Could not compile %1:\n%2").arg(display, error));
+                return;
+            }
+            const bool valid = result.value(QStringLiteral("status")).toString() == u"VALID";
+            m_explorer->markInvalid(metadataId, schema, name, type, !valid);
+            if (valid) {
+                statusBar()->showMessage(tr("%1 compiled: valid.").arg(display), 8000);
+                return;
+            }
+            statusBar()->showMessage(tr("%1 is still invalid.").arg(display), 8000);
+            QStringList lines;
+            const QCborArray errors = result.value(QStringLiteral("errors")).toArray();
+            for (const QCborValue &value : errors) {
+                const QCborMap e = value.toMap();
+                if (lines.size() == 15) {
+                    lines << tr("... and %n more", nullptr, int(errors.size()) - 15);
+                    break;
+                }
+                lines << QStringLiteral("%1 %2/%3  %4")
+                             .arg(e.value(QStringLiteral("type")).toString())
+                             .arg(e.value(QStringLiteral("line")).toInteger())
+                             .arg(e.value(QStringLiteral("position")).toInteger())
+                             .arg(e.value(QStringLiteral("text")).toString().simplified());
+            }
+            QMessageBox box(QMessageBox::Warning, tr("Compile"),
+                            errors.isEmpty() ? tr("%1 is still invalid: an object it depends on is invalid or missing.").arg(display)
+                                             : tr("%1 has compile errors:").arg(display),
+                            QMessageBox::Close, this);
+            if (!lines.isEmpty())
+                box.setInformativeText(lines.join(u'\n'));
+            QPushButton *edit = nullptr;
+            if (type != u"VIEW" && type != u"SYNONYM" && type != u"MATERIALIZED VIEW")
+                edit = box.addButton(tr("Edit Source"), QMessageBox::AcceptRole);
+            box.exec();
+            if (edit && box.clickedButton() == edit)
+                editSource(metadataId, schema, name, type);
+        },
+        true, true);
+}
+
+SourceSearchTab *MainWindow::openSourceSearch(const QString &schema, const QString &text)
+{
+    const ConnectionProfile *profile = this->profile();
+    if (!profile)
+        return nullptr;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<SourceSearchTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!schema.isEmpty())
+                existing->setSchema(schema);
+            if (!text.isEmpty()) {
+                existing->setSearchText(text);
+                existing->search();
+            }
+            existing->focusSearchText();
+            return existing;
+        }
+    }
+    QString password;
+    if (!m_app->passwordFor(*profile, &password, true, this))
+        return nullptr;
+    QString start = schema;
+    if (start.isEmpty()) {
+        if (QueryTab *tab = currentQueryTab())
+            start = tab->currentSchema();
+        if (start.isEmpty() && (profile->type == DbType::Oracle || profile->type == DbType::Tibero))
+            start = profile->user.toUpper();
+    }
+    // 지금 보고 있는 DB에서 찾는다 (PostgreSQL)
+    const ConnectionProfile target = profileOn(m_activeDatabase);
+    auto *search = new SourceSearchTab(m_app->engine(), target, start, m_tabs);
+    const QString metadataId = activeMetadataId();
+    connect(search, &SourceSearchTab::openRequested, this,
+            [this, metadataId](const QString &s, const QString &n, const QString &t, const SourceLocation &at) {
+                editSource(metadataId, s, n, t, at);
+            });
+    const int index = m_tabs->addTab(search, Icons::get(QStringLiteral("routine")), tr("Search Source"));
+    m_tabs->setTabToolTip(index, tr("Search the source of procedures, functions, packages, triggers and views of %1").arg(profile->name));
+    m_tabs->setCurrentIndex(index);
+    search->setSearchText(text);
+    search->start(m_app->connectSpec(target, password, true));
+    search->focusSearchText();
+    return search;
+}
+
+MultiRunTab *MainWindow::openMultiRun(const QString &sql)
+{
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *existing = qobject_cast<MultiRunTab *>(m_tabs->widget(i))) {
+            m_tabs->setCurrentIndex(i);
+            if (!sql.trimmed().isEmpty() && !existing->isRunning())
+                existing->setSql(sql);
+            existing->editor()->setFocus();
+            return existing;
+        }
+    }
+    // 연결마다 비밀번호를 묻고 접속 설정을 만든다 (실행할 때)
+    auto provider = [this](const ConnectionProfile &profile, bool autoCommit, ConnectSpec *spec) {
+        QString password;
+        if (!m_app->passwordFor(profile, &password, true, this))
+            return false;
+        *spec = m_app->connectSpec(profile, password, autoCommit);
+        return true;
+    };
+    auto *multi = new MultiRunTab(m_app->engine(), m_app->store().profiles(), m_connectionId, provider, m_tabs);
+    connect(m_app, &AppController::connectionsChanged, multi, [this, multi] { multi->setProfiles(m_app->store().profiles()); });
+    multi->setSql(sql);
+    const int index = m_tabs->addTab(multi, Icons::get(QStringLiteral("run-script")), tr("Multiple Databases"));
+    m_tabs->setTabToolTip(index, tr("Run the same SQL on several databases"));
+    m_tabs->setCurrentIndex(index);
+    multi->editor()->setFocus();
+    return multi;
+}
+
 ConsoleTab *MainWindow::openConsole()
 {
     const ConnectionProfile *profile = this->profile();
@@ -1652,6 +2071,10 @@ QueryTab *MainWindow::addQueryTabOn(const QString &database)
                                                 : tr("%1: %2 occurrences").arg(word).arg(count));
     });
     connect(tab, &QueryTab::schemaSwitchRequested, this, [this, tab](const QString &schema) { switchSchema(tab, schema); });
+    // PL/SQL을 만들거나 컴파일했으면 탐색기의 INVALID 표시를 맞춘다
+    connect(tab, &QueryTab::objectCompiled, this, [this, tab](const QString &schema, const QString &name, const QString &type, bool valid) {
+        m_explorer->markInvalid(tab->metadataId(), schema, name, type, !valid);
+    });
     connect(tab, &QueryTab::databaseSwitchRequested, this,
             [this, tab](const QString &database) { switchDatabase(tab, database); });
     connect(tab->resultPanel(), &ResultPanel::planObjectRequested, this,
@@ -1787,6 +2210,14 @@ void MainWindow::closeQueryTab(int index)
     QWidget *widget = m_tabs->widget(index);
     auto *tab = qobject_cast<QueryTab *>(widget);
     if (!tab) {
+        if (auto *multi = qobject_cast<MultiRunTab *>(widget); multi && multi->hasPendingTransactions()) {
+            const auto answer = QMessageBox::warning(
+                this, tr("Uncommitted Changes"),
+                tr("The databases of this tab have uncommitted changes. They will be rolled back if you close this tab."),
+                QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (answer != QMessageBox::Discard)
+                return;
+        }
         if (auto *console = qobject_cast<ConsoleTab *>(widget); console && console->hasPendingTransaction()) {
             const auto answer = QMessageBox::warning(
                 this, tr("Uncommitted Changes"),

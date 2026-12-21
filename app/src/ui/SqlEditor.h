@@ -54,6 +54,10 @@ public:
     };
     void setInspectionMarks(const QList<InspectionMark> &marks);
     const QList<InspectionMark> &inspectionMarks() const { return m_inspectionMarks; }
+    // 컴파일 오류 (쿼리 탭이 넣는다, Oracle·Tibero PL/SQL): 같은 모양의 밑줄, 오류가 있는 줄 번호는 빨갛게.
+    // SQL 검사와 따로 두어 다시 컴파일할 때까지 남는다
+    void setCompileMarks(const QList<InspectionMark> &marks);
+    const QList<InspectionMark> &compileMarks() const { return m_compileMarks; }
 
     // 선택한 글자 (한 줄). 선택이 없으면 커서가 있는 이름 (schema.name, 따옴표 포함)
     QString objectNameAtCursor() const;
@@ -169,6 +173,7 @@ private:
     SqlCompleter *m_completer = nullptr;
     SqlInspector *m_inspector = nullptr;
     QList<InspectionMark> m_inspectionMarks;
+    QList<InspectionMark> m_compileMarks;
     bool m_statementsDirty = true;
     int m_currentStatement = -1;
 

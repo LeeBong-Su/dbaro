@@ -138,6 +138,10 @@ private:
     bool isClientCommand(const QString &trimmed) const;
     void runScriptCommand(const QString &trimmed, const FramePtr &parent, std::function<void(bool ok)> done);
     void handleClientCommand(const QString &trimmed, const FramePtr &frame, std::function<void(bool ok)> done);
+    // PL/SQL을 만들거나 컴파일한 결과 (엔진 execute의 compiled): SQL*Plus처럼 경고를 보이고 SHOW ERRORS가 쓸 객체를 기억한다
+    void noteCompiled(const QCborMap &compiled, const QString &statement);
+    // SHOW ERRORS [type [schema.]name] (Oracle·Tibero)
+    void showErrors(const QStringList &words, std::function<void(bool ok)> done);
     void runFileText(const QString &text, const QString &path, const QStringList &args, std::function<void(bool ok)> done);
     void runFrameNext(const FramePtr &frame);
     void finishFrame(const FramePtr &frame);
@@ -224,6 +228,10 @@ private:
         QCborValue value;
     };
     QList<BindVar> m_bindVars;
+    // 마지막으로 만들거나 컴파일한 PL/SQL 객체 (SHOW ERRORS)
+    QString m_compiledSchema;
+    QString m_compiledName;
+    QStringList m_compiledTypes;
 
     std::atomic<bool> m_running {false};
     std::atomic<bool> m_interrupted {false};

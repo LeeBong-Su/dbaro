@@ -228,6 +228,24 @@ ResultPanel::ResultPanel(QWidget *parent)
     addTab(m_log, tr("Log"));
     addTab(m_output, tr("Output"));
 
+    m_compileErrors = new QTableWidget(0, 4, this);
+    m_compileErrors->setObjectName(QStringLiteral("compileErrors"));
+    m_compileErrors->setFrameShape(QFrame::NoFrame);
+    m_compileErrors->setHorizontalHeaderLabels({tr("Object"), tr("Line", "line number in the source"),
+                                                tr("Column", "position in a source line"), tr("Message")});
+    m_compileErrors->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_compileErrors->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_compileErrors->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_compileErrors->setWordWrap(false);
+    m_compileErrors->verticalHeader()->hide();
+    m_compileErrors->horizontalHeader()->setStretchLastSection(true);
+    m_compileErrors->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_compileErrors->hide(); // 처음 컴파일 오류가 생길 때 탭으로 붙인다
+    connect(m_compileErrors, &QTableWidget::cellActivated, this, [this](int row, int) {
+        if (QTableWidgetItem *item = m_compileErrors->item(row, 0))
+            emit compileErrorActivated(item->data(Qt::UserRole).toInt());
+    });
+
     m_plan = new PlanView(this);
     m_plan->setObjectName(QStringLiteral("resultPlan"));
     m_plan->hide(); // 처음 Ctrl+E·Alt+X를 누를 때 탭으로 붙인다
@@ -906,6 +924,63 @@ void ResultPanel::showExecutionInfo(const ExecutionInfo &info)
         break;
     }
     setInfo(text.isEmpty() ? elapsed : text + QStringLiteral("     ") + elapsed, tip);
+}
+
+void ResultPanel::setCompileErrors(const QString &object, const QList<CompileError> &errors)
+{
+    for (int row = m_compileErrors->rowCount() - 1; row >= 0; --row) {
+        if (m_compileErrors->item(row, 0)->text() == object)
+            m_compileErrors->removeRow(row);
+    }
+    const QColor errorColor = Theme::errorUnderlineColor();
+    const QColor warningColor = Theme::warningUnderlineColor();
+    for (const CompileError &error : errors) {
+        const int row = m_compileErrors->rowCount();
+        m_compileErrors->insertRow(row);
+        auto *name = new QTableWidgetItem(object);
+        name->setData(Qt::UserRole, error.key);
+        name->setForeground(error.warning ? warningColor : errorColor);
+        auto *line = new QTableWidgetItem;
+        line->setData(Qt::DisplayRole, error.line);
+        auto *column = new QTableWidgetItem;
+        column->setData(Qt::DisplayRole, error.column);
+        // 오류 글이 여러 줄이면 (PLS-00103 등) 한 줄로 보이고, 전부는 마우스를 올리면
+        auto *message = new QTableWidgetItem(error.text.simplified());
+        message->setToolTip(error.text);
+        m_compileErrors->setItem(row, 0, name);
+        m_compileErrors->setItem(row, 1, line);
+        m_compileErrors->setItem(row, 2, column);
+        m_compileErrors->setItem(row, 3, message);
+    }
+    const int count = m_compileErrors->rowCount();
+    const int index = indexOf(m_compileErrors);
+    if (count == 0) {
+        if (index >= 0) {
+            removeTab(index);
+            placeInfo();
+        }
+        return;
+    }
+    const QString title = tr("Compile Errors (%1)").arg(count);
+    if (index < 0) {
+        addTab(m_compileErrors, title);
+        placeInfo();
+    } else {
+        setTabText(index, title);
+    }
+    m_compileErrors->resizeColumnsToContents();
+    m_compileErrors->horizontalHeader()->setStretchLastSection(true);
+}
+
+void ResultPanel::showCompileErrors()
+{
+    if (indexOf(m_compileErrors) >= 0)
+        setCurrentWidget(m_compileErrors);
+}
+
+bool ResultPanel::hasCompileErrors() const
+{
+    return m_compileErrors->rowCount() > 0;
 }
 
 void ResultPanel::showPlan(const QCborMap &plan)

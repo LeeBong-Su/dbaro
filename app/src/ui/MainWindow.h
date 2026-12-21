@@ -5,6 +5,7 @@
 #include "core/SqlBinds.h"
 #include "core/WorkspaceStore.h"
 #include "SchemaCompareDialog.h"
+#include "SourceSearchTab.h"
 
 #include <QCborMap>
 #include <QElapsedTimer>
@@ -26,6 +27,11 @@ class ConsoleTab;
 class MonitorTab;
 class TableDetailTab;
 class UsersTab;
+class InvalidObjectsTab;
+class ParametersTab;
+class StatisticsTab;
+class JobsTab;
+class MultiRunTab;
 class PlanCompareTab;
 class AiPanel;
 class ReverseTab;
@@ -69,6 +75,25 @@ public:
     void refreshConnection();
     // SQL을 새 쿼리 탭에 연다 (실행하지 않는다). AI 도우미의 제안, Claude Code의 open_in_dbaro
     QueryTab *openSqlTab(const QString &sql, const QString &title, const QString &database = {}); // database: PostgreSQL에서 쓸 DB (비면 지금 고른 DB)
+    // INVALID 객체 탭 (Oracle·Tibero). 창마다 하나: 이미 있으면 그 탭으로 가서 schema를 고른다.
+    // schema가 비면 지금 쿼리 탭의 스키마(없으면 접속 사용자)
+    InvalidObjectsTab *openInvalidObjects(const QString &schema = {});
+    // 루틴·PL/SQL 소스를 새 쿼리 탭에 연다 (엔진 objectSource, 실행하면 컴파일). 같은 객체의 탭이 있으면 그 탭으로.
+    // at이 있으면 그 줄로 간다 (소스 검색에서 찾은 줄)
+    void editSource(const QString &metadataId, const QString &schema, const QString &name, const QString &type,
+                    const SourceLocation &at = {});
+    // 소스 검색 탭 (창마다 하나: 이미 있으면 그 탭으로). schema가 비면 지금 쿼리 탭의 스키마,
+    // text가 있으면 바로 찾는다
+    SourceSearchTab *openSourceSearch(const QString &schema = {}, const QString &text = {});
+    // 여러 DB에 같은 SQL 실행 탭 (창마다 하나). sql이 있으면 에디터에 넣는다
+    MultiRunTab *openMultiRun(const QString &sql = {});
+    // 운영 도구 탭 (창마다 하나씩: 이미 있으면 그 탭으로). 지금 보고 있는 DB로 읽기만 하는 세션을 따로 연다.
+    // 파라미터: compareWith가 있으면 그 연결과 견준다. 통계: schema가 비면 지금 쿼리 탭의 스키마, table이 있으면 그 테이블을 고른다
+    ParametersTab *openParameters(const QString &compareWith = {});
+    StatisticsTab *openStatistics(const QString &schema = {}, const QString &table = {});
+    JobsTab *openJobs();
+    // 탐색기에서 다시 컴파일 (Oracle·Tibero). 읽기 전용 연결은 하지 않고 운영 연결은 먼저 묻는다
+    void compileObject(const QString &metadataId, const QString &schema, const QString &name, const QString &type);
 
 signals:
     void windowClosed();
@@ -207,6 +232,12 @@ private:
     QAction *m_spaceUsageAction = nullptr;
     QAction *m_topSqlAction = nullptr;
     QAction *m_usersAction = nullptr;
+    QAction *m_invalidObjectsAction = nullptr;
+    QAction *m_parametersAction = nullptr;
+    QAction *m_statisticsAction = nullptr;
+    QAction *m_jobsAction = nullptr;
+    QAction *m_sourceSearchAction = nullptr;
+    QAction *m_multiRunAction = nullptr;
     QAction *m_reverseAction = nullptr;
     QAction *m_schemaCompareAction = nullptr;
     QAction *m_dataCompareAction = nullptr;

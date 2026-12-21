@@ -100,6 +100,9 @@ signals:
     void statementFinished(const SqlStatement &statement, bool ok, qint64 elapsedMs, qint64 rows, const QString &error);
     void executionInfoChanged(const ExecutionInfo &info);
     void planReceived(const QCborMap &plan); // 엔진 explain 결과 + sql(계획을 얻은 문장)
+    // 성공한 문장이 PL/SQL 객체를 만들었거나 컴파일했다 (Oracle·Tibero): 엔진 실행 결과의 compiled
+    // {schema, name, type, status, errors: [{type, line, position, text, warning, offset?}]} (protocol/README.md)
+    void compileFinished(const SqlStatement &statement, const QCborMap &compiled);
     void schemaChanged(const QString &schema); // 지금 스키마가 바뀜 (끊기면 빈 값)
     void activityChanged(const QString &title, const QString &detail); // 바쁜 동안 하는 일이 바뀜
     // DB 연결이 끊긴 것을 알았다 (곧 같은 설정으로 다시 접속한다). changesLost: 커밋하지 않은 변경을 DB가 되돌렸다

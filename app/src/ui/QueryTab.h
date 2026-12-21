@@ -7,6 +7,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QTextCursor>
 #include <QWidget>
 
 class BindPanel;
@@ -15,6 +16,7 @@ class ConnectionBar;
 class EngineClient;
 class FindBar;
 class MetadataService;
+class QCborMap;
 class QSplitter;
 class QuerySession;
 class ResultPanel;
@@ -65,6 +67,11 @@ public:
     // 마지막으로 실패한 문장과 오류 (AI 도우미의 Fix Error). 없으면 빈 값
     QString lastError() const { return m_lastError; }
 
+    // PL/SQL 객체를 만들거나 컴파일한 결과 (QuerySession::compileFinished): 로그, 컴파일 오류 탭, 에디터 밑줄.
+    // 같은 객체를 다시 컴파일하면 그 객체의 표시만 바꾼다
+    void showCompiled(const SqlStatement &statement, const QCborMap &compiled);
+    void goToCompileError(int key); // 컴파일 오류 탭에서 고른 오류 자리로
+
     // "USE x" 문장이면 x를 돌려준다 (MySQL·MariaDB). 아니면 빈 문자열.
     static QString useTarget(const QString &sql);
 
@@ -102,6 +109,8 @@ signals:
     void cursorPositionChanged(int line, int column);
     void schemaSwitchRequested(const QString &schema); // 연결 정보 막대에서 다른 스키마를 골랐다
     void databaseSwitchRequested(const QString &database); // 연결 정보 막대에서 다른 DB를 골랐다
+    // PL/SQL 객체를 만들거나 컴파일했다 (valid: 오류 없이 VALID). 탐색기의 INVALID 표시를 맞춘다
+    void objectCompiled(const QString &schema, const QString &name, const QString &type, bool valid);
 
 private:
     void showError(const SqlStatement &statement, const EngineError &error);
@@ -134,4 +143,15 @@ private:
     BindPanel *m_bindPanel = nullptr;
     QuerySession *m_session = nullptr;
     BusyBadge *m_badge = nullptr;
+
+    struct CompileMark
+    {
+        QString object; // "PACKAGE BODY HR.PKG"
+        QTextCursor cursor;
+        bool warning = false;
+        QString message;
+    };
+    QHash<int, CompileMark> m_compileMarks; // 컴파일 오류 탭의 key → 에디터 자리
+    int m_nextCompileKey = 1;
+    bool m_showCompileErrors = false; // 방금 문장에 컴파일 오류가 있어 로그 대신 컴파일 오류 탭을 보인다
 };

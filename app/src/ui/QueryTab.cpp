@@ -15,6 +15,7 @@
 #include "core/SqlIdentifiers.h"
 
 #include <QCborArray>
+#include <QCborMap>
 #include <QFrame>
 #include <QLocale>
 #include <QMessageBox>
@@ -104,9 +105,16 @@ QueryTab::QueryTab(EngineClient *engine, QWidget *parent)
     connect(m_session, &QuerySession::executionInfoChanged, this, [this](const ExecutionInfo &info) {
         // SELECT가 아닌 문장(DML, DDL, USE 등)은 결과 표가 없으니 실행 로그를 보여 준다.
         // 스크립트는 문장마다 바뀌므로 마지막 문장 기준이 된다 (SELECT면 결과 탭).
-        if (info.kind == ExecutionInfo::Kind::Update || info.kind == ExecutionInfo::Kind::Other)
+        // 방금 컴파일한 PL/SQL에 오류가 있으면 컴파일 오류 탭
+        if (m_showCompileErrors) {
+            m_showCompileErrors = false;
+            m_results->showCompileErrors();
+        } else if (info.kind == ExecutionInfo::Kind::Update || info.kind == ExecutionInfo::Kind::Other) {
             m_results->showLog();
+        }
     });
+    connect(m_session, &QuerySession::compileFinished, this, &QueryTab::showCompiled);
+    connect(m_results, &ResultPanel::compileErrorActivated, this, &QueryTab::goToCompileError);
     connect(m_session, &QuerySession::planReceived, m_results, &ResultPanel::showPlan);
     connect(m_session, &QuerySession::activityChanged, m_results, &ResultPanel::setActivity);
     connect(m_results, &ResultPanel::cancelRequested, m_session, &QuerySession::cancel);
@@ -343,6 +351,99 @@ void QueryTab::showError(const SqlStatement &statement, const EngineError &error
     m_editor->setTextCursor(cursor);
     m_editor->setFocus();
     m_results->showLog();
+}
+
+void QueryTab::showCompiled(const SqlStatement &statement, const QCborMap &compiled)
+{
+    const QString type = compiled.value(QStringLiteral("type")).toString();
+    const QString name = compiled.value(QStringLiteral("schema")).toString() + u'.' + compiled.value(QStringLiteral("name")).toString();
+    const QString object = type + u' ' + name;
+    const QCborArray errors = compiled.value(QStringLiteral("errors")).toArray();
+
+    // 그 객체의 지난 표시를 지우고 새로 단다
+    for (auto it = m_compileMarks.begin(); it != m_compileMarks.end();) {
+        if (it->object == object)
+            it = m_compileMarks.erase(it);
+        else
+            ++it;
+    }
+    QTextDocument *document = m_editor->document();
+    const int documentEnd = qMax(0, document->characterCount() - 1);
+    QList<ResultPanel::CompileError> rows;
+    int errorCount = 0;
+    int warningCount = 0;
+    int firstKey = -1;
+    QStringList lines;
+    for (const QCborValue &value : errors) {
+        const QCborMap error = value.toMap();
+        const bool warning = error.value(QStringLiteral("warning")).toBool();
+        (warning ? warningCount : errorCount)++;
+        ResultPanel::CompileError row;
+        row.line = int(error.value(QStringLiteral("line")).toInteger());
+        row.column = int(error.value(QStringLiteral("position")).toInteger());
+        row.text = error.value(QStringLiteral("text")).toString();
+        row.warning = warning;
+        // 오류 글은 저장된 소스 기준의 줄/칸 (SQL*Plus SHOW ERRORS와 같게)
+        lines << QStringLiteral("  %1/%2 %3").arg(row.line).arg(row.column).arg(row.text.simplified());
+        const QCborValue offset = error.value(QStringLiteral("offset"));
+        if (offset.isInteger() && statement.start >= 0) {
+            const int position = qBound(0, statement.start + statement.sourcePosition(int(offset.toInteger())), documentEnd);
+            QTextCursor cursor(document);
+            cursor.setPosition(position);
+            cursor.movePosition(QTextCursor::EndOfWord, QTextCursor::KeepAnchor);
+            if (!cursor.hasSelection()) {
+                // 낱말이 아닌 자리(기호, 줄 끝): 그 글자 하나, 줄 끝이면 앞 글자
+                if (!cursor.atBlockEnd())
+                    cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+                else if (!cursor.atBlockStart())
+                    cursor.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor);
+            }
+            const int key = m_nextCompileKey++;
+            m_compileMarks.insert(key, {object, cursor, warning, row.text.simplified()});
+            row.key = key;
+            if (firstKey < 0 && !warning)
+                firstKey = key;
+        }
+        rows << row;
+    }
+    QList<SqlEditor::InspectionMark> marks;
+    for (const CompileMark &mark : std::as_const(m_compileMarks))
+        marks << SqlEditor::InspectionMark{mark.cursor, mark.warning, mark.message};
+    m_editor->setCompileMarks(marks);
+    m_results->setCompileErrors(object, rows);
+
+    const bool invalid = compiled.value(QStringLiteral("status")).toString() == u"INVALID";
+    emit objectCompiled(compiled.value(QStringLiteral("schema")).toString(), compiled.value(QStringLiteral("name")).toString(), type,
+                        !invalid);
+    if (errorCount > 0) {
+        m_results->appendLog(tr("%1 compiled with %n error(s).", nullptr, errorCount).arg(object), true);
+        for (const QString &line : std::as_const(lines))
+            m_results->appendLog(line, true);
+        m_showCompileErrors = true;
+        if (firstKey >= 0)
+            goToCompileError(firstKey);
+    } else if (warningCount > 0) {
+        m_results->appendLog(tr("%1 compiled with %n warning(s).", nullptr, warningCount).arg(object), false);
+        for (const QString &line : std::as_const(lines))
+            m_results->appendLog(line, false);
+    } else if (invalid) {
+        m_results->appendLog(tr("%1 is still invalid: an object it depends on is invalid or missing.").arg(object), true);
+    } else {
+        m_results->appendLog(tr("%1 compiled.").arg(object), false);
+    }
+}
+
+void QueryTab::goToCompileError(int key)
+{
+    const auto it = m_compileMarks.constFind(key);
+    if (it == m_compileMarks.constEnd() || it->cursor.isNull())
+        return;
+    QTextCursor cursor(m_editor->document());
+    cursor.setPosition(it->cursor.selectionStart());
+    cursor.setPosition(it->cursor.selectionEnd(), QTextCursor::KeepAnchor);
+    m_editor->setTextCursor(cursor);
+    m_editor->centerCursor();
+    m_editor->setFocus();
 }
 
 void QueryTab::prepareEditing()

@@ -403,6 +403,8 @@ void QuerySession::onExecuted(const QString &sessionId, const SqlStatement &stat
         m_info.rows = qMax<qint64>(0, count);
     }
     applyTransactionEffect(statement.text, true);
+    if (const QCborMap compiled = result.value(QStringLiteral("compiled")).toMap(); !compiled.isEmpty())
+        emit compileFinished(statement, compiled);
     emit executionInfoChanged(m_info);
     emit statementFinished(statement, true, elapsed,
                            m_info.kind == ExecutionInfo::Kind::Other ? -1 : m_info.rows, QString());

@@ -24,7 +24,8 @@ class QTreeView;
 // 왼쪽 Database Explorer. 연결 → 스키마 → 객체 종류(테이블, 뷰, 함수 ...) → 객체 → 컬럼.
 // - 노드를 펼칠 때 필요한 만큼만 메타데이터를 가져온다 (MetadataService: 자동완성과 같은 세션·캐시를 쓴다).
 // - 두 번 클릭: 연결은 그 연결의 탭으로 이동, MySQL·MariaDB 스키마는 그 탭에서 USE,
-//   테이블·뷰는 데이터 조회 탭 열기, 컬럼은 이름을 에디터에 넣기
+//   테이블·뷰는 데이터 조회 탭 열기, 함수·프로시저·패키지·트리거는 소스 고치기, 컬럼은 이름을 에디터에 넣기
+// - Oracle·Tibero는 패키지·트리거·타입도 보이고, INVALID 객체는 이름이 빨갛다
 // - 오른쪽 클릭: 새 쿼리 탭, 새로고침, 연결 끊기, 이름 복사 등
 // - 여러 항목을 함께 골라(Ctrl·Shift+클릭) 에디터로 끌어다 놓거나 Ctrl+C로 복사하면 이름이 ", "로 이어져 들어간다
 class ObjectExplorer : public QWidget
@@ -53,6 +54,10 @@ public:
     QStringList selectedNames() const;
     QStringList namesOf(QModelIndexList proxyIndexes) const;
 
+    // 불러온 트리에서 객체의 INVALID 표시를 바꾼다 (컴파일한 뒤). 패키지·타입 본문은 그 패키지·타입에 단다.
+    // 없는 객체면 (새로 만든 것) 그 스키마를 다시 불러오게 한다
+    void markInvalid(const QString &connectionId, const QString &schema, const QString &name, const QString &type, bool invalid);
+
 signals:
     void connectionActivated(const QString &connectionId);
     void newQueryRequested(const QString &connectionId);
@@ -72,6 +77,15 @@ signals:
     void renameRequested(const QString &connectionId, const QString &schema, const QString &table, const QString &column);
     void insertTextRequested(const QString &text);
     void editConnectionRequested(const QString &connectionId);
+    // PL/SQL·루틴: 소스를 쿼리 탭에 열기, 다시 컴파일 (Oracle·Tibero), INVALID 객체 탭 (Oracle·Tibero)
+    void editSourceRequested(const QString &connectionId, const QString &schema, const QString &name, const QString &type);
+    void compileRequested(const QString &connectionId, const QString &schema, const QString &name, const QString &type);
+    void invalidObjectsRequested(const QString &connectionId, const QString &schema);
+    void sourceSearchRequested(const QString &connectionId, const QString &schema); // 소스 검색 탭
+    // 운영 도구: 파라미터, 작업(Job), 통계 정보 (table이 비면 스키마 전체)
+    void parametersRequested(const QString &connectionId);
+    void jobsRequested(const QString &connectionId);
+    void statisticsRequested(const QString &connectionId, const QString &schema, const QString &table);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -94,6 +108,7 @@ private:
     void setConnectedLook(const QString &profileId, bool connected);
 
     void setPlaceholder(QStandardItem *item, const QString &text, bool isError = false);
+    void setInvalidLook(QStandardItem *object, bool invalid);
     QStandardItem *sourceItem(const QModelIndex &proxyIndex) const;
     QStandardItem *itemAt(const QPersistentModelIndex &index) const;
     QStandardItem *findConnection(const QString &profileId) const;
@@ -102,6 +117,8 @@ private:
     QString nameOf(const QStandardItem *item) const; // 끌어다 놓기·복사에 쓰는 이름. 이름이 없는 항목은 빈 값
     SqlDialect dialectOf(const QStandardItem *item) const;
     bool usesDatabases(const QString &connectionId) const; // MySQL·MariaDB: 스키마 = 데이터베이스 (USE)
+    bool isOracleFamily(const QString &connectionId) const; // Oracle·Tibero
+    bool hasSource(const QStandardItem *object) const;     // 소스를 고칠 수 있는 객체 (루틴, Oracle 패키지·트리거·타입)
     void expandItem(QStandardItem *item);
 
     QPointer<MetadataService> m_metadata;

@@ -199,7 +199,21 @@ qt_add_library(dbaro_lib STATIC
     src/ui/TestDataDialog.cpp
     src/ui/TestDataDialog.h
     src/ui/UsersTab.cpp
+    src/ui/InvalidObjectsTab.cpp
+    src/ui/SourceSearchTab.cpp
+    src/ui/MultiRunTab.cpp
+    src/ui/DbToolTab.cpp
+    src/ui/ParametersTab.cpp
+    src/ui/StatisticsTab.cpp
+    src/ui/JobsTab.cpp
     src/ui/UsersTab.h
+    src/ui/InvalidObjectsTab.h
+    src/ui/SourceSearchTab.h
+    src/ui/MultiRunTab.h
+    src/ui/DbToolTab.h
+    src/ui/ParametersTab.h
+    src/ui/StatisticsTab.h
+    src/ui/JobsTab.h
     src/ui/Theme.cpp
     src/ui/Theme.h
     src/ui/UiHelpers.h
@@ -407,6 +421,30 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_users_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_users_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_users_tests COMMAND dbaro_users_tests)
+
+        # PL/SQL 편집·컴파일 (Oracle): 쿼리 탭 컴파일 오류 밑줄·탭, INVALID 객체 탭, 탐색기 패키지·INVALID 표시, CLI SHOW ERRORS
+        qt_add_executable(dbaro_plsql_tests
+            tests/PlSqlTest.cpp
+        )
+        target_link_libraries(dbaro_plsql_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_plsql_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_plsql_tests COMMAND dbaro_plsql_tests)
+
+        # DB 안 소스 검색 (찾은 줄 찾아가기, 소스 검색 탭, 창에서 그 줄 열기), 여러 DB에 같은 SQL 실행 탭
+        qt_add_executable(dbaro_multidb_tests
+            tests/MultiDbTest.cpp
+        )
+        target_link_libraries(dbaro_multidb_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_multidb_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_multidb_tests COMMAND dbaro_multidb_tests)
+
+        # 운영 도구 탭: 파라미터 보기·비교, 통계 정보, 작업(Job)
+        qt_add_executable(dbaro_ops_tests
+            tests/OpsTabsTest.cpp
+        )
+        target_link_libraries(dbaro_ops_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_ops_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_ops_tests COMMAND dbaro_ops_tests)
 
         # SQL 스니펫: 자리 표시, 저장·불러오기, 줄임말 + Tab으로 펼치기·자리 옮기기, 자동완성 목록, 관리 창
         qt_add_executable(dbaro_snippet_tests

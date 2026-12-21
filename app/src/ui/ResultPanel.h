@@ -105,6 +105,21 @@ public:
 
     ResultModel *model() const { return m_model; }
     PlanView *planView() const { return m_plan; }
+
+    // 컴파일 오류 탭 (Oracle·Tibero PL/SQL). 객체마다 줄을 둔다: 다시 컴파일하면 그 객체의 줄만 바꾸고,
+    // 오류가 생기면 탭을 붙이고 모두 없어지면 뗀다. 두 번 클릭(Enter)하면 compileErrorActivated(key)
+    struct CompileError
+    {
+        int line = 0;
+        int column = 0;
+        QString text;
+        bool warning = false;
+        int key = -1; // 쿼리 탭이 에디터 자리를 찾는 번호 (-1이면 자리 없음)
+    };
+    void setCompileErrors(const QString &object, const QList<CompileError> &errors);
+    void showCompileErrors();
+    QTableWidget *compileErrorsView() const { return m_compileErrors; }
+    bool hasCompileErrors() const;
     QString infoText() const;
     static QString formatDuration(qint64 ms);
 
@@ -117,6 +132,7 @@ signals:
     void planObjectRequested(const QCborMap &object); // 실행 계획에서 오퍼레이션을 눌렀다
     void planCompareRequested();                      // 계획 탭의 Compare
     void cancelRequested(); // 실행 중 표시의 Cancel
+    void compileErrorActivated(int key);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -174,6 +190,7 @@ private:
     QPlainTextEdit *m_log = nullptr;
     QPlainTextEdit *m_output = nullptr;
     PlanView *m_plan = nullptr;
+    QTableWidget *m_compileErrors = nullptr;
     QLabel *m_info = nullptr;
     QTimer *m_runningTimer = nullptr;
     BusyOverlay *m_busy = nullptr;

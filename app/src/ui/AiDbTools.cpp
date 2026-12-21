@@ -129,6 +129,18 @@ QJsonArray AiDbTools::definitions()
                             "the full definition, such as a view's query or a routine's body."),
              QJsonObject{{QStringLiteral("schema"), schema}, {QStringLiteral("name"), stringProperty(QStringLiteral("Object name"))}},
              {QStringLiteral("name")}),
+        tool(QStringLiteral("search_source"),
+             QStringLiteral("Find text in the stored source of procedures, functions, packages, triggers, types and views, "
+                            "like grep: one line per match with the object and line number. Call this to find where a table, "
+                            "column or routine is used in database code before changing it."),
+             QJsonObject{{QStringLiteral("text"), stringProperty(QStringLiteral("Text to find (case-insensitive)"))},
+                         {QStringLiteral("schema"),
+                          stringProperty(QStringLiteral("Schema to search (database on MySQL/MariaDB). Omit for the current schema, "
+                                                        "\"*\" for every schema."))},
+                         {QStringLiteral("whole_word"),
+                          QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+                                      {QStringLiteral("description"), QStringLiteral("Match whole words only (emp_id, not temp_id)")}}}},
+             {QStringLiteral("text")}),
         tool(QStringLiteral("run_query"),
              QStringLiteral("Run ONE read-only statement (SELECT, WITH ... SELECT, SHOW, DESCRIBE) and return up to max_rows rows. "
                             "It rejects anything that could change data or structure. Use it to look at data, counts or "
@@ -337,6 +349,44 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
             if (!error.isEmpty())
                 return done(error, true);
             done(limited(result.value(QStringLiteral("script")).toString()), false);
+        });
+    } else if (name == u"search_source") {
+        const QString text = input.value(QStringLiteral("text")).toString();
+        if (text.trimmed().isEmpty())
+            return done(tr("text is required."), true);
+        QString schema = input.value(QStringLiteral("schema")).toString().trimmed();
+        QCborMap params;
+        params.insert(QStringLiteral("text"), text);
+        if (schema != u"*") {
+            if (schema.isEmpty())
+                schema = schemaOr({});
+            // Oracle·Tibero는 따옴표 없는 이름을 대문자로 저장한다
+            const DbType type = m_context.profile ? m_context.profile().type : DbType::PostgreSQL;
+            if ((type == DbType::Oracle || type == DbType::Tibero) && !needsExactCase(schema))
+                schema = schema.toUpper();
+            if (!schema.isEmpty())
+                params.insert(QStringLiteral("schema"), schema);
+        }
+        params.insert(QStringLiteral("wholeWord"), input.value(QStringLiteral("whole_word")).toBool());
+        params.insert(QStringLiteral("maxMatches"), 300);
+        metadataCall(QStringLiteral("searchSource"), params, false, [done, text](const QCborMap &result, const QString &error) {
+            if (!error.isEmpty())
+                return done(error, true);
+            const QCborArray matches = result.value(QStringLiteral("matches")).toArray();
+            QStringList lines;
+            lines << QStringLiteral("%1 line(s) in %2 object(s) contain \"%3\"%4")
+                         .arg(matches.size())
+                         .arg(result.value(QStringLiteral("objects")).toInteger())
+                         .arg(text, result.value(QStringLiteral("truncated")).toBool() ? QStringLiteral(" (first 300 lines only)") : QString());
+            for (const QCborValue &value : matches) {
+                const QCborMap m = value.toMap();
+                lines << QStringLiteral("%1 %2.%3 line %4: %5")
+                             .arg(m.value(QStringLiteral("type")).toString(), m.value(QStringLiteral("schema")).toString(),
+                                  m.value(QStringLiteral("name")).toString())
+                             .arg(m.value(QStringLiteral("line")).toInteger())
+                             .arg(m.value(QStringLiteral("text")).toString().trimmed());
+            }
+            done(limited(lines.join(u'\n')), false);
         });
     } else if (name == u"run_query") {
         runQuery(input, std::move(done));

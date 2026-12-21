@@ -159,6 +159,14 @@ class Session(val id: String, private val type: String, private val connection: 
             result["elapsedMs"] = (finishedAt - start) / 1_000_000
             result["executeMs"] = (executedAt - start) / 1_000_000 // 나머지는 첫 페이지를 읽은 시간
             result["warnings"] = warnings(statement)
+            // PL/SQL 객체를 만들었거나 컴파일했으면 상태와 컴파일 오류 (Oracle·Tibero)
+            // (그때 오는 경고 "ORA-17110: 경고와 함께 실행이 완료되었습니다"는 컴파일 결과가 대신한다)
+            if (oracleFamily && result["kind"] == "update" && binds.isEmpty()) {
+                PlSql.compiled(connection, sql) { currentSchema() }?.let { compiled ->
+                    result["compiled"] = compiled
+                    result["warnings"] = (result["warnings"] as List<*>).filterNot { it.toString().contains("ORA-17110") }
+                }
+            }
             result["output"] = readServerOutput()
             if (result["kind"] == "update" || (result["kind"] == "resultSet" && locksRows(sql)))
                 openTransaction(sql)?.let { result["inTransaction"] = it }
@@ -330,6 +338,46 @@ class Session(val id: String, private val type: String, private val connection: 
     fun users(): Map<String, Any?> = timed { Users.list(type, connection) }
     fun userDetails(name: String, host: String?, kind: String?): Map<String, Any?> = timed { Users.details(type, connection, name, host, kind) }
     fun objectGrants(schema: String, name: String): Map<String, Any?> = timed { Users.objectGrants(type, connection, schema, name) }
+
+    /** 파라미터 ([Parameters]): 서버 설정값과 기본값, 바꾸면 언제 적용되나 */
+    fun parameters(): Map<String, Any?> = timed { Parameters.list(type, connection) }
+
+    /** 통계 정보 ([Statistics]): 스키마의 테이블 통계와 오래된 통계, 한 테이블의 인덱스·컬럼·파티션 통계 */
+    fun statsTables(schema: String): Map<String, Any?> = timed { Statistics.tables(type, connection, schema) }
+    fun statsDetails(schema: String, table: String): Map<String, Any?> = timed { Statistics.details(type, connection, schema, table) }
+
+    /** 작업 ([Jobs]): 스케줄러 작업·DBMS_JOB·pg_cron·pgAgent·이벤트 목록과 실행 기록 */
+    fun jobs(includeSystem: Boolean): Map<String, Any?> = timed { Jobs.list(type, connection, includeSystem) }
+    fun jobRuns(kind: String, jobId: String, limit: Int): Map<String, Any?> = timed { Jobs.runs(type, connection, kind, jobId, limit) }
+
+    // PL/SQL 객체 (컴파일 오류·INVALID 객체·다시 컴파일은 Oracle·Tibero, 고칠 소스는 모든 DB의 루틴)
+    private fun requireOracle() {
+        if (!oracleFamily) throw java.sql.SQLException("Only Oracle and Tibero keep compile errors and invalid objects.")
+    }
+
+    fun compileErrors(schema: String, name: String, types: List<String>): Map<String, Any?> {
+        requireOracle()
+        return mapOf("errors" to PlSql.errors(connection, schema, name, types))
+    }
+
+    fun invalidObjects(schema: String?): Map<String, Any?> {
+        requireOracle()
+        return timed { PlSql.invalidObjects(type, connection, schema) }
+    }
+
+    fun compileObject(schema: String, name: String, objectType: String): Map<String, Any?> {
+        requireOracle()
+        return PlSql.compile(connection, schema, name, objectType)
+    }
+
+    fun objectSource(schema: String, name: String, objectType: String?): Map<String, Any?> =
+        PlSql.source(type, connection, schema, name, objectType).toMap()
+
+    /** DB 안 소스 검색 ([SourceSearch]): 루틴·패키지·트리거·타입·뷰의 소스에서 글을 찾는다 (Cancel로 멈춘다) */
+    fun searchSource(request: SourceSearch.Request): Map<String, Any?> {
+        cancelRequested = false
+        return timed { SourceSearch.run(type, connection, request, { cancelRequested }) { running = it } }
+    }
 
     /** 테스트 데이터 ([TestData]): 컬럼마다 만드는 방법 고르기, 미리보기·스크립트·넣기 (같은 설정이면 읽어 둔 부모 키를 다시 쓴다) */
     private var testDataPrepared: TestData.Prepared? = null
@@ -546,7 +594,38 @@ class Session(val id: String, private val type: String, private val connection: 
                 }
             }
         }
+        if (oracleFamily) runCatching { addOraclePlSql(schema, objects) }
         return mapOf("objects" to objects, "truncated" to (objects.size >= MAX_OBJECTS))
+    }
+
+    /**
+     * Oracle·Tibero: JDBC 메타데이터에 없는 패키지·트리거·타입을 더하고, INVALID 객체에 표시(invalid)를 붙인다
+     * (패키지 본문·타입 본문이 INVALID면 그 패키지·타입).
+     */
+    private fun addOraclePlSql(schema: String, objects: ArrayList<Map<String, Any?>>) {
+        fun read(generatedFilter: Boolean): List<Triple<String, String, String>> = connection.prepareStatement(
+            "SELECT OBJECT_NAME, OBJECT_TYPE, STATUS FROM ALL_OBJECTS WHERE OWNER = ? " +
+                "AND (OBJECT_TYPE IN ('PACKAGE', 'TRIGGER', 'TYPE') OR STATUS = 'INVALID')" +
+                (if (generatedFilter) " AND GENERATED = 'N'" else ""),
+        ).use { st ->
+            st.setString(1, schema)
+            st.executeQuery().use { rs -> buildList { while (rs.next()) add(Triple(rs.getString(1), rs.getString(2), rs.getString(3))) } }
+        }
+        val rows = runCatching { read(true) }.getOrElse { read(false) }
+        val invalid = rows.filter { it.third == "INVALID" }
+            .map { it.first to it.second.removeSuffix(" BODY") }.toSet()
+        for (i in objects.indices) {
+            val entry = objects[i]
+            if ((entry["name"] to entry["type"]) in invalid) objects[i] = entry + ("invalid" to true)
+        }
+        val known = objects.map { it["name"] to it["type"] }.toHashSet()
+        for ((name, objectType, _) in rows) {
+            if (objectType != "PACKAGE" && objectType != "TRIGGER" && objectType != "TYPE") continue
+            if (objectType == "TYPE" && name.startsWith("SYS_PLSQL_")) continue
+            if (!known.add(name to objectType) || objects.size >= MAX_OBJECTS) continue
+            val entry = mapOf<String, Any?>("name" to name, "type" to objectType, "remarks" to null)
+            objects.add(if ((name to objectType) in invalid) entry + ("invalid" to true) else entry)
+        }
     }
 
     private fun postgresRelkinds(schema: String, names: List<String>): Map<String, String> {
