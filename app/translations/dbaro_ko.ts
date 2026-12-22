@@ -276,6 +276,7 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
 • table, column and index definitions and comments it reads
 • the editor&apos;s SQL and error messages when you include them
 • results of the read-only queries it runs (up to %2 rows each)%3
+• database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, optimizer statistics, parameters, storage and jobs
 
 Do not use it on data you are not allowed to share. Continue?</source>
         <translation>AI 도우미는 질문을 Anthropic의 Claude API(%1)로 보내며, 다음 내용도 함께 보냅니다:
@@ -284,6 +285,7 @@ Do not use it on data you are not allowed to share. Continue?</source>
 • 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
 • 포함하도록 했을 때 편집기의 SQL과 오류 메시지
 • 도우미가 실행한 읽기 전용 쿼리의 결과 (쿼리마다 최대 %2행)%3
+• 도우미가 살펴본 데이터베이스 상태: 세션과 세션이 실행 중인 SQL, SQL 통계와 실행 계획, 점검 결과, 옵티마이저 통계, 파라미터, 저장 공간, 작업(Job)
 
 공유가 허용되지 않은 데이터에는 사용하지 마세요. 계속할까요?</translation>
     </message>
@@ -381,6 +383,10 @@ Do not use it on data you are not allowed to share. Continue?</source>
     <message>
         <source>Send query results to the AI (otherwise only column names and row counts)</source>
         <translation>쿼리 결과를 AI에 보내기 (끄면 컬럼 이름과 행 수만)</translation>
+    </message>
+    <message>
+        <source>When off, values in the SQL of other sessions and in shared plans (string literals, bind values) are hidden from the AI too.</source>
+        <translation>끄면 다른 세션의 SQL과 공유 풀의 실행 계획에 든 값(문자열 값, 바인드 값)도 AI에 보내지 않습니다.</translation>
     </message>
     <message>
         <source>Ask before every query the AI runs (always on for production connections)</source>
@@ -3093,6 +3099,14 @@ Target: %2</source>
         <translation>리포트를 %1에 저장했습니다</translation>
     </message>
     <message>
+        <source>Ask AI</source>
+        <translation>AI에게 묻기</translation>
+    </message>
+    <message>
+        <source>Ask the AI assistant which findings matter most, in what order to fix them, and how</source>
+        <translation>어떤 문제가 가장 중요한지, 어떤 순서로 어떻게 고칠지 AI 도우미에게 묻습니다</translation>
+    </message>
+    <message>
         <source>Schema:</source>
         <translation>스키마:</translation>
     </message>
@@ -5277,6 +5291,10 @@ Run it anyway?</source>
         <translation>Top SQL에서 SQL_ID %1 보기</translation>
     </message>
     <message>
+        <source>Ask AI About This Session</source>
+        <translation>이 세션을 AI에게 묻기</translation>
+    </message>
+    <message>
         <source>Kill the selected session (pick the blocking session at the top of a group)</source>
         <translation>선택한 세션을 종료합니다 (그룹 맨 위의 막고 있는 세션을 고르세요)</translation>
     </message>
@@ -5825,6 +5843,10 @@ Run it anyway?</source>
     <message>
         <source>Find This %1</source>
         <translation>이 %1 찾기</translation>
+    </message>
+    <message>
+        <source>Ask AI to Tune</source>
+        <translation>AI에게 튜닝 묻기</translation>
     </message>
     <message>
         <source>Select a statement to see its SQL and statistics.</source>

@@ -152,6 +152,7 @@ private:
     void openRename(const QString &metadataId, const QString &schema, const QString &table, const QString &column);
     // 이 연결·스키마로 사용자의 Claude Code를 새 터미널에서 연다 (ClaudeCodeLauncher)
     void openClaudeCode(const QString &prompt = {}); // prompt: 첫 질문 (AI 도우미의 Ask: Claude Code)
+    void askAi(const QString &question);             // AI 도우미를 열어 묻는다 (점검·모니터 탭의 Ask AI)
     void closeQueryTab(int index);
     void selectAdjacentTab(int step); // 다음(+1)·이전(-1) 탭. 끝에서는 반대쪽 끝으로
     void openObject(const QString &metadataId, const QString &schema, const QString &name);

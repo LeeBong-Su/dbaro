@@ -11,6 +11,7 @@
 #include "core/ConnectionProfile.h"
 #include "core/ConnectionStore.h"
 #include "ipc/EngineClient.h"
+#include "ui/AiDbTools.h"
 #include "ui/AppController.h"
 #include "ui/HealthCheckTab.h"
 #include "ui/JobsTab.h"
@@ -26,8 +27,12 @@
 #include <QComboBox>
 #include <QFile>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QRegularExpression>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -833,6 +838,17 @@ private slots:
         QVERIFY(markdown.open(QIODevice::ReadOnly));
         QVERIFY(QString::fromUtf8(markdown.readAll()).startsWith(QStringLiteral("# DB Health Check")));
 
+        // Ask AI: 결과와 고치는 문장을 줄여 넣은 질문
+        auto *askAi = tab.findChild<QPushButton *>(QStringLiteral("healthCheckAskAi"));
+        QVERIFY(askAi && askAi->isEnabled());
+        QSignalSpy asked(&tab, &HealthCheckTab::askAiRequested);
+        askAi->click();
+        QCOMPARE(asked.size(), 1);
+        const QString question = asked.first().at(0).toString();
+        QVERIFY2(question.contains(d->owner) && question.contains(QStringLiteral("no_primary_key"))
+                     && question.contains(n(dbType, QStringLiteral("dbaro_ops_new"))) && question.contains(QStringLiteral("propose_sql")),
+                 qPrintable(question.left(2000)));
+
         // 고치고 다시 점검하면 사라진다
         exec(*d, {dbType == DbType::MySQL || dbType == DbType::MariaDB ? QStringLiteral("ALTER TABLE dbaro_ops_t DROP INDEX dbaro_ops_grp")
                                                                          : QStringLiteral("DROP INDEX dbaro_ops_grp")});
@@ -842,6 +858,93 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(again, 180000);
         QCOMPARE(tab.currentCheck(), QStringLiteral("duplicate_index"));
         QCOMPARE(rowOf(items, 3, n(dbType, QStringLiteral("dbaro_ops_grp"))), -1);
+        exec(*d, drops(*d));
+    }
+
+    void aiDiagnostics_data() { healthCheckTab_data(); }
+
+    // AI 도우미의 진단 도구: 실제 DB에서 엔진 메서드를 불러 글로 돌려준다 (모두 읽기만)
+    void aiDiagnostics()
+    {
+        QFETCH(int, type);
+        const DbType dbType = DbType(type);
+        const TestDb *d = db(dbType);
+        if (!d)
+            QSKIP("this database is not set up");
+        const bool oracle = dbType == DbType::Oracle;
+        exec(*d, drops(*d));
+        QCOMPARE(exec(*d, {QStringLiteral("CREATE TABLE dbaro_ops_new (id %1, name VARCHAR(30))").arg(oracle ? "NUMBER" : "INT"),
+                           QStringLiteral("INSERT INTO dbaro_ops_new VALUES (1, 'a')")}),
+                 QStringList());
+
+        AiDbTools::Context context;
+        context.engine = &m_engine;
+        context.metadataId = [d] { return d->profile.id; };
+        context.currentSchema = [d] { return d->owner; };
+        context.connectSpec = [d](ConnectSpec *spec) {
+            *spec = d->spec;
+            return true;
+        };
+        context.profile = [d] { return d->profile; };
+        context.policy = [] { return AiDbTools::Context::QueryPolicy{20, true}; };
+        context.approve = [](const QString &, QString *) { return true; };
+        AiDbTools tools(context);
+        auto run = [&tools](const QString &name, const QJsonObject &input = {}) {
+            bool finished = false, isError = false;
+            QString text;
+            tools.run(name, input, [&](const QString &result, bool error) {
+                text = result;
+                isError = error;
+                finished = true;
+            });
+            if (!QTest::qWaitFor([&] { return finished; }, 180000))
+                return QStringLiteral("TIMEOUT %1").arg(name);
+            if (qEnvironmentVariableIsSet("DBARO_TEST_SHOW_AI")) // 모델이 받는 글을 눈으로 볼 때
+                qInfo().noquote() << "=====" << name << QJsonDocument(input).toJson(QJsonDocument::Compact) << "\n" << text;
+            return isError ? QStringLiteral("ERROR %1: %2").arg(name, text) : text;
+        };
+        auto ok = [](const QString &text) { return !text.startsWith(QLatin1String("ERROR")) && !text.startsWith(QLatin1String("TIMEOUT")); };
+
+        QString text = run(QStringLiteral("health_check"), QJsonObject{{"checks", QJsonArray{"no_primary_key"}}});
+        QVERIFY2(ok(text) && text.contains(n(dbType, QStringLiteral("dbaro_ops_new"))), qPrintable(text));
+        QVERIFY2(text.startsWith(QStringLiteral("Health check of %1:").arg(d->owner)), qPrintable(text));
+
+        text = run(QStringLiteral("list_sessions"), QJsonObject{{"active_only", false}});
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("user session(s)")), qPrintable(text));
+        text = run(QStringLiteral("lock_waits"));
+        QVERIFY2(ok(text) && (text.contains(QStringLiteral("lock wait(s)")) || text.contains(QStringLiteral("Lock waits are not known"))), qPrintable(text));
+
+        text = run(QStringLiteral("top_sql"), QJsonObject{{"limit", 5}});
+        if (oracle || dbType == DbType::PostgreSQL)
+            QVERIFY2(ok(text) && (text.contains(QStringLiteral("ordered by")) || text.contains(QStringLiteral("not available"))), qPrintable(text));
+        else // 테스트 계정은 performance_schema를 읽을 수 없다: 필요한 권한을 알려 준다
+            QVERIFY2(ok(text) || text.contains(QStringLiteral("SELECT on performance_schema.*")), qPrintable(text));
+        if (oracle) {
+            const QRegularExpressionMatch id = QRegularExpression(QStringLiteral("sql_id (\\w+)")).match(text);
+            QVERIFY2(id.hasMatch(), qPrintable(text));
+            text = run(QStringLiteral("sql_plan"), QJsonObject{{"sql_id", id.captured(1)}});
+            QVERIFY2(ok(text) && text.contains(QStringLiteral("Plan hash value")), qPrintable(text));
+        } else {
+            text = run(QStringLiteral("sql_plan"),
+                       QJsonObject{{"sql", dbType == DbType::PostgreSQL ? "SELECT * FROM dbaro_ops_new WHERE id = $1" : "SELECT * FROM dbaro_ops_new WHERE id = 1"}});
+            QVERIFY2(ok(text) && text.contains(QStringLiteral("dbaro_ops_new")), qPrintable(text));
+        }
+
+        text = run(QStringLiteral("table_stats"));
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("Statistics of")), qPrintable(text));
+        text = run(QStringLiteral("table_stats"), QJsonObject{{"table", "dbaro_ops_new"}});
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("Columns (2)")), qPrintable(text));
+
+        const QString parameter = oracle ? QStringLiteral("optimizer_mode")
+                                  : dbType == DbType::PostgreSQL ? QStringLiteral("work_mem")
+                                                                 : QStringLiteral("innodb_buffer_pool_size");
+        text = run(QStringLiteral("list_parameters"), QJsonObject{{"filter", parameter}});
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("- %1 = ").arg(parameter), Qt::CaseInsensitive), qPrintable(text));
+        text = run(QStringLiteral("space_usage"));
+        QVERIFY2(ok(text), qPrintable(text));
+        text = run(QStringLiteral("list_jobs"));
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("job(s)")), qPrintable(text));
+        tools.disconnectSession();
         exec(*d, drops(*d));
     }
 

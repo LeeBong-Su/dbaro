@@ -1,4 +1,5 @@
 #include "MonitorTab.h"
+#include "Icons.h"
 
 #include "QuerySession.h"
 #include "MonitorTrendPanel.h"
@@ -415,6 +416,13 @@ QWidget *MonitorTab::buildSessionsPage()
         const QString sqlId = m_sessionData.value(id).value(QStringLiteral("sqlId")).toString();
         if (!sqlId.isEmpty() && (m_profile.type == DbType::Oracle || m_profile.type == DbType::Tibero))
             menu.addAction(tr("Show SQL_ID %1 in Top SQL").arg(sqlId), this, [this, sqlId] { findSqlId(sqlId); });
+        menu.addSeparator();
+        menu.addAction(Icons::get(QStringLiteral("ai")), tr("Ask AI About This Session"), this, [this, id] {
+            emit askAiRequested(QStringLiteral("Look at this session and tell me what it is doing and whether something is wrong "
+                                               "(blocked, blocking others, running long, waiting, idle in an open transaction). "
+                                               "Look closer with lock_waits, sql_plan or top_sql where it helps.\n\n%1")
+                                    .arg(aiSummary(m_sessionData.value(id))));
+        });
         menu.exec(m_sessions->viewport()->mapToGlobal(pos));
     });
 
@@ -698,6 +706,37 @@ void MonitorTab::setStatus(const QString &text, bool error)
     m_status->setText(text);
     m_status->setStyleSheet(error ? QStringLiteral("color: %1;").arg(Theme::warningTextColor().name()) : QString());
     m_status->setToolTip(error ? text : QString());
+}
+
+QString MonitorTab::aiSummary(const QCborMap &row) const
+{
+    // 세션·Top SQL 한 줄을 AI에게 보낼 글로 (값이 있는 것만, SQL은 맨 끝에 통째로)
+    QStringList lines{QStringLiteral("Database: %1").arg(Db::typeName(m_profile.type))};
+    QString sql;
+    for (auto it = row.cbegin(); it != row.cend(); ++it) {
+        const QString key = it.key().toString();
+        const QCborValue value = it.value();
+        if (key == u"sql") {
+            sql = value.toString();
+            continue;
+        }
+        if (key == u"normalized" || key == u"self" || key == u"background" || value.isNull() || value.isUndefined() || value.isMap()
+            || (value.isString() && value.toString().isEmpty()) || (value.isArray() && value.toArray().isEmpty()))
+            continue;
+        QString text;
+        if (value.isArray()) {
+            QStringList items;
+            for (const QCborValue &item : value.toArray())
+                items << item.toVariant().toString();
+            text = items.join(QStringLiteral(", "));
+        } else {
+            text = value.toVariant().toString();
+        }
+        lines << QStringLiteral("%1: %2").arg(key, text.simplified().left(500));
+    }
+    if (!sql.isEmpty())
+        lines << QStringLiteral("SQL:\n```sql\n%1\n```").arg(sql.trimmed());
+    return lines.join(u'\n');
 }
 
 QString MonitorTab::statusText() const
@@ -1481,6 +1520,13 @@ QWidget *MonitorTab::buildTopSqlPage()
         menu.addAction(tr("Copy %1").arg(idName), this, [sqlId] { QApplication::clipboard()->setText(sqlId); })->setEnabled(!sqlId.isEmpty());
         if (m_topSqlId->text().trimmed().isEmpty() && !sqlId.isEmpty())
             menu.addAction(tr("Find This %1").arg(idName), this, [this, sqlId] { findSqlId(sqlId); });
+        menu.addSeparator();
+        menu.addAction(Icons::get(QStringLiteral("ai")), tr("Ask AI to Tune"), this, [this, s] {
+            emit askAiRequested(QStringLiteral("Tune this statement from Top SQL. Look at the plan it really uses (sql_plan), the "
+                                               "indexes and statistics of its tables (describe_table, table_stats), then suggest "
+                                               "concrete changes (rewrite, index, statistics) and why.\n\n%1")
+                                    .arg(aiSummary(s)));
+        })->setEnabled(!sql.isEmpty());
         menu.exec(m_topSql->viewport()->mapToGlobal(pos));
     });
 

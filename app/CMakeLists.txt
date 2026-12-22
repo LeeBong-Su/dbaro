@@ -94,6 +94,8 @@ qt_add_library(dbaro_lib STATIC
     src/ai/ClaudeClient.h
     src/ui/AiDbTools.cpp
     src/ui/AiDbTools.h
+    src/ui/AiDiagnostics.cpp
+    src/ui/AiDiagnostics.h
     src/ui/AiPanel.cpp
     src/ui/AiPanel.h
     src/ui/AiSettingsDialog.cpp

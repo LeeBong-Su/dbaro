@@ -931,6 +931,13 @@ void MainWindow::createToolBar()
     toolBar->addAction(m_rollbackAction);
 }
 
+void MainWindow::askAi(const QString &question)
+{
+    m_aiDock->show();
+    m_aiDock->raise();
+    m_aiPanel->ask(question);
+}
+
 void MainWindow::openClaudeCode(const QString &prompt)
 {
     const ConnectionProfile *p = profile();
@@ -1545,6 +1552,7 @@ MonitorTab *MainWindow::openMonitor(int page)
         if (left && right)
             openPlanCompare(left, right);
     });
+    connect(monitor, &MonitorTab::askAiRequested, this, &MainWindow::askAi);
     connect(monitor, &MonitorTab::openSqlRequested, this, [this](const QString &sql) {
         QueryTab *tab = addQueryTab();
         tab->editor()->setPlainText(sql.trimmed().endsWith(u';') ? sql.trimmed() : sql.trimmed() + u';');
@@ -1752,6 +1760,7 @@ HealthCheckTab *MainWindow::openHealthCheck(const QString &schema)
     connect(check, &HealthCheckTab::openSqlRequested, this, [this, database = target.database](const QString &sql, const QString &title) {
         openSqlTab(sql, title, database);
     });
+    connect(check, &HealthCheckTab::askAiRequested, this, &MainWindow::askAi);
     connect(check, &HealthCheckTab::openRequested, this, [this](const QString &id, const QCborMap &item) {
         const QString schema = item.value(QStringLiteral("schema")).toString();
         const QString object = item.value(QStringLiteral("object")).toString();

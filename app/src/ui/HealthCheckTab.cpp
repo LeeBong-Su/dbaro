@@ -1,4 +1,6 @@
 #include "HealthCheckTab.h"
+#include "AiDiagnostics.h"
+#include "Icons.h"
 #include "JobsTab.h"
 #include "QuerySession.h"
 #include "StatisticsTab.h"
@@ -703,6 +705,11 @@ HealthCheckTab::HealthCheckTab(EngineClient *engine, const ConnectionProfile &pr
         if (saveReport(target))
             setStatus(tr("Saved the report to %1").arg(QDir::toNativeSeparators(target)));
     });
+    m_askAi = new QPushButton(tr("Ask AI"), this);
+    m_askAi->setObjectName(QStringLiteral("healthCheckAskAi"));
+    m_askAi->setIcon(Icons::get(QStringLiteral("ai")));
+    m_askAi->setToolTip(tr("Ask the AI assistant which findings matter most, in what order to fix them, and how"));
+    connect(m_askAi, &QPushButton::clicked, this, [this] { emit askAiRequested(aiQuestion()); });
     m_summary = new QLabel(this);
     m_summary->setObjectName(QStringLiteral("healthCheckSummary"));
     statusLabel()->setObjectName(QStringLiteral("healthCheckStatus"));
@@ -714,6 +721,7 @@ HealthCheckTab::HealthCheckTab(EngineClient *engine, const ConnectionProfile &pr
     header->addWidget(m_cancel);
     header->addSpacing(12);
     header->addWidget(m_summary, 1);
+    header->addWidget(m_askAi);
     header->addWidget(m_save);
 
     m_checks = makeTable({tr("Check"), tr("Found")}, QStringLiteral("healthCheckChecks"), this);
@@ -1073,10 +1081,21 @@ void HealthCheckTab::updateButtons()
     m_cancel->setEnabled(running && !m_cancelled);
     m_schemaBox->setEnabled(!running);
     m_save->setEnabled(!running && !m_results.isEmpty());
+    m_askAi->setEnabled(!running && !m_results.isEmpty());
     bool fixes = false;
     for (const QCborValue &v : m_results.value(m_shown).value(QStringLiteral("items")).toArray())
         fixes = fixes || !v.toMap().value(QStringLiteral("fix")).toString().isEmpty();
     m_fix->setEnabled(fixes || !m_results.isEmpty());
+}
+
+QString HealthCheckTab::aiQuestion() const
+{
+    // 결과를 질문에 넣는다 (AI가 점검을 다시 돌리지 않게). 더 볼 것은 AI가 도구로 본다
+    return QStringLiteral("These are the results of DBaro's health check of schema %1 on this database. Tell me which findings "
+                          "matter most and in what order to fix them, and why. Look closer with the tools where it helps (for "
+                          "example table_stats, describe_table, list_parameters or top_sql), and give the fixes with propose_sql, "
+                          "saying what each one risks.\n\n%2")
+        .arg(m_ranSchema.isEmpty() ? m_schema : m_ranSchema, AiDiagnostics::formatHealthCheck(results(), 15, 20000));
 }
 
 QList<QPair<QString, QCborMap>> HealthCheckTab::selectedItems() const

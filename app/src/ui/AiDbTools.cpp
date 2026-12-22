@@ -1,5 +1,6 @@
 #include "AiDbTools.h"
 
+#include "AiDiagnostics.h"
 #include "MetadataService.h"
 #include "QuerySession.h"
 #include "ai/AiSettings.h"
@@ -107,7 +108,7 @@ AiDbTools::~AiDbTools() = default;
 QJsonArray AiDbTools::definitions()
 {
     const QJsonObject schema = stringProperty(QStringLiteral("Schema name (database on MySQL/MariaDB). Omit for the current schema."));
-    return QJsonArray{
+    QJsonArray tools{
         tool(QStringLiteral("list_schemas"),
              QStringLiteral("List the schemas (databases on MySQL/MariaDB) of this connection and which one is current. "
                             "Call this when you don't know which schema holds the tables the user means."),
@@ -155,6 +156,11 @@ QJsonArray AiDbTools::definitions()
              QStringLiteral("Estimated execution plan of one statement; the statement is not executed. Call this when the user "
                             "asks why a query is slow or how to tune it, and to check an index is used."),
              QJsonObject{{QStringLiteral("sql"), stringProperty(QStringLiteral("One SQL statement"))}}, {QStringLiteral("sql")}),
+    };
+    // 진단 도구 (점검·세션·락·Top SQL·계획·통계·파라미터·공간·작업)
+    for (const QJsonValue &definition : AiDiagnostics::definitions())
+        tools.append(definition);
+    tools.append(
         tool(QStringLiteral("propose_sql"),
              QStringLiteral("Show SQL to the user with an 'Open in query tab' button, without running it. Use this for every "
                             "statement that changes data or structure (INSERT, UPDATE, DELETE, MERGE, CREATE, ALTER, DROP ...) "
@@ -162,8 +168,8 @@ QJsonArray AiDbTools::definitions()
              QJsonObject{{QStringLiteral("sql"), stringProperty(QStringLiteral("The SQL script"))},
                          {QStringLiteral("title"), stringProperty(QStringLiteral("A short title for the query tab"))},
                          {QStringLiteral("explanation"), stringProperty(QStringLiteral("What it does and what to check before running it"))}},
-             {QStringLiteral("sql"), QStringLiteral("title")}),
-    };
+             {QStringLiteral("sql"), QStringLiteral("title")}));
+    return tools;
 }
 
 QString AiDbTools::explainProblem(const QString &sql, SqlDialect dialect)
@@ -392,6 +398,8 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
         runQuery(input, std::move(done));
     } else if (name == u"explain_query") {
         explain(input, std::move(done));
+    } else if (AiDiagnostics::handles(name)) {
+        diagnose(name, input, std::move(done));
     } else if (name == u"propose_sql") {
         const QString sql = input.value(QStringLiteral("sql")).toString().trimmed();
         if (sql.isEmpty())
@@ -463,16 +471,8 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
         sql.chop(1);
     if (const QString problem = readOnlyProblem(sql, dialect); !problem.isEmpty())
         return done(problem, true);
-    Context::QueryPolicy policy;
-    bool askBeforeQuery = false;
-    if (m_context.policy) {
-        policy = m_context.policy();
-    } else {
-        const AiSettings settings = AiSettings::load();
-        policy.maxRows = settings.maxRows;
-        policy.sendRows = settings.sendRows;
-        askBeforeQuery = settings.askBeforeQuery;
-    }
+    const Context::QueryPolicy policy = queryPolicy();
+    const bool askBeforeQuery = !m_context.policy && AiSettings::load().askBeforeQuery;
     const int maxRows = qBound(1, input.value(QStringLiteral("max_rows")).toInt(policy.maxRows), policy.maxRows);
 
     if (m_context.approve) {
@@ -536,6 +536,41 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
         });
     };
     withSchemaSession(execute, [done](const QString &error) { done(error, true); });
+}
+
+AiDbTools::Context::QueryPolicy AiDbTools::queryPolicy() const
+{
+    if (m_context.policy)
+        return m_context.policy();
+    const AiSettings settings = AiSettings::load();
+    Context::QueryPolicy policy;
+    policy.maxRows = settings.maxRows;
+    policy.sendRows = settings.sendRows;
+    return policy;
+}
+
+void AiDbTools::diagnose(const QString &name, const QJsonObject &input, AiAgent::ToolDone done)
+{
+    // 시스템 뷰를 읽는 엔진 메서드라 run_query처럼 묻지 않는다 (탐색기·모니터와 같은 읽기)
+    const DbType type = m_context.profile ? m_context.profile().type : DbType::PostgreSQL;
+    const QString current = m_context.currentSchema ? m_context.currentSchema() : QString();
+    AiDiagnostics::Request request;
+    if (const QString problem = AiDiagnostics::request(name, input, type, current, &request); !problem.isEmpty())
+        return done(problem, true);
+    QJsonObject resolved = input; // 글에 쓸 스키마
+    if (resolved.value(QStringLiteral("schema")).toString().trimmed().isEmpty() && request.params.contains(QStringLiteral("schema")))
+        resolved.insert(QStringLiteral("schema"), request.params.value(QStringLiteral("schema")).toString());
+    const bool mask = !queryPolicy().sendRows;
+    QPointer<AiDbTools> self(this);
+    withSchemaSession([self, name, resolved, request, mask, done, type] {
+        if (!self)
+            return;
+        self->m_session->call(request.method, request.params, [name, resolved, mask, done, type](const QCborMap &result, const EngineError &error) {
+            if (error.isError())
+                return done(AiDiagnostics::errorText(type, error.message), true);
+            done(AiDiagnostics::format(name, resolved, result, type, mask), false);
+        });
+    }, [done](const QString &error) { done(error, true); });
 }
 
 void AiDbTools::explain(const QJsonObject &input, AiAgent::ToolDone done)

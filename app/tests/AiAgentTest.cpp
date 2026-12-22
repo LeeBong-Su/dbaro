@@ -4,6 +4,8 @@
 #include "ai/ClaudeClient.h"
 #include "cli/McpServer.h"
 #include "ui/AiDbTools.h"
+#include "ui/AiDiagnostics.h"
+#include "ui/HealthCheckTab.h"
 #include "ui/ClaudeCodeLauncher.h"
 
 #include <QDir>
@@ -577,6 +579,195 @@ private slots:
 
     // ---- dbaro-cli mcp (MCP 서버). DB·엔진 없이 프로토콜과 막는 규칙만 본다
 
+    // 진단 도구: 입력 검사, 엔진 결과를 글로 줄이기, 값 가리기 (DB 없이 엔진 결과 모양으로)
+    void diagnostics()
+    {
+        using namespace AiDiagnostics;
+        QSet<QString> names;
+        for (const QJsonValue &tool : AiDbTools::definitions()) {
+            const QString name = tool.toObject().value("name").toString();
+            QVERIFY2(!names.contains(name), qPrintable(name));
+            names.insert(name);
+        }
+        for (const QJsonValue &tool : definitions())
+            QVERIFY(handles(tool.toObject().value("name").toString()) && names.contains(tool.toObject().value("name").toString()));
+        QVERIFY(!handles(QStringLiteral("run_query")));
+
+        // 값 가리기: '' 는 따옴표 하나, 닫히지 않은 값도
+        QCOMPARE(maskLiterals("SELECT * FROM emp WHERE name = 'O''Brien' AND id = 7"), QStringLiteral("SELECT * FROM emp WHERE name = '?' AND id = 7"));
+        QCOMPARE(maskLiterals("WHERE a = '' OR b = 'x"), QStringLiteral("WHERE a = '?' OR b = '?'"));
+        QCOMPARE(storedName("emp", DbType::Oracle), QStringLiteral("EMP"));
+        QCOMPARE(storedName("EMP", DbType::PostgreSQL), QStringLiteral("emp"));
+        QCOMPARE(storedName("MyTable", DbType::PostgreSQL), QStringLiteral("MyTable"));
+        QCOMPARE(storedName("\"lower\"", DbType::Oracle), QStringLiteral("lower"));
+        QCOMPARE(storedName("emp", DbType::MySQL), QStringLiteral("emp"));
+
+        // 요청: 스키마는 DB 규칙대로, 점검 이름·정렬 기준 검사, 문장 하나만 EXPLAIN
+        Request req;
+        QVERIFY(AiDiagnostics::request(QStringLiteral("health_check"), QJsonObject{{"schema", "hr"}}, DbType::Oracle, "DBARO", &req).isEmpty());
+        QCOMPARE(req.method, QStringLiteral("healthCheck"));
+        QCOMPARE(req.params.value(QStringLiteral("schema")).toString(), QStringLiteral("HR"));
+        QStringList checks;
+        for (const QCborValue &v : req.params.value(QStringLiteral("checks")).toArray())
+            checks << v.toString();
+        QCOMPARE(checks, HealthCheckTab::checksFor(DbType::Oracle));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("health_check"), QJsonObject{{"checks", QJsonArray{"nope"}}}, DbType::Oracle, "DBARO", &req).contains("Unknown check"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("health_check"), {}, DbType::Oracle, QString(), &req).contains("Which schema"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("top_sql"), QJsonObject{{"order_by", "fast"}}, DbType::Oracle, "X", &req).contains("order_by"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("top_sql"), QJsonObject{{"limit", 500}, {"contains", "emp"}}, DbType::PostgreSQL, "public", &req).isEmpty());
+        QCOMPARE(req.params.value(QStringLiteral("limit")).toInteger(), 50);
+        QCOMPARE(req.params.value(QStringLiteral("orderBy")).toString(), QStringLiteral("elapsed"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("top_sql"), QJsonObject{{"sql_id", "abc"}}, DbType::MySQL, "db", &req).contains("Oracle"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), {}, DbType::Oracle, "X", &req).contains("sql_id"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), QJsonObject{{"sql", "SELECT 1; DROP TABLE emp"}}, DbType::PostgreSQL, "public", &req).contains("one statement"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), QJsonObject{{"sql", "SELECT * FROM t WHERE id = ?"}}, DbType::MySQL, "shop", &req).contains("placeholders"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), QJsonObject{{"sql", "SELECT * FROM t WHERE id = $1"}}, DbType::PostgreSQL, "public", &req).isEmpty());
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), QJsonObject{{"sql", "SELECT '?' FROM t /* ? */ WHERE id = 7 -- ?"}}, DbType::MySQL, "shop", &req).isEmpty());
+        QVERIFY(AiDiagnostics::request(QStringLiteral("sql_plan"), QJsonObject{{"sql", "SELECT * FROM t WHERE id = 7;"}}, DbType::MySQL, "shop", &req).isEmpty());
+        QCOMPARE(req.params.value(QStringLiteral("sql")).toString(), QStringLiteral("SELECT * FROM t WHERE id = 7"));
+        QCOMPARE(req.params.value(QStringLiteral("schema")).toString(), QStringLiteral("shop"));
+        QVERIFY(AiDiagnostics::request(QStringLiteral("table_stats"), QJsonObject{{"table", "emp"}}, DbType::Oracle, "HR", &req).isEmpty());
+        QCOMPARE(req.method, QStringLiteral("statsDetails"));
+        QCOMPARE(req.params.value(QStringLiteral("table")).toString(), QStringLiteral("EMP"));
+
+        // 세션: 막힌 것·실행 중인 것 먼저, 쉬는 세션은 빼고, 값은 가린다
+        auto session = [](const QString &id, bool active, int seconds, const QString &sql, const QCborArray &blockedBy = {}) {
+            QCborMap s;
+            s.insert(QStringLiteral("id"), id);
+            s.insert(QStringLiteral("user"), QStringLiteral("APP"));
+            s.insert(QStringLiteral("active"), active);
+            s.insert(QStringLiteral("seconds"), seconds);
+            s.insert(QStringLiteral("sql"), sql);
+            if (!blockedBy.isEmpty())
+                s.insert(QStringLiteral("blockedBy"), blockedBy);
+            return s;
+        };
+        QCborMap me = session("1", true, 0, "SELECT me");
+        me.insert(QStringLiteral("self"), true);
+        QCborMap sessions;
+        sessions.insert(QStringLiteral("sessions"),
+                        QCborArray{session("10", false, 900, "SELECT idle"), session("11", true, 5, "UPDATE emp SET name = 'Kim'"),
+                                   session("12", true, 120, "SELECT slow"), session("13", true, 30, "UPDATE emp SET sal = 1", QCborArray{"11"}), me});
+        QString text = format(QStringLiteral("list_sessions"), {}, sessions, DbType::Oracle, true);
+        QVERIFY2(text.startsWith("4 user session(s): 3 active, 1 blocked."), qPrintable(text));
+        QVERIFY(!text.contains("SELECT idle") && !text.contains("SELECT me"));
+        QVERIFY2(text.indexOf("id 13") < text.indexOf("id 12") && text.indexOf("id 12") < text.indexOf("id 11"), qPrintable(text));
+        QVERIFY(text.contains("BLOCKED BY 11"));
+        QVERIFY2(text.contains("SET name = '?'") && !text.contains("Kim"), qPrintable(text));
+        QVERIFY(format(QStringLiteral("list_sessions"), {}, sessions, DbType::Oracle, false).contains("'Kim'"));
+        QVERIFY(format(QStringLiteral("list_sessions"), QJsonObject{{"active_only", false}}, sessions, DbType::Oracle, false).contains("SELECT idle"));
+        QVERIFY(!format(QStringLiteral("list_sessions"), QJsonObject{{"filter", "slow"}}, sessions, DbType::Oracle, false).contains("UPDATE"));
+
+        // Top SQL: 몫·시간·읽기, 통계가 꺼져 있으면 켜는 법
+        QCborMap statement;
+        statement.insert(QStringLiteral("sqlId"), QStringLiteral("8f3k2"));
+        statement.insert(QStringLiteral("share"), 0.42);
+        statement.insert(QStringLiteral("executions"), 12345);
+        statement.insert(QStringLiteral("elapsedMs"), 98765.0);
+        statement.insert(QStringLiteral("avgElapsedMs"), 8.0);
+        statement.insert(QStringLiteral("logicalReads"), 2500000);
+        statement.insert(QStringLiteral("sql"), QStringLiteral("SELECT * FROM orders WHERE status = 'NEW'"));
+        QCborMap top;
+        top.insert(QStringLiteral("statements"), QCborArray{statement});
+        top.insert(QStringLiteral("orderBy"), QStringLiteral("elapsed"));
+        text = format(QStringLiteral("top_sql"), {}, top, DbType::Oracle, false);
+        QVERIFY2(text.contains("1. sql_id 8f3k2 | 42.0% of total | execs 12.3K | total 1.6 min | avg 8.00 ms"), qPrintable(text));
+        QVERIFY(text.contains("logical reads 2.5M") && text.contains("status = 'NEW'"));
+        QVERIFY(format(QStringLiteral("top_sql"), {}, top, DbType::PostgreSQL, false).contains("1. id 8f3k2 |"));
+        QCborMap off;
+        off.insert(QStringLiteral("available"), false);
+        off.insert(QStringLiteral("setupSql"), QStringLiteral("CREATE EXTENSION pg_stat_statements;"));
+        text = format(QStringLiteral("top_sql"), {}, off, DbType::Oracle, false);
+        QVERIFY(text.contains("not available") && text.contains("CREATE EXTENSION") && text.contains("propose_sql"));
+
+        // 계획: 값을 보내지 않으면 Peeked Binds 값과 조건의 문자열을 가린다
+        QCborMap plan;
+        plan.insert(QStringLiteral("found"), true);
+        plan.insert(QStringLiteral("text"), QStringLiteral("| 1 | TABLE ACCESS FULL| ORDERS |\n\nPeeked Binds (identified by position):\n"
+                                                         "--------------------------------------\n\n   1 - :B1 (NUMBER): 4711\n"
+                                                         "   2 - :B2 (VARCHAR2(30), CSID=873): 'secret'\n\nPredicate Information:\n"
+                                                         "   1 - filter(\"NAME\"='Lee')"));
+        text = format(QStringLiteral("sql_plan"), QJsonObject{{"sql_id", "8f3k2"}}, plan, DbType::Oracle, true);
+        QVERIFY2(!text.contains("4711") && !text.contains("secret") && !text.contains("Lee"), qPrintable(text));
+        QVERIFY2(text.contains(":B1 (NUMBER): ?") && text.contains("filter(\"NAME\"='?')"), qPrintable(text));
+        QVERIFY(format(QStringLiteral("sql_plan"), QJsonObject{{"sql_id", "8f3k2"}}, plan, DbType::Oracle, false).contains("4711"));
+        // 표의 채움 공백과 긴 구분선은 줄인다 (단계 들여쓰기는 그대로)
+        plan.insert(QStringLiteral("text"), QStringLiteral("----------------------------------------\n"
+                                                         "|   1 |  SORT ORDER BY        |        |     1 |\n"));
+        QCOMPARE(format(QStringLiteral("sql_plan"), {}, plan, DbType::Oracle, false), QStringLiteral("----\n|   1 |  SORT ORDER BY | |     1 |"));
+        QCborMap missing;
+        missing.insert(QStringLiteral("found"), false);
+        QVERIFY(format(QStringLiteral("sql_plan"), QJsonObject{{"sql_id", "zz"}}, missing, DbType::Oracle, false).contains("no longer in the shared pool"));
+
+        // 점검: 점검마다 찾은 수, 맞지 않는 점검, 찾은 것과 고치는 문장
+        QCborMap item;
+        item.insert(QStringLiteral("severity"), QStringLiteral("warning"));
+        item.insert(QStringLiteral("schema"), QStringLiteral("HR"));
+        item.insert(QStringLiteral("object"), QStringLiteral("EMP"));
+        item.insert(QStringLiteral("name"), QStringLiteral("EMP_DEPT_FK"));
+        item.insert(QStringLiteral("columns"), QCborArray{"DEPTNO"});
+        item.insert(QStringLiteral("fix"), QStringLiteral("CREATE INDEX emp_deptno_ix ON HR.EMP (DEPTNO);"));
+        QCborMap fk;
+        fk.insert(QStringLiteral("id"), QStringLiteral("fk_without_index"));
+        fk.insert(QStringLiteral("applicable"), true);
+        fk.insert(QStringLiteral("items"), QCborArray{item});
+        QCborMap none;
+        none.insert(QStringLiteral("id"), QStringLiteral("dead_rows"));
+        none.insert(QStringLiteral("applicable"), false);
+        none.insert(QStringLiteral("notes"), QCborArray{"PostgreSQL only"});
+        QCborMap failed;
+        failed.insert(QStringLiteral("id"), QStringLiteral("backups"));
+        failed.insert(QStringLiteral("applicable"), true);
+        failed.insert(QStringLiteral("error"), QStringLiteral("ORA-00942: table or view does not exist"));
+        text = formatHealthCheck(QCborArray{fk, none, failed}, 10, 100000);
+        QVERIFY2(text.startsWith("1 finding(s) in 3 check(s):"), qPrintable(text));
+        QVERIFY(text.contains("fk_without_index") && text.contains("1 found (1 warning)"));
+        QVERIFY(text.contains("dead_rows") && text.contains("not applicable (PostgreSQL only)"));
+        QVERIFY(text.contains("backups") && text.contains("FAILED: ORA-00942"));
+        QVERIFY(text.contains("[warning] HR.EMP EMP_DEPT_FK") && text.contains("fix: CREATE INDEX emp_deptno_ix ON HR.EMP (DEPTNO);"));
+        QVERIFY(formatHealthCheck(QCborArray{fk, none, failed}, 10, 50).endsWith("(cut off)"));
+
+        // 파라미터: 거르기, 기본값이 아닌 것만
+        auto parameter = [](const QString &name, const QString &value, bool isDefault) {
+            QCborMap p;
+            p.insert(QStringLiteral("name"), name);
+            p.insert(QStringLiteral("value"), value);
+            p.insert(QStringLiteral("isDefault"), isDefault);
+            p.insert(QStringLiteral("defaultValue"), QStringLiteral("128MB"));
+            p.insert(QStringLiteral("changeable"), QStringLiteral("restart"));
+            return p;
+        };
+        QCborMap parameters;
+        parameters.insert(QStringLiteral("parameters"), QCborArray{parameter("shared_buffers", "4GB", false), parameter("work_mem", "4MB", true)});
+        text = format(QStringLiteral("list_parameters"), QJsonObject{{"non_default_only", true}}, parameters, DbType::Oracle, false);
+        QVERIFY2(text.contains("- shared_buffers = 4GB (default 128MB, change: restart)") && !text.contains("work_mem"), qPrintable(text));
+        QVERIFY(format(QStringLiteral("list_parameters"), QJsonObject{{"filter", "work"}}, parameters, DbType::Oracle, false).contains("work_mem = 4MB (default"));
+
+        // 못 읽은 잠금 대기는 0건이라 하지 않는다. DB 공간은 읽기 쉬운 이름으로
+        QCborMap locks, lockErrors;
+        lockErrors.insert(QStringLiteral("waits"), QStringLiteral("SELECT command denied"));
+        locks.insert(QStringLiteral("errors"), lockErrors);
+        text = format(QStringLiteral("lock_waits"), {}, locks, DbType::MySQL, false);
+        QVERIFY2(text.contains("not known") && !text.contains("0 lock wait") && text.contains("Could not read: waits: SELECT command denied"), qPrintable(text));
+        QCborMap space, shop, other;
+        shop.insert(QStringLiteral("name"), QStringLiteral("shop"));
+        shop.insert(QStringLiteral("bytes"), 1048576);
+        shop.insert(QStringLiteral("usedBytes"), 524288);
+        shop.insert(QStringLiteral("current"), true);
+        other.insert(QStringLiteral("name"), QStringLiteral("other"));
+        other.insert(QStringLiteral("bytes"), 2048);
+        other.insert(QStringLiteral("current"), false);
+        space.insert(QStringLiteral("databases"), QCborArray{shop, other});
+        text = format(QStringLiteral("space_usage"), {}, space, DbType::MySQL, false);
+        QVERIFY2(text.contains("- shop | 1.0 MB | used 512.0 KB | current\n- other | 2.0 KB"), qPrintable(text));
+        QVERIFY2(!text.contains("false") && !text.contains("Bytes"), qPrintable(text));
+
+        // 권한이 모자라면 필요한 권한을 덧붙인다
+        QVERIFY(errorText(DbType::PostgreSQL, "permission denied for view pg_stat_statements").contains("pg_monitor"));
+        QVERIFY(errorText(DbType::Oracle, "ORA-00942: table or view does not exist").contains("SELECT_CATALOG_ROLE"));
+        QCOMPARE(errorText(DbType::MySQL, "Unknown column 'x'"), QStringLiteral("Unknown column 'x'"));
+    }
+
     void mcpProtocol()
     {
         McpHarness mcp;
@@ -611,13 +802,21 @@ private slots:
             names << tool.toObject().value("name").toString();
         // PostgreSQL 연결이 있어서 list_databases와 database 인자가 있다
         QCOMPARE(names, (QStringList{"list_connections", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
-                                     "search_source", "run_query", "explain_query", "open_in_dbaro"}));
+                                     "search_source", "run_query", "explain_query", "health_check", "list_sessions", "lock_waits",
+                                     "top_sql", "sql_plan", "table_stats", "list_parameters", "space_usage", "list_jobs",
+                                     "open_in_dbaro"}));
         const QJsonObject runQuery = tools.at(7).toObject();
         const QJsonObject input = runQuery.value("inputSchema").toObject();
         QVERIFY(input.value("properties").toObject().contains("connection"));
         QVERIFY(input.value("properties").toObject().contains("schema"));
         QVERIFY(input.value("properties").toObject().contains("database"));
-        QVERIFY(tools.at(9).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        QVERIFY(tools.at(18).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        // 진단 도구도 연결을 받고, 설명의 propose_sql은 open_in_dbaro로
+        const QJsonObject healthCheck = tools.at(9).toObject();
+        QVERIFY(healthCheck.value("inputSchema").toObject().value("properties").toObject().contains("connection"));
+        QVERIFY(healthCheck.value("description").toString().contains("open_in_dbaro"));
+        QVERIFY(!healthCheck.value("description").toString().contains("propose_sql"));
+        QVERIFY2(init.value("result").toObject().value("instructions").toString().contains("top_sql"), qPrintable(init.value("result").toObject().value("instructions").toString()));
         QVERIFY(init.value("result").toObject().value("instructions").toString().contains("list_databases"));
         QVERIFY(input.value("required").toArray().contains(QJsonValue("connection"))); // 연결이 둘이라 꼭 정한다
         QCOMPARE(runQuery.value("annotations").toObject().value("readOnlyHint").toBool(), true);

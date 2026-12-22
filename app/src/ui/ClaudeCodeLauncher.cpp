@@ -85,6 +85,8 @@ QString contextPrompt(const Context &context, const QString &folder)
                  .arg(p.name);
     lines << QStringLiteral("- Look before you write SQL: list_tables, describe_table and get_ddl give the real names, keys and "
                             "comments (comments are often in Korean). run_query and explain_query are read-only.");
+    lines << QStringLiteral("- When the database is slow or something seems wrong, look first: list_sessions, lock_waits, top_sql, "
+                            "sql_plan, table_stats, list_parameters, space_usage, list_jobs and health_check (all read-only).");
     lines << QStringLiteral("- For SQL that changes data or structure, or a finished query the user should keep, call open_in_dbaro: "
                             "it opens in a new DBaro query tab, where the user reviews and runs it.");
     const QString scripts = ScriptFolders::folder(p.type);

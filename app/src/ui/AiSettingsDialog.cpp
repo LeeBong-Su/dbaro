@@ -66,6 +66,8 @@ AiSettingsDialog::AiSettingsDialog(QWidget *parent)
 
     m_sendRows = new QCheckBox(tr("Send query results to the AI (otherwise only column names and row counts)"), this);
     m_sendRows->setChecked(settings.sendRows);
+    m_sendRows->setToolTip(tr("When off, values in the SQL of other sessions and in shared plans (string literals, bind values) "
+                              "are hidden from the AI too."));
     m_maxRows = new QSpinBox(this);
     m_maxRows->setRange(1, 1000);
     m_maxRows->setValue(settings.maxRows);

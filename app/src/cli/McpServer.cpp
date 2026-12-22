@@ -205,6 +205,9 @@ QString McpServer::instructions() const
         "(comments are often in Korean and explain what columns mean).\n"
         "- run_query runs ONE read-only statement in a read-only session and returns a limited number of rows. "
         "Keep it light on big tables. explain_query shows the estimated plan without running the statement.\n"
+        "- To find out why a database is slow or what is wrong with it: list_sessions and lock_waits (now), top_sql (heaviest "
+        "statements) and sql_plan (the plan a statement really uses), table_stats, list_parameters, space_usage, list_jobs, and "
+        "health_check (what to fix in a schema, with fix SQL). They only read system views.\n"
         "- Never try to change data or structure with these tools. For INSERT, UPDATE, DELETE, DDL or a finished query "
         "the user should keep, call open_in_dbaro: it opens the SQL in a new DBaro query tab, where the user reviews and runs it.")
            + (hasDatabases() ? QStringLiteral("\n- PostgreSQL: a connection opens one database. list_databases shows the others on the "

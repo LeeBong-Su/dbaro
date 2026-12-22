@@ -314,6 +314,11 @@ QString AiPanel::systemPrompt() const
         "- Never try to change data or structure. For INSERT, UPDATE, DELETE, MERGE, DDL or anything the user should run "
         "and keep, call propose_sql: the user sees it with a button to open it in a query tab.\n"
         "- For slow queries, use explain_query and the table's indexes before suggesting changes.\n"
+        "- When the database itself is slow or something seems wrong, look before you answer: list_sessions and lock_waits "
+        "show what is happening now, top_sql what has been heaviest, sql_plan the plan a statement really uses, table_stats "
+        "the optimizer statistics, list_parameters the settings, space_usage the storage and list_jobs the scheduled jobs. "
+        "health_check finds what to fix in a schema. These tools only read. Give fixes with propose_sql and say what each "
+        "risks (locks, long runs on big tables, a restart).\n"
         "- Write SQL for %1 (its dialect and functions). Show SQL in ```sql code blocks.\n"
         "- Answer in the language the user writes in. Be brief: lead with the answer, then the SQL.")
                          .arg(dialectName(profile.type),
@@ -341,7 +346,9 @@ bool AiPanel::ensureReady()
                "• the database type and version, and the connection name\n"
                "• table, column and index definitions and comments it reads\n"
                "• the editor's SQL and error messages when you include them\n"
-               "• results of the read-only queries it runs (up to %2 rows each)%3\n\n"
+               "• results of the read-only queries it runs (up to %2 rows each)%3\n"
+               "• database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, "
+               "optimizer statistics, parameters, storage and jobs\n\n"
                "Do not use it on data you are not allowed to share. Continue?")
                 .arg(settings.baseUrl, QString::number(settings.maxRows),
                      settings.sendRows ? QString() : tr(" - turned off in Settings: only column names and row counts")),

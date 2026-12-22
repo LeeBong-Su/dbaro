@@ -84,9 +84,14 @@ signals:
     // Oracle·Tibero Top SQL: 한 SQL_ID의 공유 풀 계획들을 견준다. statement는 Top SQL 한 줄(sqlId, sql, schema ...),
     // plans는 monitorSqlPlan의 plans 중 단계(nodes)가 있는 것 (둘 이상)
     void comparePlansRequested(const QCborMap &statement, const QCborArray &plans);
+    // AI 도우미에게 묻는다 (세션이 무엇을 하는지, Top SQL 한 문장 튜닝). 창이 도우미를 열어 보낸다
+    void askAiRequested(const QString &question);
 
 protected:
     void showEvent(QShowEvent *event) override;
+
+private:
+    QString aiSummary(const QCborMap &row) const; // AI에게 보낼 세션·문장 요약
 
 private:
     QWidget *buildSessionsPage();

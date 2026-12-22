@@ -23,6 +23,8 @@ class QWidget;
 // - run_query: 문장 하나, 읽기 전용(SELECT·WITH·SHOW·DESCRIBE·EXPLAIN)만. 자기 세션(읽기 전용 연결, 자동 커밋)에서
 //   최대 maxRows행. 운영 DB이거나 설정에서 켜면 실행 전에 사용자에게 묻는다. 결과 값을 보내지 않게 설정할 수 있다
 // - explain_query: 예상 실행 계획 (문장은 실행하지 않는다)
+// - 진단 도구 (AiDiagnostics): health_check, list_sessions, lock_waits, top_sql, sql_plan, table_stats, list_parameters,
+//   space_usage, list_jobs. 시스템 뷰를 읽는 엔진 메서드를 자기 세션에서 부른다. 결과 값을 보내지 않으면 SQL 안의 값을 가린다
 // - propose_sql: 실행하지 않고 사용자에게 보여 준다 (쿼리 탭에서 열기). 데이터·구조를 바꾸는 SQL은 이것으로만
 class AiDbTools : public QObject
 {
@@ -74,6 +76,8 @@ private:
     void withSchemaSession(std::function<void()> work, std::function<void(const QString &)> fail); // 지금 스키마로 맞춘 뒤
     void runQuery(const QJsonObject &input, AiAgent::ToolDone done);
     void explain(const QJsonObject &input, AiAgent::ToolDone done);
+    void diagnose(const QString &name, const QJsonObject &input, AiAgent::ToolDone done);
+    Context::QueryPolicy queryPolicy() const;
     QString schemaOr(const QJsonObject &input) const;
 
     Context m_context;

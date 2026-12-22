@@ -53,6 +53,7 @@ public:
     void openFixScript(bool selectedOnly);
     void openAllFixes();
     bool saveReport(const QString &path); // 확장자가 .md면 Markdown, 아니면 HTML
+    QString aiQuestion() const;           // AI 도우미에게 보낼 질문 (결과와 고치는 문장을 줄여 넣는다)
     void activateItem(int row);           // 찾은 것을 연다 (openRequested)
 
     bool isRunning() const { return !m_pending.isEmpty() || m_current >= 0; }
@@ -70,6 +71,7 @@ signals:
     void openSqlRequested(const QString &sql, const QString &title);
     // 찾은 것을 여는 곳은 창이 고른다 (소스·작업·파라미터·통계·모니터·테이블 정보)
     void openRequested(const QString &check, const QCborMap &item);
+    void askAiRequested(const QString &question); // AI 도우미에게 묻는다 (창이 도우미를 열어 보낸다)
 
 private:
     void loadSchemas();
@@ -98,6 +100,7 @@ private:
     QPushButton *m_run = nullptr;
     QPushButton *m_cancel = nullptr;
     QPushButton *m_save = nullptr;
+    QPushButton *m_askAi = nullptr;
     QLabel *m_summary = nullptr;
     QTableWidget *m_checks = nullptr;
     QLabel *m_title = nullptr;
