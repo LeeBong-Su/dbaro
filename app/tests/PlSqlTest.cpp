@@ -37,6 +37,7 @@
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTest>
+#include <QToolButton>
 #include <QTreeView>
 
 class PlSqlTest : public QObject
@@ -229,6 +230,45 @@ private slots:
         QCOMPARE(compiled.at(1).at(3).toBool(), true);
         QVERIFY(tab.editor()->compileMarks().isEmpty());
         QVERIFY(!panel->hasCompileErrors());
+        tab.session()->disconnectFromServer();
+    }
+
+    // 실패한 줄 끝의 Fix with AI: AI를 쓸 수 있을 때만, 누르면 실패한 문장을 고르고 오류를 넘긴다. 글을 고치면 사라진다
+    void queryTabFixWithAi()
+    {
+        if (!ready())
+            return;
+        QueryTab tab(&m_engine);
+        tab.setAttribute(Qt::WA_DontShowOnScreen);
+        tab.resize(1200, 800);
+        tab.setDialect(SqlDialect::Oracle);
+        tab.show();
+        QVERIFY(connectTab(tab, m_spec, m_profile.id));
+        const QString sql = QStringLiteral("SELECT 1 FROM dual;\nSELECT dbaro_no_such_col FROM dual;\n");
+        QVERIFY(runAll(tab, sql));
+        QVERIFY(!tab.lastError().isEmpty());
+        QVERIFY(!tab.aiFixButton()->isVisible()); // AI를 쓸 수 없다
+
+        tab.setAiFixAvailable([] { return true; });
+        QSignalSpy fix(&tab, &QueryTab::aiFixRequested);
+        QVERIFY(runAll(tab, sql));
+        QTRY_VERIFY(tab.aiFixButton()->isVisible());
+        // 오류가 난 둘째 줄 끝
+        QTextCursor line(tab.editor()->document()->findBlockByNumber(1));
+        line.movePosition(QTextCursor::EndOfBlock);
+        const QRect rect = tab.editor()->cursorRect(line);
+        QVERIFY(qAbs(tab.aiFixButton()->geometry().center().y() - rect.center().y()) <= 2);
+        QVERIFY(tab.aiFixButton()->x() > rect.right());
+        tab.aiFixButton()->click();
+        QCOMPARE(fix.count(), 1);
+        QVERIFY2(fix.first().first().toString().contains(QStringLiteral("ORA-00904")), qPrintable(fix.first().first().toString()));
+        QCOMPARE(tab.editor()->textCursor().selectedText(), QStringLiteral("SELECT dbaro_no_such_col FROM dual"));
+        QVERIFY(!tab.aiFixButton()->isVisible());
+
+        QVERIFY(runAll(tab, sql));
+        QTRY_VERIFY(tab.aiFixButton()->isVisible());
+        tab.editor()->insertPlainText(QStringLiteral(" "));
+        QVERIFY(!tab.aiFixButton()->isVisible());
         tab.session()->disconnectFromServer();
     }
 

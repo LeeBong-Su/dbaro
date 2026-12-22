@@ -5,14 +5,22 @@
 #include "cli/McpServer.h"
 #include "ui/AiDbTools.h"
 #include "ui/AiDiagnostics.h"
+#include "ui/AiEditBox.h"
+#include "ui/SqlEditor.h"
+#include "ui/Theme.h"
 #include "ui/HealthCheckTab.h"
 #include "ui/ClaudeCodeLauncher.h"
 
+#include <QAction>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPointer>
 #include <QTemporaryDir>
 #include <QTcpServer>
+#include <QTextBlock>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QtTest>
@@ -892,6 +900,293 @@ private slots:
     }
 
     // Open Claude Code: 새 터미널의 claude에 넘기는 맥락과 인자 (실제로 띄우지는 않는다)
+    // 에디터 안 AI (Ctrl+K): 요청 글과 답 읽기
+    void aiEditPrompts()
+    {
+        QStringList names;
+        for (const QJsonValue &tool : AiEditBox::toolDefinitions())
+            names << tool.toObject().value("name").toString();
+        QCOMPARE(names, (QStringList{"list_schemas", "list_tables", "describe_table", "get_ddl", "search_source"})); // 구조 읽기만
+        const QJsonObject schema = AiEditBox::outputSchema();
+        QCOMPARE(schema.value("additionalProperties").toBool(true), false);
+        QCOMPARE(schema.value("required").toArray().size(), 2);
+
+        AiEditBox::Setup setup;
+        setup.type = DbType::Oracle;
+        setup.schema = QStringLiteral("HR");
+        setup.server = QStringLiteral("Oracle Database 23ai Free\nVersion 23.5");
+        setup.production = true;
+        QString system = AiEditBox::systemPrompt(setup);
+        QVERIFY2(system.contains("The database is Oracle (Oracle Database 23ai Free)."), qPrintable(system));
+        QVERIFY(system.contains("current schema of the query tab is HR"));
+        QVERIFY(system.contains("a line with only /"));
+        QVERIFY(system.contains("PRODUCTION"));
+        setup.type = DbType::PostgreSQL;
+        setup.production = false;
+        setup.server.clear();
+        system = AiEditBox::systemPrompt(setup);
+        QVERIFY(!system.contains("PRODUCTION") && !system.contains("line with only /") && system.contains("PostgreSQL"));
+
+        // 고쳐 쓰기: 고른 글을 표시로 감싸 앞뒤 글과 함께
+        const QString text = QStringLiteral("SELECT 1 FROM dual;\nSELECT * FROM emp;\nSELECT 2 FROM dual;");
+        const int start = int(text.indexOf("SELECT * FROM emp"));
+        QString message = AiEditBox::firstMessage(QStringLiteral(" only clerks "), text, start, start + 17);
+        QVERIFY(message.startsWith("Instruction: only clerks\n"));
+        QVERIFY2(message.contains("<editor>\nSELECT 1 FROM dual;\n<<<SELECTION\nSELECT * FROM emp\nSELECTION>>>;\nSELECT 2 FROM dual;\n</editor>"),
+                 qPrintable(message));
+        // 넣기: 커서 표시
+        message = AiEditBox::firstMessage(QStringLiteral("count rows"), text, int(text.size()), int(text.size()));
+        QVERIFY(message.contains("SELECT 2 FROM dual;<<<CURSOR>>>\n</editor>"));
+        QVERIFY(message.contains("Write the text to insert at <<<CURSOR>>>"));
+        // 긴 글은 앞뒤를 줄 단위로 자른다
+        QString longText;
+        for (int i = 0; i < 2000; ++i)
+            longText += QStringLiteral("SELECT %1 FROM dual;\n").arg(i, 6, 10, QChar(u'0'));
+        const int middle = int(longText.indexOf("SELECT 001000"));
+        message = AiEditBox::firstMessage(QStringLiteral("x"), longText, middle, middle);
+        QVERIFY(message.contains("<editor part=\"around the edit\">\nSELECT "));
+        QVERIFY(message.contains("<<<CURSOR>>>SELECT 001000 FROM dual;"));
+        QVERIFY(message.size() < 14000);
+        QVERIFY(!message.contains("SELECT 000000"));
+        QVERIFY(AiEditBox::followUpMessage(QStringLiteral("use a join"), false).contains("replaces the same selection"));
+        QVERIFY(AiEditBox::followUpMessage(QStringLiteral("use a join"), true).contains("goes in at the cursor"));
+
+        // 답 읽기: JSON, 앞뒤에 글이 붙은 JSON, 코드 블록, 실수로 붙인 표시
+        QString sql, explanation;
+        QVERIFY(AiEditBox::parseAnswer(R"({"sql":"SELECT 1","explanation":" Simple. "})", &sql, &explanation).isEmpty());
+        QCOMPARE(sql, QStringLiteral("SELECT 1"));
+        QCOMPARE(explanation, QStringLiteral("Simple."));
+        QVERIFY(AiEditBox::parseAnswer(R"(Here: {"sql":"SELECT 2","explanation":""} done)", &sql, &explanation).isEmpty());
+        QCOMPARE(sql, QStringLiteral("SELECT 2"));
+        QVERIFY(AiEditBox::parseAnswer(QStringLiteral("Use this:\n```sql\nSELECT 3\nFROM t\n```\nIt counts."), &sql, &explanation).isEmpty());
+        QCOMPARE(sql, QStringLiteral("SELECT 3\nFROM t"));
+        QCOMPARE(explanation, QStringLiteral("Use this:\n\nIt counts."));
+        QVERIFY(AiEditBox::parseAnswer(R"({"sql":"```sql\nSELECT 4<<<CURSOR>>>\n```","explanation":"x"})", &sql, &explanation).isEmpty());
+        QCOMPARE(sql, QStringLiteral("SELECT 4"));
+        QVERIFY(!AiEditBox::parseAnswer(QStringLiteral("  "), &sql, &explanation).isEmpty());
+        QVERIFY(AiEditBox::parseAnswer(QStringLiteral("I cannot do that."), &sql, &explanation).contains("did not return SQL"));
+    }
+
+    // 에디터 안 AI: 지시 → 도구 → 미리 보기 → 다시 지시 → Ctrl+Enter로 받아들이기, 넣기, Esc, 잘못된 답
+    void aiEditFlow()
+    {
+        MockClaude mock;
+        mock.enqueueStream(Stream().tool(QStringLiteral("toolu_1"), QStringLiteral("describe_table"), {QStringLiteral("{\"table\":\"EMP\"}")})
+                               .end(QStringLiteral("tool_use")));
+        mock.enqueueStream(Stream()
+                               .text(QStringLiteral(R"({"sql":"SELECT empno, ename\nFROM emp\nWHERE job = 'CLERK'","explanation":"Only clerks."})"))
+                               .end(QStringLiteral("end_turn")));
+        mock.enqueueStream(
+            Stream()
+                .text(QStringLiteral(R"({"sql":"SELECT empno, ename\nFROM emp\nWHERE job = 'CLERK'\nORDER BY ename","explanation":"Sorted."})"))
+                .end(QStringLiteral("end_turn")));
+
+        QWidget window;
+        window.resize(900, 600);
+        auto *editor = new SqlEditor(&window);
+        editor->setGeometry(0, 0, 900, 600);
+        auto *run = new QAction(&window); // 창의 실행 단축키 (Ctrl+Enter)
+        run->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
+        window.addAction(run);
+        QSignalSpy ran(run, &QAction::triggered);
+        const QString before = QStringLiteral("SELECT 1 FROM dual;\nSELECT empno, ename\nFROM emp;\n");
+        editor->setPlainText(before);
+        const int start = int(before.indexOf("SELECT empno"));
+        QTextCursor cursor(editor->document());
+        cursor.setPosition(start);
+        cursor.setPosition(int(before.indexOf(u';', start)), QTextCursor::KeepAnchor);
+        editor->setTextCursor(cursor);
+        window.show();
+        window.activateWindow();
+        const bool active = QTest::qWaitForWindowActive(&window);
+
+        AiEditBox::Setup setup;
+        setup.type = DbType::Oracle;
+        setup.schema = QStringLiteral("HR");
+        setup.config = [&mock] { return configFor(mock); };
+        QStringList calls;
+        setup.tools = [&calls](const QString &name, const QJsonObject &input, AiAgent::ToolDone done) {
+            calls << name + u':' + input.value("table").toString();
+            done(QStringLiteral("EMPNO NUMBER\nENAME VARCHAR2(10)\nJOB VARCHAR2(9)"), false);
+        };
+        QPointer<AiEditBox> box = AiEditBox::open(editor, setup);
+        QVERIFY(box);
+        QCOMPARE(AiEditBox::open(editor, setup), box.data()); // 이미 떠 있으면 그 상자
+        QVERIFY(box->isVisible() && !box->isInsert());
+        QCOMPARE(box->original(), QStringLiteral("SELECT empno, ename\nFROM emp"));
+
+        QTest::keyClicks(box->promptEdit(), QStringLiteral("only clerks"));
+        QTest::keyClick(box->promptEdit(), Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+        QCOMPARE(calls, QStringList{QStringLiteral("describe_table:EMP")});
+        QCOMPARE(box->explanation(), QStringLiteral("Only clerks."));
+        QCOMPARE(editor->toPlainText(), before); // 받아들이기 전에는 그대로
+
+        // 요청: 구조화 출력, 구조 읽기 도구만, 고른 글을 표시로
+        const QJsonObject body = mock.requests.first().body;
+        QCOMPARE(body.value("output_config").toObject().value("format").toObject().value("type").toString(), QStringLiteral("json_schema"));
+        QCOMPARE(body.value("output_config").toObject().value("format").toObject().value("schema").toObject(), AiEditBox::outputSchema());
+        QCOMPARE(body.value("tools").toArray().size(), 5);
+        QVERIFY(body.value("system").toArray().first().toObject().value("text").toString().contains("The database is Oracle."));
+        const QString question = contentOf(body.value("messages").toArray(), 0).first().toObject().value("text").toString();
+        QVERIFY2(question.contains("Instruction: only clerks") && question.contains("<<<SELECTION\nSELECT empno, ename\nFROM emp\nSELECTION>>>;"),
+                 qPrintable(question));
+
+        // 미리 보기: 같은 두 줄과 넣은 한 줄(초록)
+        QCOMPARE(box->preview()->toPlainText(), QStringLiteral("SELECT empno, ename\nFROM emp\nWHERE job = 'CLERK'"));
+        QCOMPARE(box->preview()->extraSelections().size(), 1);
+        QCOMPARE(box->preview()->extraSelections().first().cursor.block().blockNumber(), 2);
+        QCOMPARE(box->preview()->extraSelections().first().format.background().color(), Theme::insertedRowColor());
+
+        // 다시 지시: 같은 대화로
+        QTest::keyClicks(box->promptEdit(), QStringLiteral("sort by name"));
+        QTest::keyClick(box->promptEdit(), Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(box->explanation(), QStringLiteral("Sorted."), 10000);
+        QCOMPARE(mock.requests.size(), 3);
+        const QJsonArray messages = mock.requests.at(2).body.value("messages").toArray();
+        QCOMPARE(messages.size(), 5); // 질문, 도구 호출, 도구 결과, 답, 다시 지시
+        QVERIFY(contentOf(messages, 4).first().toObject().value("text").toString().startsWith("Change your suggestion: sort by name"));
+
+        // Ctrl+Enter: 창의 실행이 아니라 받아들이기. 넣은 글을 고르고, 실행 취소 한 번에 되돌아간다
+        QTest::keyClick(box->promptEdit(), Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!box);
+        if (active)
+            QCOMPARE(ran.count(), 0);
+        else
+            qInfo("The window was not active: the Ctrl+Enter shortcut clash was not checked.");
+        const QString accepted = QStringLiteral("SELECT empno, ename\nFROM emp\nWHERE job = 'CLERK'\nORDER BY ename");
+        QCOMPARE(editor->toPlainText(), QStringLiteral("SELECT 1 FROM dual;\n") + accepted + QStringLiteral(";\n"));
+        QCOMPARE(editor->textCursor().selectedText().replace(QChar::ParagraphSeparator, u'\n'), accepted);
+        editor->undo();
+        QCOMPARE(editor->toPlainText(), before);
+
+        // 넣기: 고른 글이 없으면 커서 자리. Esc는 그대로 두고 닫는다
+        mock.enqueueStream(Stream().text(QStringLiteral(R"({"sql":"SELECT COUNT(*) FROM emp;","explanation":"Counts rows."})")).end(QStringLiteral("end_turn")));
+        mock.enqueueStream(Stream().text(QStringLiteral(R"({"sql":"SELECT COUNT(*) FROM emp;","explanation":"Counts rows."})")).end(QStringLiteral("end_turn")));
+        QTextCursor end(editor->document());
+        end.movePosition(QTextCursor::End);
+        editor->setTextCursor(end);
+        box = AiEditBox::open(editor, setup);
+        QVERIFY(box->isInsert());
+        box->ask(QStringLiteral("count employees"));
+        QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+        QCOMPARE(box->preview()->extraSelections().size(), 1);
+        QVERIFY(mock.requests.last().body.value("messages").toArray().first().toObject().value("content").toArray().first().toObject()
+                    .value("text").toString().contains("FROM emp;\n<<<CURSOR>>>\n</editor>"));
+        QTest::keyClick(box->promptEdit(), Qt::Key_Escape);
+        QTRY_VERIFY(!box);
+        QCOMPARE(editor->toPlainText(), before);
+        box = AiEditBox::open(editor, setup);
+        box->ask(QStringLiteral("count employees"));
+        QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+        box->accept();
+        QTRY_VERIFY(!box);
+        QCOMPARE(editor->toPlainText(), before + QStringLiteral("SELECT COUNT(*) FROM emp;"));
+
+        // SQL이 아닌 답: 알리고 받아들일 것이 없다
+        mock.enqueueStream(Stream().text(QStringLiteral("Sorry, I can't.")).end(QStringLiteral("end_turn")));
+        box = AiEditBox::open(editor, setup);
+        box->ask(QStringLiteral("make coffee"));
+        QTRY_VERIFY_WITH_TIMEOUT(!box->isRunning() && !box->statusText().isEmpty() && !box->statusText().startsWith("Asking"), 10000);
+        QVERIFY2(box->statusText().contains("did not return SQL"), qPrintable(box->statusText()));
+        QVERIFY(!box->hasProposal());
+        box->accept(); // 받아들일 것이 없으면 아무것도 하지 않는다
+        QVERIFY(box);
+        box->reject();
+        QTRY_VERIFY(!box);
+
+        // 첫 질문이 거절되면 그 차례가 대화에서 지워진다: 다시 물을 때 고른 글을 다시 보낸다
+        mock.enqueueStream(Stream().text(QStringLiteral("I can")).end(QStringLiteral("refusal"), QJsonObject{{"category", "cyber"}}));
+        mock.enqueueStream(Stream().text(QStringLiteral(R"({"sql":"SELECT 2 FROM dual","explanation":"Two."})")).end(QStringLiteral("end_turn")));
+        editor->setPlainText(QStringLiteral("SELECT 1 FROM dual"));
+        editor->selectAll();
+        box = AiEditBox::open(editor, setup);
+        box->ask(QStringLiteral("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(!box->isRunning(), 10000);
+        QVERIFY(!box->hasProposal());
+        box->ask(QStringLiteral("two"));
+        // 기다리는 동안 고른 글을 고치면 고친 글과 비교해 보인다
+        QTextCursor typing(editor->document());
+        typing.setPosition(7);
+        typing.insertText(QStringLiteral("9"));
+        QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+        const QString again = contentOf(mock.requests.last().body.value("messages").toArray(), 0).last().toObject().value("text").toString();
+        QVERIFY2(again.contains("Instruction: two") && again.contains("<<<SELECTION\nSELECT 1 FROM dual\nSELECTION>>>"), qPrintable(again));
+        QCOMPARE(box->original(), QStringLiteral("SELECT 91 FROM dual"));
+        QCOMPARE(box->preview()->toPlainText(), QStringLiteral("SELECT 91 FROM dual\nSELECT 2 FROM dual"));
+        // 미리 보기 뒤에 고쳤으면 바로 덮지 않고 다시 보인다
+        typing.insertText(QStringLiteral("8"));
+        box->accept();
+        QCOMPARE(editor->toPlainText(), QStringLiteral("SELECT 981 FROM dual"));
+        QVERIFY(box && box->statusText().contains("changed"));
+        QCOMPARE(box->preview()->toPlainText(), QStringLiteral("SELECT 981 FROM dual\nSELECT 2 FROM dual"));
+        box->accept();
+        QTRY_VERIFY(!box);
+        QCOMPARE(editor->toPlainText(), QStringLiteral("SELECT 2 FROM dual"));
+
+        // 주지 않은 도구(조회)는 실행하지 않는다
+        calls.clear();
+        mock.enqueueStream(Stream().tool(QStringLiteral("toolu_9"), QStringLiteral("run_query"), {QStringLiteral("{\"sql\":\"SELECT 1\"}")})
+                               .end(QStringLiteral("tool_use")));
+        mock.enqueueStream(Stream().text(QStringLiteral(R"({"sql":"SELECT 3 FROM dual","explanation":""})")).end(QStringLiteral("end_turn")));
+        editor->selectAll();
+        box = AiEditBox::open(editor, setup);
+        box->ask(QStringLiteral("three"));
+        QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+        QVERIFY(calls.isEmpty());
+        box->reject();
+        QTRY_VERIFY(!box);
+
+        // 너무 긴 선택은 보내지 않는다
+        editor->setPlainText(QString(AiEditBox::kMaxSelection + 10, u'x'));
+        editor->selectAll();
+        box = AiEditBox::open(editor, setup);
+        QVERIFY(!box->promptEdit()->isEnabled());
+        QVERIFY(box->statusText().contains("too long"));
+        box->reject();
+        QTRY_VERIFY(!box);
+    }
+
+    // DBARO_TEST_SHOT이 있으면 에디터 안 AI의 미리 보기를 다크·라이트 화면으로 남긴다
+    void aiEditScreenshots()
+    {
+        const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
+        if (shot.isEmpty())
+            QSKIP("DBARO_TEST_SHOT is not set");
+        const QString before = QStringLiteral("-- 부서별 급여\nSELECT d.dname, e.ename, e.sal\nFROM emp e, dept d\nWHERE e.deptno = d.deptno\n"
+                                              "ORDER BY d.dname;\n\nSELECT COUNT(*) FROM emp;\n");
+        for (Theme::Kind kind : {Theme::Kind::Dark, Theme::Kind::Light}) {
+            Theme::apply(kind);
+            MockClaude mock;
+            mock.enqueueStream(Stream()
+                                   .text(QStringLiteral(R"({"sql":"SELECT d.dname, e.ename, e.sal\nFROM emp e\nJOIN dept d ON d.deptno = e.deptno\nWHERE e.sal > 2000\nORDER BY d.dname","explanation":"ANSI JOIN으로 바꾸고 급여 2000 초과만 남겼습니다."})"))
+                                   .end(QStringLiteral("end_turn")));
+            QWidget window;
+            window.setAttribute(Qt::WA_DontShowOnScreen);
+            window.resize(860, 420);
+            auto *editor = new SqlEditor(&window);
+            editor->setDialect(SqlDialect::Oracle);
+            editor->setGeometry(0, 0, 860, 420);
+            editor->setPlainText(before);
+            QTextCursor cursor(editor->document());
+            cursor.setPosition(int(before.indexOf("SELECT d.")));
+            cursor.setPosition(int(before.indexOf(u';')), QTextCursor::KeepAnchor);
+            editor->setTextCursor(cursor);
+            window.show();
+            AiEditBox::Setup setup;
+            setup.type = DbType::Oracle;
+            setup.config = [&mock] { return configFor(mock); };
+            QPointer<AiEditBox> box = AiEditBox::open(editor, setup);
+            box->ask(QStringLiteral("ANSI JOIN으로, 급여 2000 넘는 사람만"));
+            QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
+            box->promptEdit()->setText(QString());
+            QTest::qWait(100);
+            const QString theme = kind == Theme::Kind::Dark ? QStringLiteral("dark") : QStringLiteral("light");
+            QVERIFY(window.grab().save(QStringLiteral("%1-%2-ai-edit.png").arg(shot, theme)));
+        }
+        Theme::apply(Theme::load());
+    }
+
     void claudeCodeLaunchArguments()
     {
         ClaudeCodeLauncher::Context context;
@@ -987,5 +1282,5 @@ private:
     };
 };
 
-QTEST_GUILESS_MAIN(AiAgentTest)
+QTEST_MAIN(AiAgentTest)
 #include "AiAgentTest.moc"

@@ -860,6 +860,21 @@ QMenu *SqlEditor::createEditorContextMenu(const QPoint &position)
         menu->addSeparator();
         menu->addActions({insertSnippetAction, saveSnippetAction});
     }
+    // AI: 고른 글 고쳐 쓰기, 없으면 커서 자리에 쓰기 (맨 위, 빠른 수정 다음)
+    if (m_aiEditHandler && !isReadOnly()) {
+        auto *aiEdit = new QAction(hasSelectedText() ? tr("AI Edit Selection...") : tr("AI Write Here..."), menu);
+        aiEdit->setObjectName(QStringLiteral("aiEdit"));
+        aiEdit->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K)); // 메뉴에 보이는 키 (처리는 창의 메뉴)
+        aiEdit->setEnabled(!hasExtraCursors());
+        connect(aiEdit, &QAction::triggered, this, [this] { m_aiEditHandler(); });
+        QAction *first = menu->actions().value(fixes.size() + (fixes.isEmpty() ? 0 : 1));
+        if (first) {
+            menu->insertAction(first, aiEdit);
+            menu->insertSeparator(first);
+        } else {
+            menu->addAction(aiEdit);
+        }
+    }
     return menu;
 }
 

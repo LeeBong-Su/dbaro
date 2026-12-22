@@ -95,7 +95,9 @@ qt_add_library(dbaro_lib STATIC
     src/ui/AiDbTools.cpp
     src/ui/AiDbTools.h
     src/ui/AiDiagnostics.cpp
+    src/ui/AiEditBox.cpp
     src/ui/AiDiagnostics.h
+    src/ui/AiEditBox.h
     src/ui/AiPanel.cpp
     src/ui/AiPanel.h
     src/ui/AiSettingsDialog.cpp

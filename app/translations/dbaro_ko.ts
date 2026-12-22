@@ -158,6 +158,99 @@
     </message>
 </context>
 <context>
+    <name>AiEditBox</name>
+    <message>
+        <source>Describe the SQL to write here, then press Enter</source>
+        <translation>여기에 쓸 SQL을 설명하고 Enter를 누르세요</translation>
+    </message>
+    <message>
+        <source>Describe how to change the selected SQL, then press Enter</source>
+        <translation>고른 SQL을 어떻게 바꿀지 쓰고 Enter를 누르세요</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>닫기 (Esc)</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>받아들이기</translation>
+    </message>
+    <message>
+        <source>Put the suggestion into the editor (Ctrl+Enter). Undo takes it back.</source>
+        <translation>제안을 에디터에 넣습니다 (Ctrl+Enter). 실행 취소로 되돌릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Reject</source>
+        <translation>거절</translation>
+    </message>
+    <message>
+        <source>Leave the editor as it is (Esc)</source>
+        <translation>에디터를 그대로 둡니다 (Esc)</translation>
+    </message>
+    <message>
+        <source>Ctrl+Enter accepts, Esc rejects. Type above to change it.</source>
+        <translation>Ctrl+Enter 받아들이기, Esc 거절. 위에 다시 쓰면 고친 제안을 받습니다.</translation>
+    </message>
+    <message>
+        <source>Reading the database structure (%1)...</source>
+        <translation>DB 구조를 읽는 중 (%1)...</translation>
+    </message>
+    <message>
+        <source>Reading %1 (%2)...</source>
+        <translation>%1 읽는 중 (%2)...</translation>
+    </message>
+    <message>
+        <source>The selection is too long for AI Edit (%L1 characters at most). Select less, or use the AI Assistant.</source>
+        <translation>AI 편집에 쓰기에는 고른 글이 너무 깁니다 (최대 %L1자). 더 적게 고르거나 AI 도우미를 쓰세요.</translation>
+    </message>
+    <message>
+        <source>The AI returned no answer.</source>
+        <translation>AI가 답하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>The AI did not return SQL: %1</source>
+        <translation>AI가 SQL을 돌려주지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>Asking %1...</source>
+        <translation>%1에게 묻는 중...</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>멈췄습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>+%n line(s)</source>
+        <translation>
+            <numerusform>+%n줄</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>+%1 -%2 lines</source>
+        <translation>+%1 -%2줄</translation>
+    </message>
+    <message>
+        <source>No change.</source>
+        <translation>바뀐 것이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Type to change the suggestion, or press Ctrl+Enter to accept</source>
+        <translation>제안을 고치려면 다시 쓰고, 받아들이려면 Ctrl+Enter</translation>
+    </message>
+    <message>
+        <source>The selected text changed. Check the preview again, then accept.</source>
+        <translation>고른 글이 그 사이 바뀌었습니다. 미리 보기를 다시 확인하고 받아들이세요.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>멈추기</translation>
+    </message>
+    <message>
+        <source>Stop (Esc)</source>
+        <translation>멈추기 (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>AiPanel</name>
     <message>
         <source>New Chat</source>
@@ -274,7 +367,7 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
 
 • the database type and version, and the connection name
 • table, column and index definitions and comments it reads
-• the editor&apos;s SQL and error messages when you include them
+• the editor&apos;s SQL and error messages when you include them, and the editor text around the place you edit with AI Edit (Ctrl+K)
 • results of the read-only queries it runs (up to %2 rows each)%3
 • database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, optimizer statistics, parameters, storage and jobs
 
@@ -283,7 +376,7 @@ Do not use it on data you are not allowed to share. Continue?</source>
 
 • 데이터베이스 종류와 버전, 연결 이름
 • 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
-• 포함하도록 했을 때 편집기의 SQL과 오류 메시지
+• 포함하도록 했을 때 편집기의 SQL과 오류 메시지, AI 편집(Ctrl+K)으로 고치는 자리 앞뒤의 편집기 글
 • 도우미가 실행한 읽기 전용 쿼리의 결과 (쿼리마다 최대 %2행)%3
 • 도우미가 살펴본 데이터베이스 상태: 세션과 세션이 실행 중인 SQL, SQL 통계와 실행 계획, 점검 결과, 옵티마이저 통계, 파라미터, 저장 공간, 작업(Job)
 
@@ -4270,6 +4363,14 @@ Cross-platform database tool.</source>
         <translation>DB 탐색기</translation>
     </message>
     <message>
+        <source>AI Edit...</source>
+        <translation>AI 편집...</translation>
+    </message>
+    <message>
+        <source>AI rewrites the selected SQL, or writes new SQL at the cursor. You see the change before it goes in.</source>
+        <translation>AI가 고른 SQL을 고쳐 쓰거나 커서 자리에 새 SQL을 씁니다. 에디터에 넣기 전에 바뀌는 부분을 보여 줍니다.</translation>
+    </message>
+    <message>
         <source>AI Assistant</source>
         <translation>AI 도우미</translation>
     </message>
@@ -4640,6 +4741,10 @@ Save the file as UTF-8 instead?</source>
     <message>
         <source>%1: %2 occurrences</source>
         <translation>%1: %2곳</translation>
+    </message>
+    <message>
+        <source>Fix the error this statement got: %1</source>
+        <translation>이 문장에서 난 오류를 고쳐 줘: %1</translation>
     </message>
     <message>
         <source>Query %1</source>
@@ -7629,6 +7734,14 @@ Current schema: %2</source>
         <source>Write SQL here. Ctrl+Enter runs the current statement, F5 runs the script, Ctrl+E shows its estimated plan, Alt+X its actual plan.</source>
         <translation>여기에 SQL을 작성하세요. Ctrl+Enter는 현재 문장 실행, F5는 스크립트 실행, Ctrl+E는 예상 실행 계획, Alt+X는 실제 실행 계획입니다.</translation>
     </message>
+    <message>
+        <source>Fix with AI</source>
+        <translation>AI로 고치기</translation>
+    </message>
+    <message>
+        <source>Ask the AI to fix this statement. You see the change before it goes into the editor.</source>
+        <translation>이 문장을 AI에게 고쳐 달라고 합니다. 에디터에 넣기 전에 바뀌는 부분을 보여 줍니다.</translation>
+    </message>
     <message numerus="yes">
         <source>%1 compiled with %n error(s).</source>
         <translation>
@@ -9533,6 +9646,14 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
     <message>
         <source>To Lowercase</source>
         <translation>소문자로</translation>
+    </message>
+    <message>
+        <source>AI Edit Selection...</source>
+        <translation>AI로 고쳐 쓰기...</translation>
+    </message>
+    <message>
+        <source>AI Write Here...</source>
+        <translation>AI로 여기에 쓰기...</translation>
     </message>
 </context>
 <context>

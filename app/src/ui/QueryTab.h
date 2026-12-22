@@ -10,6 +10,8 @@
 #include <QTextCursor>
 #include <QWidget>
 
+#include <functional>
+
 class BindPanel;
 class BusyBadge;
 class ConnectionBar;
@@ -18,6 +20,7 @@ class FindBar;
 class MetadataService;
 class QCborMap;
 class QSplitter;
+class QToolButton;
 class QuerySession;
 class ResultPanel;
 class SqlEditor;
@@ -66,6 +69,10 @@ public:
 
     // 마지막으로 실패한 문장과 오류 (AI 도우미의 Fix Error). 없으면 빈 값
     QString lastError() const { return m_lastError; }
+    // 문장이 실패하면 오류가 난 줄 끝에 Fix with AI 단추를 보인다 (available이 참일 때: AI를 쓸 수 있을 때).
+    // 글을 고치거나 다른 문장이 성공하면 사라진다
+    void setAiFixAvailable(std::function<bool()> available) { m_aiFixAvailable = std::move(available); }
+    QToolButton *aiFixButton() const { return m_aiFix; }
 
     // PL/SQL 객체를 만들거나 컴파일한 결과 (QuerySession::compileFinished): 로그, 컴파일 오류 탭, 에디터 밑줄.
     // 같은 객체를 다시 컴파일하면 그 객체의 표시만 바꾼다
@@ -111,9 +118,13 @@ signals:
     void databaseSwitchRequested(const QString &database); // 연결 정보 막대에서 다른 DB를 골랐다
     // PL/SQL 객체를 만들거나 컴파일했다 (valid: 오류 없이 VALID). 탐색기의 INVALID 표시를 맞춘다
     void objectCompiled(const QString &schema, const QString &name, const QString &type, bool valid);
+    // Fix with AI를 눌렀다: 에디터에서 실패한 문장을 고른 채로 그 오류를 넘긴다
+    void aiFixRequested(const QString &error);
 
 private:
     void showError(const SqlStatement &statement, const EngineError &error);
+    void showAiFix(int start, int end, int errorPosition, const QString &error);
+    void placeAiFix();
     void prepareEditing();
     void applyEdits(const QStringList &statements);
     void onStatementSucceeded(const SqlStatement &statement);
@@ -132,6 +143,11 @@ private:
     QPointer<MetadataService> m_metadata;
     QString m_preferredSchema;
     QString m_lastError;
+    QToolButton *m_aiFix = nullptr;
+    QTextCursor m_aiFixAt;    // 단추를 붙인 자리 (글을 고치면 함께 움직인다)
+    QTextCursor m_aiFixRange; // 실패한 문장
+    QString m_aiFixError;
+    std::function<bool()> m_aiFixAvailable;
     bool m_wasConnected = false;
     SqlDialect m_dialect = SqlDialect::Generic;
     ConnectionBar *m_connectionBar = nullptr;

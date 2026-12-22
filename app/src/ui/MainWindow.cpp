@@ -16,6 +16,8 @@
 #include "ImportDialog.h"
 #include "MonitorTab.h"
 #include "PlanCompareTab.h"
+#include "AiEditBox.h"
+#include "ai/AiSettings.h"
 #include "AiPanel.h"
 #include "AiSettingsDialog.h"
 #include "ClaudeCodeDialog.h"
@@ -730,6 +732,13 @@ void MainWindow::createDocks()
     };
     hooks.openSql = [this](const QString &sql, const QString &title) { openSqlTab(sql, title); };
     m_aiPanel = new AiPanel(ai, hooks, this);
+    m_aiEditTools = new AiDbTools(ai, this);
+    m_aiEditAction = new QAction(Icons::get(QStringLiteral("ai")), tr("AI Edit..."), this);
+    m_aiEditAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    m_aiEditAction->setToolTip(
+        withShortcut(tr("AI rewrites the selected SQL, or writes new SQL at the cursor. You see the change before it goes in."),
+                     m_aiEditAction->shortcut()));
+    connect(m_aiEditAction, &QAction::triggered, this, [this] { aiEdit(); });
     connect(m_aiPanel, &AiPanel::settingsRequested, this, [this] {
         AiSettingsDialog dialog(this);
         if (dialog.exec() == QDialog::Accepted)
@@ -837,6 +846,8 @@ void MainWindow::createMenus()
     queryMenu->addAction(m_tableDetailsAction);
     queryMenu->addAction(m_cancelAction);
     queryMenu->addSeparator();
+    queryMenu->addAction(m_aiEditAction);
+    queryMenu->addSeparator();
     queryMenu->addAction(m_commitAction);
     queryMenu->addAction(m_rollbackAction);
     queryMenu->addAction(m_autoCommitAction);
@@ -929,6 +940,35 @@ void MainWindow::createToolBar()
 
     toolBar->addAction(m_commitAction);
     toolBar->addAction(m_rollbackAction);
+}
+
+void MainWindow::aiEdit(const QString &instruction, bool send)
+{
+    QueryTab *tab = currentQueryTab();
+    if (!tab || tab->editor()->isReadOnly() || tab->editor()->hasExtraCursors())
+        return;
+    if (!m_aiPanel->ensureReady()) // API 키와 무엇을 보내는지 동의
+        return;
+    AiEditBox::Setup setup;
+    if (const ConnectionProfile *p = profile()) {
+        setup.type = p->type;
+        setup.production = p->environment == Environment::Production;
+    }
+    setup.server = tab->session()->isConnected() ? tab->session()->serverInfo() : QString();
+    setup.schema = tab->currentSchema();
+    QPointer<AiDbTools> tools = m_aiEditTools;
+    setup.tools = [tools](const QString &name, const QJsonObject &input, AiAgent::ToolDone done) {
+        if (!tools)
+            return done(QStringLiteral("The database tools are not available."), true);
+        tools->run(name, input, std::move(done));
+    };
+    AiEditBox *box = AiEditBox::open(tab->editor(), setup);
+    if (instruction.isEmpty())
+        return;
+    if (send)
+        box->ask(instruction);
+    else
+        box->promptEdit()->setText(instruction);
 }
 
 void MainWindow::askAi(const QString &question)
@@ -2202,6 +2242,19 @@ QueryTab *MainWindow::addQueryTabOn(const QString &database)
                 m_app->history().add(entry);
             });
     connect(tab->editor()->document(), &QTextDocument::modificationChanged, this, [this, tab] { updateFileTabTitle(tab); });
+    // 에디터 안 AI: 오른쪽 클릭 메뉴, 실패한 줄의 Fix with AI (API 키가 있을 때)
+    tab->editor()->setAiEditHandler([this] { aiEdit(); });
+    tab->setAiFixAvailable([] { return !AiSettings::apiKey().isEmpty(); });
+    connect(tab, &QueryTab::aiFixRequested, this, [this, tab](const QString &error) {
+        if (tab != currentQueryTab())
+            return;
+        if (AiEditBox *old = AiEditBox::find(tab->editor())) {
+            if (old->isRunning())
+                return;
+            old->reject();
+        }
+        aiEdit(tr("Fix the error this statement got: %1").arg(error.left(2000)), true);
+    });
 
     const int index = m_tabs->addTab(tab, tr("Query %1").arg(++m_tabCounter));
     applyConnection(tab);
@@ -3320,6 +3373,7 @@ void MainWindow::updateActionStates()
     m_executeScriptAction->setEnabled(tab && !busy);
     m_explainAction->setEnabled(tab && !busy);
     m_explainActualAction->setEnabled(tab && !busy);
+    m_aiEditAction->setEnabled(tab != nullptr);
     m_ddlAction->setEnabled(true); // 탭이 없어도 탐색기에서 쓸 수 있다
     m_cancelAction->setEnabled(session && session->isBusy());
     m_commitAction->setEnabled(connected && manual && !busy);

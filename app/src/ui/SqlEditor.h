@@ -80,6 +80,8 @@ public:
     bool hasSelectedText() const;
     // 오른쪽 클릭 메뉴: 기본 편집 메뉴에 대문자로·소문자로를 더한다 (부른 쪽이 지운다)
     QMenu *createEditorContextMenu(const QPoint &position);
+    // 오른쪽 클릭 메뉴의 AI Edit... (Ctrl+K). 정하지 않으면 메뉴에 없다
+    void setAiEditHandler(std::function<void()> handler) { m_aiEditHandler = std::move(handler); }
 
     // 스니펫: from..to(문서 위치)의 글자를 펼친 글로 바꾸고 첫 자리를 고른다 (실행 취소 한 번에 되돌아간다)
     void insertSnippet(const SqlSnippet &snippet, int from, int to);
@@ -186,6 +188,7 @@ private:
     QTextCursor m_snippetExit; // $0: 다 채운 뒤 커서가 갈 곳
     int m_snippetIndex = -1;
     bool m_snippetsEnabled = true;
+    std::function<void()> m_aiEditHandler;
     int m_snippetUndoSteps = 0; // 실행 취소 단계 수: 줄면 되돌린 것이라 스니펫을 끝낸다
     bool m_snippetMoving = false;
     bool m_snippetSyncing = false;

@@ -35,6 +35,7 @@ class HealthCheckTab;
 class MultiRunTab;
 class PlanCompareTab;
 class AiPanel;
+class AiDbTools;
 class ReverseTab;
 class SchemaCompareTab;
 class DataCompareTab;
@@ -153,6 +154,8 @@ private:
     // 이 연결·스키마로 사용자의 Claude Code를 새 터미널에서 연다 (ClaudeCodeLauncher)
     void openClaudeCode(const QString &prompt = {}); // prompt: 첫 질문 (AI 도우미의 Ask: Claude Code)
     void askAi(const QString &question);             // AI 도우미를 열어 묻는다 (점검·모니터 탭의 Ask AI)
+    // 에디터 안 AI (Ctrl+K): 지금 탭에서 고른 글을 고쳐 쓰거나 커서 자리에 쓴다. send면 instruction을 바로 보낸다
+    void aiEdit(const QString &instruction = {}, bool send = false);
     void closeQueryTab(int index);
     void selectAdjacentTab(int step); // 다음(+1)·이전(-1) 탭. 끝에서는 반대쪽 끝으로
     void openObject(const QString &metadataId, const QString &schema, const QString &name);
@@ -255,6 +258,8 @@ private:
     QAction *m_openClaudeAction = nullptr;
     QDockWidget *m_aiDock = nullptr;
     AiPanel *m_aiPanel = nullptr;
+    AiDbTools *m_aiEditTools = nullptr; // 에디터 안 AI가 구조를 읽는 도구 (AI 도우미와 따로)
+    QAction *m_aiEditAction = nullptr;
     QAction *m_closeTabAction = nullptr;
     QAction *m_nextTabAction = nullptr;
     QAction *m_previousTabAction = nullptr;

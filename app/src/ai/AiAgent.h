@@ -32,12 +32,15 @@ public:
     void setTools(const QJsonArray &tools) { m_tools = tools; }
     void setToolHandler(ToolHandler handler) { m_handler = std::move(handler); }
     void setMaxToolRounds(int rounds) { m_maxRounds = rounds; }
+    // 구조화 출력: 답의 글이 이 JSON 스키마를 따른다 (output_config.format). 빈 값이면 보통 글
+    void setOutputFormat(const QJsonObject &schema) { m_outputSchema = schema; }
 
     void ask(const QString &text);
     void stop();
     void reset(); // 새 대화
     bool isRunning() const { return m_running; }
     QJsonArray messages() const { return m_messages; }
+    QString lastText() const; // 마지막 assistant 메시지의 글 (text 블록들을 이은 것)
     QJsonObject lastRequest() const { return m_lastRequest; }
     // 지금 대화로 보낼 요청 본문과 anthropic-beta 값 (stream은 ClaudeClient가 넣는다)
     QJsonObject buildRequest(QStringList *betas) const;
@@ -68,6 +71,7 @@ private:
     QJsonArray m_tools;
     ToolHandler m_handler;
     int m_maxRounds = 30;
+    QJsonObject m_outputSchema;
 
     QJsonArray m_messages;
     QJsonArray m_pendingResults; // 다음 질문 앞에 붙일 tool_result (답하지 못한 tool_use)

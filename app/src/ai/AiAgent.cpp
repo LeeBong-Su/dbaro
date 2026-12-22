@@ -126,13 +126,17 @@ QJsonObject AiAgent::buildRequest(QStringList *betas) const
             tool.insert(QStringLiteral("eager_input_streaming"), true);
         tools.append(tool);
     }
+    QJsonObject outputConfig{{QStringLiteral("effort"), m_config.effort}};
+    if (!m_outputSchema.isEmpty())
+        outputConfig.insert(QStringLiteral("format"),
+                            QJsonObject{{QStringLiteral("type"), QStringLiteral("json_schema")}, {QStringLiteral("schema"), m_outputSchema}});
     QJsonObject body{
         {QStringLiteral("model"), m_config.model},
         {QStringLiteral("max_tokens"), m_config.maxTokens},
         {QStringLiteral("system"), QJsonArray{QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), m_system}}}},
         {QStringLiteral("messages"), m_messages},
         {QStringLiteral("thinking"), QJsonObject{{QStringLiteral("type"), QStringLiteral("adaptive")}, {QStringLiteral("display"), QStringLiteral("summarized")}}},
-        {QStringLiteral("output_config"), QJsonObject{{QStringLiteral("effort"), m_config.effort}}},
+        {QStringLiteral("output_config"), outputConfig},
         // 도구 루프는 같은 앞부분을 계속 보내므로 자동 캐시 (마지막 캐시 가능 블록에 붙는다)
         {QStringLiteral("cache_control"), QJsonObject{{QStringLiteral("type"), QStringLiteral("ephemeral")}}},
     };
@@ -144,6 +148,22 @@ QJsonObject AiAgent::buildRequest(QStringList *betas) const
         betas->append(QStringLiteral("server-side-fallback-2026-07-01"));
     }
     return body;
+}
+
+QString AiAgent::lastText() const
+{
+    for (qsizetype i = m_messages.size() - 1; i >= 0; --i) {
+        const QJsonObject message = m_messages.at(i).toObject();
+        if (message.value(QStringLiteral("role")).toString() != u"assistant")
+            continue;
+        QString text;
+        for (const QJsonValue &block : message.value(QStringLiteral("content")).toArray()) {
+            if (block.toObject().value(QStringLiteral("type")).toString() == u"text")
+                text += block.toObject().value(QStringLiteral("text")).toString();
+        }
+        return text;
+    }
+    return {};
 }
 
 void AiAgent::send()

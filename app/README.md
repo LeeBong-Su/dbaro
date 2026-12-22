@@ -7,7 +7,7 @@ DB 연결은 직접 하지 않고 엔진 프로세스(`../engine`)에 맡긴다.
 |---|---|
 | `src/cli/` | 명령줄 도구 `dbaro-cli` (`CliApp`, 콘솔 입출력 `CliConsole`). 창 안의 CLI 탭(`ui/ConsoleTab`)도 `CliApp`을 쓴다 |
 | `src/ui/` | 앱 전체와 창 관리(`AppController`), 연결 선택 창(`LauncherWindow`), 연결 창(`MainWindow`), SQL 에디터, 결과 그리드, 객체 탐색기, 연결 관리 화면, 단일 실행(`SingleInstance`), 작업 표시줄 연동(`WindowsIntegration`), 테마(`Theme`), 아이콘(`Icons`) |
-| `src/ai/` | AI 도우미의 Claude API 연결(`ClaudeClient`, SSE 스트리밍), 도구 루프(`AiAgent`), 설정과 API 키(`AiSettings`). 화면과 DB 도구는 `ui/AiPanel`·`ui/AiDbTools` |
+| `src/ai/` | AI 도우미의 Claude API 연결(`ClaudeClient`, SSE 스트리밍), 도구 루프(`AiAgent`), 설정과 API 키(`AiSettings`). 화면과 DB 도구는 `ui/AiPanel`·`ui/AiDbTools`, 에디터 안 AI(Ctrl+K)는 `ui/AiEditBox` |
 | `src/core/` | 연결 정보 저장(`ConnectionStore`), 비밀번호 보안 저장(`SecretStore`), 방언별 문장 분리(`SqlSplitter`), 식별자 따옴표 처리(`SqlIdentifiers`), 자동완성 문맥 분석(`SqlCompletion`), 열린 탭 저장(`WorkspaceStore`), SQL 파일 인코딩(`TextFile`), 실행 기록(`QueryHistory`), 바인드 변수(`SqlBinds`), 결과 내보내기(`ResultExport`), SQL 정렬(`SqlFormatter`), 터미널 글자 표(`TextTable`) |
 | `src/ipc/` | 엔진 프로세스 실행과 통신 (`EngineClient`) |
 | `resources/icons/` | 자체 아이콘 (SVG, `#ICON` 색은 테마에 맞춰 바뀜). 이후 번역(한국어·영어) |

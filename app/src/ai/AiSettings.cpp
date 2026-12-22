@@ -7,6 +7,9 @@
 namespace {
 // 자격 증명 관리자 항목: "DBaro/connection/ai-anthropic" (연결 비밀번호와 같은 저장소 API를 쓴다)
 const auto kSecretId = QStringLiteral("ai-anthropic");
+// 전송 안내(AiPanel::ensureReady)에 보내는 것이 늘면 올린다: 예전 안내에 동의한 사용자에게 다시 묻는다.
+// 2: DB 상태(진단 도구), 에디터 안 AI가 보내는 앞뒤 글
+constexpr int kConsentVersion = 2;
 } // namespace
 
 AiSettings AiSettings::load()
@@ -19,7 +22,7 @@ AiSettings AiSettings::load()
     a.sendRows = s.value(QStringLiteral("ai/sendRows"), a.sendRows).toBool();
     a.maxRows = qBound(1, s.value(QStringLiteral("ai/maxRows"), a.maxRows).toInt(), 1000);
     a.askBeforeQuery = s.value(QStringLiteral("ai/askBeforeQuery"), a.askBeforeQuery).toBool();
-    a.consented = s.value(QStringLiteral("ai/consented"), false).toBool();
+    a.consented = s.value(QStringLiteral("ai/consentVersion"), 0).toInt() >= kConsentVersion;
     return a;
 }
 
@@ -32,7 +35,7 @@ void AiSettings::save() const
     s.setValue(QStringLiteral("ai/sendRows"), sendRows);
     s.setValue(QStringLiteral("ai/maxRows"), maxRows);
     s.setValue(QStringLiteral("ai/askBeforeQuery"), askBeforeQuery);
-    s.setValue(QStringLiteral("ai/consented"), consented);
+    s.setValue(QStringLiteral("ai/consentVersion"), consented ? kConsentVersion : 0);
 }
 
 QString AiSettings::apiKey()

@@ -4,6 +4,7 @@
 #include "BusyIndicator.h"
 #include "ConnectionBar.h"
 #include "FindBar.h"
+#include "Icons.h"
 #include "MetadataService.h"
 #include "SqlCompleter.h"
 #include "QuerySession.h"
@@ -22,9 +23,11 @@
 #include <QSet>
 #include <QSettings>
 #include <QRegularExpression>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 QueryTab::QueryTab(EngineClient *engine, QWidget *parent)
@@ -123,6 +126,61 @@ QueryTab::QueryTab(EngineClient *engine, QWidget *parent)
     connect(m_session, &QuerySession::schemaChanged, this, &QueryTab::onSchemaChanged);
     connect(m_connectionBar, &ConnectionBar::schemaChosen, this, &QueryTab::schemaSwitchRequested);
     connect(m_connectionBar, &ConnectionBar::databaseChosen, this, &QueryTab::databaseSwitchRequested);
+
+    // 실패한 줄 끝의 Fix with AI (AI를 쓸 수 있을 때만)
+    m_aiFix = new QToolButton(m_editor->viewport());
+    m_aiFix->setObjectName(QStringLiteral("aiFixButton"));
+    m_aiFix->setText(tr("Fix with AI"));
+    m_aiFix->setIcon(Icons::get(QStringLiteral("ai")));
+    m_aiFix->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_aiFix->setCursor(Qt::PointingHandCursor);
+    m_aiFix->setToolTip(tr("Ask the AI to fix this statement. You see the change before it goes into the editor."));
+    m_aiFix->hide();
+    connect(m_aiFix, &QToolButton::clicked, this, [this] {
+        m_aiFix->hide();
+        if (m_aiFixRange.isNull())
+            return;
+        m_editor->setTextCursor(m_aiFixRange);
+        m_editor->setFocus();
+        emit aiFixRequested(m_aiFixError);
+    });
+    connect(m_editor->document(), &QTextDocument::contentsChange, this, [this](int, int removed, int added) {
+        if (removed + added > 0)
+            m_aiFix->hide(); // 고치기 시작했다
+    });
+    connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, &QueryTab::placeAiFix);
+    connect(m_editor->horizontalScrollBar(), &QScrollBar::valueChanged, this, &QueryTab::placeAiFix);
+}
+
+void QueryTab::showAiFix(int start, int end, int errorPosition, const QString &error)
+{
+    m_aiFix->hide();
+    if (!m_aiFixAvailable || !m_aiFixAvailable() || start < 0 || end <= start)
+        return;
+    QTextDocument *document = m_editor->document();
+    const int last = qMax(0, document->characterCount() - 1);
+    m_aiFixRange = QTextCursor(document);
+    m_aiFixRange.setPosition(qBound(0, start, last));
+    m_aiFixRange.setPosition(qBound(0, end, last), QTextCursor::KeepAnchor);
+    m_aiFixAt = QTextCursor(document);
+    m_aiFixAt.setPosition(qBound(0, errorPosition, last));
+    m_aiFixAt.movePosition(QTextCursor::EndOfBlock);
+    m_aiFixError = error.trimmed();
+    m_aiFix->adjustSize();
+    m_aiFix->show();
+    placeAiFix();
+}
+
+void QueryTab::placeAiFix()
+{
+    if (!m_aiFix->isVisible() || m_aiFixAt.isNull())
+        return;
+    const QRect line = m_editor->cursorRect(m_aiFixAt);
+    QWidget *viewport = m_editor->viewport();
+    const int x = qBound(0, line.right() + 16, qMax(0, viewport->width() - m_aiFix->width() - 4));
+    const int y = line.center().y() - m_aiFix->height() / 2;
+    m_aiFix->move(x, y);
+    m_aiFix->raise();
 }
 
 void QueryTab::showBindPanel()
@@ -203,6 +261,7 @@ void QueryTab::setMetadataService(MetadataService *metadata)
 
 void QueryTab::onStatementSucceeded(const SqlStatement &statement)
 {
+    m_aiFix->hide();
     // 객체를 만들거나 바꾸면 자동완성용 메타데이터를 다시 읽게 한다.
     static const QRegularExpression ddl(QStringLiteral("^\\s*(CREATE|ALTER|DROP|RENAME|TRUNCATE|COMMENT)\\b"),
                                         QRegularExpression::CaseInsensitiveOption);
@@ -351,6 +410,7 @@ void QueryTab::showError(const SqlStatement &statement, const EngineError &error
     m_editor->setTextCursor(cursor);
     m_editor->setFocus();
     m_results->showLog();
+    showAiFix(statement.start, statement.end, position, error.message);
 }
 
 void QueryTab::showCompiled(const SqlStatement &statement, const QCborMap &compiled)

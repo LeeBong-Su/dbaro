@@ -36,6 +36,8 @@ public:
     AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget *parent = nullptr);
 
     void ask(const QString &question); // 입력란과 같은 경로 (빠른 작업, 테스트)
+    // API 키가 있고 무엇을 보내는지 동의했는지. 없으면 설정 창을 열고, 동의를 묻는다 (에디터 안 AI도 쓴다)
+    bool ensureReady();
     void newChat();
     AiAgent *agent() const { return m_agent; }
     AiDbTools *tools() const { return m_tools; }
@@ -62,7 +64,6 @@ private:
 
     void send();
     void quickAction(const QString &kind);
-    bool ensureReady();
     QString systemPrompt() const;
     void scheduleRender();
     void render();
