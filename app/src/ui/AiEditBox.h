@@ -33,6 +33,7 @@ public:
         QString server;  // DB 버전 글 (모르면 빈 값)
         QString schema;  // 쿼리 탭의 지금 스키마
         bool production = false;
+        QString notes;   // 사용자가 적어 둔 AI 메모 (AiNoteStore::promptText). 첫 지시 앞에 붙인다
         std::function<ClaudeConfig()> config; // 없으면 AI 도우미 설정 (AiSettings)
         AiAgent::ToolHandler tools;           // 구조를 읽는 도구를 실행한다 (없으면 도구 없이 묻는다)
     };

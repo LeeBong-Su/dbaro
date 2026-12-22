@@ -1,6 +1,7 @@
 #include "ClaudeCodeLauncher.h"
 
 #include "ClaudeCodeDialog.h"
+#include "ai/AiNoteStore.h"
 #include "core/ScriptFolders.h"
 
 #include <QDir>
@@ -83,6 +84,10 @@ QString contextPrompt(const Context &context, const QString &folder)
     lines << QStringLiteral("- Use the dbaro MCP tools with connection '%1' unless the user names another connection "
                             "(list_connections shows them).")
                  .arg(p.name);
+    if (const int notes = AiNoteStore().load(p.id).count(); notes > 0)
+        lines << QStringLiteral("- The user keeps %1 note(s) for this connection in DBaro (what words and codes mean, which tables matter, "
+                                "how they like SQL): call list_notes before the first question about the database.")
+                     .arg(notes);
     lines << QStringLiteral("- Look before you write SQL: list_tables, describe_table and get_ddl give the real names, keys and "
                             "comments (comments are often in Korean). run_query and explain_query are read-only.");
     lines << QStringLiteral("- When the database is slow or something seems wrong, look first: list_sessions, lock_waits, top_sql, "

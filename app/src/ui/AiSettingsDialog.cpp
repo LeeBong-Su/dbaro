@@ -1,5 +1,6 @@
 #include "AiSettingsDialog.h"
 
+#include "ai/AiChatStore.h"
 #include "ai/AiSettings.h"
 
 #include <QCheckBox>
@@ -73,6 +74,14 @@ AiSettingsDialog::AiSettingsDialog(QWidget *parent)
     m_maxRows->setValue(settings.maxRows);
     m_ask = new QCheckBox(tr("Ask before every query the AI runs (always on for production connections)"), this);
     m_ask->setChecked(settings.askBeforeQuery);
+    m_saveChats = new QCheckBox(tr("Save conversations on this PC, to open them again in Chats"), this);
+    m_saveChats->setObjectName(QStringLiteral("aiSaveChats"));
+    m_saveChats->setChecked(settings.saveChats);
+    m_saveChats->setToolTip(tr("Saved: your questions (with the SQL or session you ask about), the AI's answers and table definitions it read. "
+                               "Not saved: rows of query results, session and Top SQL lists the AI read, and passwords in SQL. "
+                               "An answer can still quote values the AI saw. The last %1 conversations of each connection are kept. "
+                               "Turning this off keeps the conversations already saved: delete them in Chats.")
+                                .arg(AiChatStore::kMaxPerConnection));
 
     auto *form = new QFormLayout;
     form->addRow(tr("Anthropic API key"), keyRow);
@@ -96,6 +105,7 @@ AiSettingsDialog::AiSettingsDialog(QWidget *parent)
     layout->addLayout(form);
     layout->addWidget(m_sendRows);
     layout->addWidget(m_ask);
+    layout->addWidget(m_saveChats);
     layout->addWidget(note);
     layout->addWidget(buttons);
     resize(560, sizeHint().height());
@@ -118,6 +128,7 @@ void AiSettingsDialog::save()
     settings.sendRows = m_sendRows->isChecked();
     settings.maxRows = m_maxRows->value();
     settings.askBeforeQuery = m_ask->isChecked();
+    settings.saveChats = m_saveChats->isChecked();
     settings.save();
     accept();
 }

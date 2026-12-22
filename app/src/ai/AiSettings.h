@@ -16,6 +16,7 @@ struct AiSettings
     bool sendRows = true;        // 조회 결과 값을 모델에 보낸다 (끄면 컬럼 이름과 행 수만)
     int maxRows = 100;           // AI가 실행한 조회에서 가져올 최대 행 수
     bool askBeforeQuery = false; // 조회를 실행할 때마다 묻는다 (운영 DB는 늘 묻는다)
+    bool saveChats = true;       // AI 도우미의 대화를 이 PC에 저장한다 (AiChatStore)
     bool consented = false;      // 무엇이 전송되는지 지금의 안내를 보고 동의했다 (안내가 바뀌면 다시 묻는다)
 
     static AiSettings load();

@@ -15,6 +15,9 @@
 // - refusal이면 그 질문 차례를 대화에서 지운다. max_tokens·멈춤·도구 횟수 초과로 답하지 못한 tool_use에는
 //   다음 질문 앞에 오류 결과를 붙여 대화가 어긋나지 않게 한다
 // - 도구 입력이 올바른 JSON이 아니면 도구를 실행하지 않고 INVALID_JSON 오류를 돌려준다
+// - 대화가 길어지면 서버 압축(compaction, 공식 API)을 켠다: 서버가 앞부분을 요약해 compaction 블록으로 돌려주고, 다음부터는
+//   그 앞을 읽지 않는다. 베타라서 짧은 대화에는 넣지 않고, 압축을 넣은 요청이 400이면 끄고 한 번 다시 보낸다
+// - 시스템 프롬프트와 이미 보낸 메시지는 대화 동안 바꾸지 않는다 (캐시, thinking 서명). 바뀐 상황은 다음 질문 앞의 글로 보낸다
 class AiAgent : public QObject
 {
     Q_OBJECT
@@ -35,15 +38,21 @@ public:
     // 구조화 출력: 답의 글이 이 JSON 스키마를 따른다 (output_config.format). 빈 값이면 보통 글
     void setOutputFormat(const QJsonObject &schema) { m_outputSchema = schema; }
 
-    void ask(const QString &text);
+    // context: 질문 앞에 따로 붙이는 글 (지금 스키마, 메모처럼 사용자가 친 것이 아닌 글). 없으면 질문만
+    void ask(const QString &text, const QString &context = {});
     void stop();
     void reset(); // 새 대화
+    // 저장해 둔 대화를 이어 간다 (AiChatStore). 하던 일은 멈춘다
+    void restore(const QJsonArray &messages, const QJsonArray &pendingResults);
     bool isRunning() const { return m_running; }
     QJsonArray messages() const { return m_messages; }
+    QJsonArray pendingResults() const { return m_pendingResults; }
     QString lastText() const; // 마지막 assistant 메시지의 글 (text 블록들을 이은 것)
     QJsonObject lastRequest() const { return m_lastRequest; }
     // 지금 대화로 보낼 요청 본문과 anthropic-beta 값 (stream은 ClaudeClient가 넣는다)
     QJsonObject buildRequest(QStringList *betas) const;
+    // 이 모델에서 서버 압축을 시작하는 입력 토큰 수. 압축을 쓰지 않는 모델이면 0
+    static int compactionTrigger(const QString &model);
 
 signals:
     void blockStarted(const QString &type); // text, thinking, tool_use, fallback ...
@@ -56,10 +65,12 @@ signals:
     void status(const QString &text);
     void usage(const QJsonObject &usage, const QString &model);
     void fallbackUsed(const QString &fromModel, const QString &toModel);
+    void compacted(); // 서버가 앞의 대화를 요약했다 (요약이 있는 compaction 블록을 받았다)
 
 private:
     void send();
     void onMessage(const QJsonObject &message);
+    void onFailed(const QString &message, int httpStatus);
     void runNextTool();
     void dropTurn(); // 마지막 질문 차례를 지운다 (refusal)
     void leaveUnanswered(const QList<QJsonObject> &toolUses, const QString &reason);
@@ -81,4 +92,6 @@ private:
     bool m_running = false;
     quint64 m_generation = 0; // stop·reset 뒤에 늦게 온 도구 결과를 버린다
     QJsonObject m_lastRequest;
+    qint64 m_contextTokens = 0;   // 지금 대화의 크기 (마지막 응답의 입력+출력, 이어 간 대화는 어림)
+    bool m_compactionOff = false; // 서버가 압축 요청을 거절했다 (이 대화에서는 쓰지 않는다)
 };

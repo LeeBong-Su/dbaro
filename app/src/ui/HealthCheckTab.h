@@ -71,7 +71,7 @@ signals:
     void openSqlRequested(const QString &sql, const QString &title);
     // 찾은 것을 여는 곳은 창이 고른다 (소스·작업·파라미터·통계·모니터·테이블 정보)
     void openRequested(const QString &check, const QCborMap &item);
-    void askAiRequested(const QString &question); // AI 도우미에게 묻는다 (창이 도우미를 열어 보낸다)
+    void askAiRequested(const QString &question, const QString &title); // AI 도우미에게 묻는다 (창이 도우미를 열어 보낸다)
 
 private:
     void loadSchemas();

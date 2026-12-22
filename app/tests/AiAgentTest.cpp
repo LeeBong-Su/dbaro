@@ -1,15 +1,23 @@
 // AI 도우미: Claude Messages API 스트리밍(SSE) 받기, 도구 루프, 대화 이어 붙이기 규칙, 읽기 전용 검사.
 // 이 PC 안의 가짜 API 서버(QTcpServer)로 확인한다 (실제 API는 부르지 않는다).
 #include "ai/AiAgent.h"
+#include "ai/AiChatStore.h"
+#include "ai/AiNoteStore.h"
+#include "ai/AiSettings.h"
 #include "ai/ClaudeClient.h"
 #include "cli/McpServer.h"
+#include "ipc/EngineClient.h"
+#include "ui/AiChatList.h"
 #include "ui/AiDbTools.h"
 #include "ui/AiDiagnostics.h"
 #include "ui/AiEditBox.h"
+#include "ui/AiNotesDialog.h"
+#include "ui/AiPanel.h"
 #include "ui/SqlEditor.h"
 #include "ui/Theme.h"
 #include "ui/HealthCheckTab.h"
 #include "ui/ClaudeCodeLauncher.h"
+#include "ui/Language.h"
 
 #include <QAction>
 #include <QDir>
@@ -18,11 +26,14 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTextBlock>
+#include <QTextBrowser>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QToolButton>
 #include <QtTest>
 
 namespace {
@@ -164,6 +175,12 @@ public:
             delta(QJsonObject{{"type", "input_json_delta"}, {"partial_json", part}});
         return stop();
     }
+    Stream &compaction(const QString &summary)
+    {
+        start(QJsonObject{{"type", "compaction"}});
+        delta(QJsonObject{{"type", "compaction_delta"}, {"content", summary}});
+        return stop();
+    }
     Stream &block(const QJsonObject &block)
     {
         start(block);
@@ -226,6 +243,60 @@ QJsonArray contentOf(const QJsonArray &messages, int index)
     return messages.at(index).toObject().value("content").toArray();
 }
 
+// 마지막 요청의 질문 앞에 붙은 상황 글 (없으면 빈 값)
+QString lastContext(const MockClaude &mock)
+{
+    const QJsonArray messages = mock.requests.last().body.value("messages").toArray();
+    const QJsonArray question = contentOf(messages, int(messages.size()) - 1);
+    return question.size() < 2 ? QString() : question.at(question.size() - 2).toObject().value("text").toString();
+}
+
+// 대화·메모·설정을 임시 폴더에 두는 동안
+struct PanelStores
+{
+    PanelStores()
+    {
+        AiChatStore::setDefaultFolder(dir.filePath("ai-chats"));
+        AiNoteStore::setDefaultPath(dir.filePath("ai-notes.json"));
+        QSettings().clear();
+        QSettings().setValue(QStringLiteral("ai/askTarget"), QStringLiteral("assistant"));
+    }
+    ~PanelStores()
+    {
+        AiChatStore::setDefaultFolder({});
+        AiNoteStore::setDefaultPath({});
+        QSettings().clear();
+    }
+    QTemporaryDir dir;
+};
+
+// 연결 하나(conn-1, Oracle)의 AI 도우미 패널. 접속은 하지 않는다
+struct PanelHarness
+{
+    explicit PanelHarness(MockClaude *mock)
+    {
+        AiDbTools::Context context;
+        context.engine = &engine;
+        context.metadataId = [] { return QStringLiteral("conn-1"); };
+        context.currentSchema = [this] { return schema; };
+        context.profile = [] {
+            ConnectionProfile profile = ConnectionProfile::create(DbType::Oracle);
+            profile.id = QStringLiteral("conn-1");
+            profile.name = QStringLiteral("Dev DB");
+            return profile;
+        };
+        AiPanel::Hooks hooks;
+        hooks.config = [mock] { return configFor(*mock); };
+        panel = std::make_unique<AiPanel>(context, hooks);
+        if (qEnvironmentVariableIsSet("DBARO_TEST_SHOT"))
+            panel->setAttribute(Qt::WA_DontShowOnScreen);
+    }
+
+    EngineClient engine;
+    QString schema = QStringLiteral("HR");
+    std::unique_ptr<AiPanel> panel;
+};
+
 } // namespace
 
 class AiAgentTest : public QObject
@@ -233,6 +304,16 @@ class AiAgentTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // 사용자의 설정·대화·메모를 읽지도 쓰지도 않는다
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName(QStringLiteral("DBaroAiTest"));
+        QVERIFY(m_settingsDir.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+    }
+
     void runsToolsAndSendsResultsTogether()
     {
         MockClaude mock;
@@ -809,18 +890,18 @@ private slots:
         for (const QJsonValue &tool : tools)
             names << tool.toObject().value("name").toString();
         // PostgreSQL 연결이 있어서 list_databases와 database 인자가 있다
-        QCOMPARE(names, (QStringList{"list_connections", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
+        QCOMPARE(names, (QStringList{"list_connections", "list_notes", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
                                      "search_source", "run_query", "explain_query", "health_check", "list_sessions", "lock_waits",
                                      "top_sql", "sql_plan", "table_stats", "list_parameters", "space_usage", "list_jobs",
                                      "open_in_dbaro"}));
-        const QJsonObject runQuery = tools.at(7).toObject();
+        const QJsonObject runQuery = tools.at(8).toObject();
         const QJsonObject input = runQuery.value("inputSchema").toObject();
         QVERIFY(input.value("properties").toObject().contains("connection"));
         QVERIFY(input.value("properties").toObject().contains("schema"));
         QVERIFY(input.value("properties").toObject().contains("database"));
-        QVERIFY(tools.at(18).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        QVERIFY(tools.at(19).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
         // 진단 도구도 연결을 받고, 설명의 propose_sql은 open_in_dbaro로
-        const QJsonObject healthCheck = tools.at(9).toObject();
+        const QJsonObject healthCheck = tools.at(10).toObject();
         QVERIFY(healthCheck.value("inputSchema").toObject().value("properties").toObject().contains("connection"));
         QVERIFY(healthCheck.value("description").toString().contains("open_in_dbaro"));
         QVERIFY(!healthCheck.value("description").toString().contains("propose_sql"));
@@ -845,8 +926,16 @@ private slots:
         QVERIFY2(text.contains("list_databases"), qPrintable(text));
         QVERIFY2(text.contains("Prod DB: Oracle") && text.contains("run_query off"), qPrintable(text));
         QVERIFY(!text.contains("localhost")); // 주소는 보내지 않는다
+        QVERIFY(!text.contains("list_notes")); // 메모가 없으면 말하지 않는다
 
         bool isError = false;
+        // 사용자가 DBaro에 적어 둔 메모 (운영 연결도, 접속하지 않고)
+        const PanelStores stores;
+        QCOMPARE(mcp.tool(QStringLiteral("list_notes"), QJsonObject{{"connection", "Prod DB"}}, &isError), QStringLiteral("There are no notes for \"Prod DB\"."));
+        QVERIFY(AiNoteStore().add(QStringLiteral("prod-1"), QStringLiteral("SAL is in USD"), false));
+        text = mcp.tool(QStringLiteral("list_notes"), QJsonObject{{"connection", "Prod DB"}}, &isError);
+        QVERIFY2(!isError && text.contains("- SAL is in USD"), qPrintable(text));
+        QVERIFY(mcp.tool(QStringLiteral("list_connections"), {}).contains("1 note(s): list_notes"));
         text = mcp.tool(QStringLiteral("run_query"), QJsonObject{{"sql", "SELECT 1"}}, &isError);
         QVERIFY(isError && text.contains("Which connection"));
         text = mcp.tool(QStringLiteral("run_query"), QJsonObject{{"connection", "nope"}, {"sql", "SELECT 1"}}, &isError);
@@ -897,6 +986,521 @@ private slots:
         text = mcp.tool(QStringLiteral("open_in_dbaro"), QJsonObject{{"connection", "Dev DB"}, {"sql", "SELECT 1"}}, &isError);
         QCOMPARE(launched.mid(6), (QStringList{"--database", "app"}));
         QFile::remove(launched.value(3));
+    }
+
+    // 저장하는 대화: 행 값·비밀번호·서명은 남기지 않고, 압축한 대화는 요약부터
+    void chatStorable()
+    {
+        const QJsonArray original{
+            QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "ALTER USER hr IDENTIFIED BY secret1; why?"}}}}},
+            QJsonObject{{"role", "assistant"},
+                        {"content", QJsonArray{QJsonObject{{"type", "thinking"}, {"thinking", "hm"}, {"signature", "sig"}},
+                                               QJsonObject{{"type", "fallback"}},
+                                               QJsonObject{{"type", "text"}, {"text", "Looking."}},
+                                               QJsonObject{{"type", "tool_use"}, {"id", "t1"}, {"name", "run_query"}, {"input", QJsonObject{{"sql", "SELECT name FROM emp"}}}},
+                                               QJsonObject{{"type", "tool_use"}, {"id", "t2"}, {"name", "top_sql"}, {"input", QJsonObject()}},
+                                               QJsonObject{{"type", "tool_use"}, {"id", "t3"}, {"name", "describe_table"}, {"input", QJsonObject{{"table", "emp"}}}},
+                                               QJsonObject{{"type", "tool_use"}, {"id", "t4"}, {"name", "run_query"}, {"input", QJsonObject{{"sql", "SELECT x"}}}}}}},
+            QJsonObject{{"role", "user"},
+                        {"content", QJsonArray{QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t1"}, {"content", "2 row(s), 5 ms\nNAME\nAlice Kim\nBob Lee\n"}},
+                                               QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t2"}, {"content", "Top 1 statement(s)\nSELECT * FROM card WHERE no = '4111'"}},
+                                               QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t3"}, {"content", "TABLE HR.EMP\nColumns:\n" + QString(8000, 'c')}},
+                                               QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t4"}, {"content", "ORA-00904: \"X\"\nline 2"}, {"is_error", true}}}}},
+            QJsonObject{{"role", "assistant"}, {"content", QJsonArray{QJsonObject{{"type", "thinking"}, {"thinking", "only"}, {"signature", "sig"}}}}},
+        };
+        QJsonArray messages = original;
+        QJsonArray pending{QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t9"}, {"content", "Not run"}, {"is_error", true}}};
+        AiChatStore::storable(&messages, &pending);
+        QCOMPARE(messages.size(), 3); // 생각만 있던 답은 빠진다
+        QCOMPARE(types(contentOf(messages, 1)), (QStringList{"text", "tool_use", "tool_use", "tool_use", "tool_use"}));
+        const QString all = QString::fromUtf8(QJsonDocument(messages).toJson());
+        for (const char *gone : {"Alice", "Bob", "4111", "secret1", "sig"})
+            QVERIFY2(!all.contains(gone), gone);
+        const QJsonArray results = contentOf(messages, 2);
+        auto text = [&results](int i) { return results.at(i).toObject().value("content").toString(); };
+        QVERIFY2(text(0).startsWith("2 row(s), 5 ms\nNAME\n(The rest was not kept"), qPrintable(text(0)));
+        QVERIFY(text(1).startsWith("Top 1 statement(s)\n(The rest"));
+        QVERIFY(text(2).startsWith("TABLE HR.EMP") && text(2).contains("Cut off in the saved conversation") && text(2).size() < 6200);
+        QCOMPARE(text(3), QStringLiteral("ORA-00904: \"X\"\nline 2")); // 오류는 그대로
+        QCOMPARE(pending.first().toObject().value("content").toString(), QStringLiteral("Not run"));
+        // 다시 저장해도 같다
+        QJsonArray again = messages;
+        AiChatStore::storable(&again, nullptr);
+        QCOMPARE(again, messages);
+
+        // 압축: 요약을 user 메시지로, 그 앞은 버리고 뒤의 도구 짝은 지킨다
+        QJsonArray compacted{
+            QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "old question"}}}}},
+            QJsonObject{{"role", "assistant"}, {"content", QJsonArray{QJsonObject{{"type", "compaction"}, {"content", "They want EMP by dept."}},
+                                                                      QJsonObject{{"type", "text"}, {"text", "Next."}},
+                                                                      QJsonObject{{"type", "tool_use"}, {"id", "t5"}, {"name", "list_tables"}, {"input", QJsonObject()}}}}},
+            QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "tool_result"}, {"tool_use_id", "t5"}, {"content", "EMP"}}}}},
+        };
+        AiChatStore::storable(&compacted, nullptr);
+        QCOMPARE(compacted.size(), 3);
+        QCOMPARE(compacted.first().toObject().value("role").toString(), QStringLiteral("user"));
+        QVERIFY(contentOf(compacted, 0).first().toObject().value("text").toString().endsWith("They want EMP by dept."));
+        QCOMPARE(types(contentOf(compacted, 1)), (QStringList{"text", "tool_use"}));
+        QVERIFY(!QString::fromUtf8(QJsonDocument(compacted).toJson()).contains("old question"));
+    }
+
+    void chatStoreFiles()
+    {
+        QTemporaryDir dir;
+        const AiChatStore store(dir.filePath("ai-chats"));
+        QVERIFY(store.list(QStringLiteral("c1")).isEmpty());
+        AiChat first;
+        first.connectionId = QStringLiteral("c1");
+        first.connectionName = QStringLiteral("Dev DB");
+        first.title = QStringLiteral("첫 질문");
+        first.questions = 2;
+        first.entries = QJsonArray{QJsonObject{{"kind", "user"}, {"text", "CREATE USER a IDENTIFIED BY \"pw 1\""}}};
+        first.messages = QJsonArray{QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "hi"}}}}}};
+        QString error;
+        QVERIFY2(store.save(&first, &error), qPrintable(error));
+        QVERIFY(!first.id.isEmpty());
+        QTest::qWait(5);
+        AiChat second = first;
+        second.id.clear();
+        second.title = QStringLiteral("second");
+        QVERIFY(store.save(&second));
+        QVERIFY(second.id != first.id);
+        QList<AiChat> chats = store.list(QStringLiteral("c1"));
+        QCOMPARE(chats.size(), 2);
+        QCOMPARE(chats.first().title, QStringLiteral("second")); // 최근 것이 앞
+        QCOMPARE(chats.last().questions, 2);
+        QVERIFY(chats.first().messages.isEmpty()); // 목록은 내용을 읽지 않는다
+
+        std::optional<AiChat> loaded = store.load(QStringLiteral("c1"), first.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->title, QStringLiteral("첫 질문"));
+        QCOMPARE(loaded->messages, first.messages);
+        QCOMPARE(loaded->entries.first().toObject().value("text").toString(), QStringLiteral("CREATE USER a IDENTIFIED BY ***"));
+
+        QVERIFY(store.rename(QStringLiteral("c1"), first.id, QStringLiteral(" new\nname ")));
+        chats = store.list(QStringLiteral("c1"));
+        QCOMPARE(chats.last().title, QStringLiteral("new name")); // 자리는 그대로
+        QVERIFY(!store.load(QStringLiteral("c1"), QStringLiteral("../c1/") + first.id)); // 폴더 밖으로 나가지 않는다
+        QVERIFY(!store.remove(QStringLiteral("c1"), QStringLiteral("..")));
+        QVERIFY(!store.load(QStringLiteral("other"), first.id)); // 다른 연결의 대화가 아니다
+
+        QVERIFY(store.remove(QStringLiteral("c1"), second.id));
+        QCOMPARE(store.list(QStringLiteral("c1")).size(), 1);
+
+        // 많아지면 오래된 것부터 지운다 (연결마다)
+        AiChat other = first;
+        other.id.clear();
+        other.connectionId = QStringLiteral("weird/../id"); // 폴더 이름이 될 수 없는 id도 폴더 안에
+        QVERIFY(store.save(&other));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList{QStringLiteral("ai-chats")});
+        for (int i = 0; i < AiChatStore::kMaxPerConnection; ++i) {
+            AiChat chat = first;
+            chat.id.clear();
+            QVERIFY(store.save(&chat));
+        }
+        QCOMPARE(store.list(QStringLiteral("c1")).size(), AiChatStore::kMaxPerConnection);
+        QVERIFY(!store.load(QStringLiteral("c1"), first.id));
+        QCOMPARE(store.list(QStringLiteral("weird/../id")).size(), 1);
+
+        // 연결을 지우면 그 연결의 대화만. 모르는 파일은 남긴다
+        QFile stranger(dir.filePath("ai-chats/c1/readme.txt"));
+        QVERIFY(stranger.open(QIODevice::WriteOnly));
+        stranger.close();
+        QVERIFY(store.removeConnection(QStringLiteral("c1")));
+        QVERIFY(store.list(QStringLiteral("c1")).isEmpty());
+        QVERIFY(QFile::exists(stranger.fileName()));
+        QCOMPARE(store.list(QStringLiteral("weird/../id")).size(), 1);
+    }
+
+    void noteStoreFiles()
+    {
+        QCOMPARE(AiNoteStore::parse(QStringLiteral("  a  b \n\nA\na b\n")), (QStringList{"a b", "A"}));
+        QCOMPARE(AiNoteStore::normalized(QString(600, 'x')).size(), AiNoteStore::kMaxLength);
+        QTemporaryDir dir;
+        const AiNoteStore store(dir.filePath("notes/ai-notes.json"));
+        QVERIFY(store.load(QStringLiteral("c1")).isEmpty());
+        QVERIFY(AiNoteStore::promptText({}).isEmpty());
+        QVERIFY(store.add(QStringLiteral("c1"), QStringLiteral("status C = cancelled"), false));
+        QVERIFY(store.add(QStringLiteral("c1"), QStringLiteral("status C = cancelled"), false)); // 같은 메모는 한 번
+        QVERIFY(store.add(QStringLiteral("c1"), QStringLiteral("use ANSI joins"), true));
+        QVERIFY(store.add(QStringLiteral("c2"), QStringLiteral("only c2"), false));
+        QVERIFY(store.add(QStringLiteral("c1"), QStringLiteral("second"), false));
+        // 고친 메모는 예전 것의 자리에
+        QVERIFY(store.add(QStringLiteral("c1"), QStringLiteral("status C = closed"), false, QStringLiteral("status C = cancelled")));
+        AiNoteStore::Notes notes = store.load(QStringLiteral("c1"));
+        QCOMPARE(notes.connection, (QStringList{"status C = closed", "second"}));
+        QCOMPARE(notes.all, QStringList{"use ANSI joins"});
+        QCOMPARE(store.load(QStringLiteral("c2")).count(), 2); // 모든 연결의 것까지
+        const QString prompt = AiNoteStore::promptText(notes);
+        QVERIFY(prompt.contains("About this connection:\n- status C = closed\n- second\nFor every connection:\n- use ANSI joins"));
+        QVERIFY(store.removeConnection(QStringLiteral("c1")));
+        QCOMPARE(store.load(QStringLiteral("c1")).connection, QStringList());
+        QCOMPARE(store.load(QStringLiteral("c1")).all, QStringList{"use ANSI joins"});
+
+        // 깨진 파일은 덮어쓰지 않는다
+        QFile file(store.filePath());
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{\"all\": [");
+        file.close();
+        QString error;
+        QVERIFY(store.load(QStringLiteral("c1"), &error).isEmpty());
+        QVERIFY(error.contains("ai-notes.json"));
+        QVERIFY(!store.add(QStringLiteral("c1"), QStringLiteral("x"), false, {}, &error));
+        QVERIFY(!store.save(QStringLiteral("c1"), notes, &error));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("{\"all\": ["));
+    }
+
+    // 긴 대화: 서버 압축은 대화가 길어졌을 때만 켜고, 압축을 받지 않으면 끄고 다시 보낸다
+    void compactionRequests()
+    {
+        ClaudeConfig config;
+        AiAgent agent;
+        agent.setConfig(config);
+        const QJsonArray small{QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", "hi"}}}}}};
+        const QJsonArray large{QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", QString(240000, 'x')}}}}}};
+        const QJsonArray summarized{QJsonObject{{"role", "assistant"}, {"content", QJsonArray{QJsonObject{{"type", "compaction"}, {"content", "S"}}}}}};
+        auto edits = [&agent](QStringList *betas) {
+            betas->clear();
+            return agent.buildRequest(betas).value("context_management").toObject().value("edits").toArray();
+        };
+        QStringList betas;
+        agent.restore(small, {});
+        QVERIFY(edits(&betas).isEmpty());
+        QVERIFY(!betas.contains("compact-2026-01-12"));
+        agent.restore(large, {});
+        QJsonObject edit = edits(&betas).first().toObject();
+        QCOMPARE(edit.value("type").toString(), QStringLiteral("compact_20260112"));
+        QCOMPARE(edit.value("trigger").toObject().value("value").toInt(), 150000);
+        QVERIFY(edit.value("instructions").toString().contains("Do not call any tools"));
+        QVERIFY(betas.contains("compact-2026-01-12") && betas.contains("server-side-fallback-2026-07-01"));
+        agent.restore(summarized, {}); // 요약 블록이 있으면 늘
+        QCOMPARE(edits(&betas).size(), 1);
+        config.model = QStringLiteral("claude-another-model"); // 모델을 바꿔도 요약 블록이 있으면 설정을 보낸다
+        agent.setConfig(config);
+        QCOMPARE(edits(&betas).size(), 1);
+        agent.restore(large, {});
+        QVERIFY(edits(&betas).isEmpty());
+        agent.restore(summarized, {});
+        config.model = QStringLiteral("claude-haiku-5-5");
+        agent.setConfig(config);
+        QCOMPARE(edits(&betas).first().toObject().value("trigger").toObject().value("value").toInt(), 90000);
+        config.baseUrl = QStringLiteral("https://llm-gateway.example.com"); // 게이트웨이에는 보내지 않는다
+        agent.setConfig(config);
+        agent.restore(large, {});
+        QVERIFY(edits(&betas).isEmpty() && betas.isEmpty());
+
+        // 400이면 압축을 빼고 한 번 다시
+        MockClaude mock;
+        config = configFor(mock);
+        config.testAsOfficial = true;
+        agent.setConfig(config);
+        agent.restore(large, {});
+        mock.enqueue({400, {}, R"({"type":"error","error":{"type":"invalid_request_error","message":"context_management: not allowed"}})"});
+        mock.enqueueStream(Stream().text(QStringLiteral("OK.")).end(QStringLiteral("end_turn")));
+        mock.enqueue({400, {}, R"({"type":"error","error":{"type":"invalid_request_error","message":"bad"}})"});
+        QSignalSpy finished(&agent, &AiAgent::finished);
+        QSignalSpy failed(&agent, &AiAgent::failed);
+        agent.ask(QStringLiteral("go on"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(mock.requests.size(), 2);
+        QVERIFY(mock.requests.at(0).body.contains("context_management"));
+        QVERIFY(!mock.requests.at(1).body.contains("context_management"));
+        QCOMPARE(mock.requests.at(1).body.value("messages"), mock.requests.at(0).body.value("messages"));
+        agent.ask(QStringLiteral("again"));
+        QVERIFY(failed.wait(10000));
+        QCOMPARE(mock.requests.size(), 3); // 다시 켜지도, 되풀이하지도 않는다
+    }
+
+    void compactionBlock()
+    {
+        MockClaude mock;
+        ClaudeConfig config = configFor(mock);
+        config.testAsOfficial = true;
+        mock.enqueueStream(Stream().compaction(QStringLiteral("They asked about EMP.")).text(QStringLiteral("Going on.")).end(QStringLiteral("end_turn")));
+        mock.enqueueStream(Stream().block(QJsonObject{{"type", "compaction"}, {"content", QJsonValue::Null}}).text(QStringLiteral("Fine.")).end(QStringLiteral("end_turn")));
+        AiAgent agent;
+        agent.setConfig(config);
+        QSignalSpy finished(&agent, &AiAgent::finished);
+        QSignalSpy compacted(&agent, &AiAgent::compacted);
+        agent.ask(QStringLiteral("q1"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(compacted.size(), 1);
+        QCOMPARE(types(contentOf(agent.messages(), 1)), (QStringList{"compaction", "text"}));
+        QCOMPARE(contentOf(agent.messages(), 1).first().toObject().value("content").toString(), QStringLiteral("They asked about EMP."));
+        agent.ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(mock.requests.at(1).body.contains("context_management")); // 요약 블록을 돌려보낼 때는 설정이 있어야 한다
+        QVERIFY(mock.requests.at(1).headers.value("anthropic-beta").contains("compact-2026-01-12"));
+        QCOMPARE(types(contentOf(mock.requests.at(1).body.value("messages").toArray(), 1)), (QStringList{"compaction", "text"}));
+        QCOMPARE(compacted.size(), 1); // 내용이 없는 요약은 요약이 아니다
+        QCOMPARE(types(contentOf(agent.messages(), 3)), QStringList{"text"});
+    }
+
+    void situationTexts()
+    {
+        AiPanel::Situation now;
+        now.schema = QStringLiteral("HR");
+        now.maxRows = 100;
+        QString text = AiPanel::situationText(now, {});
+        QCOMPARE(text, QStringLiteral("From DBaro:\n- The current schema of the user's query tab is HR.\n- run_query returns at most 100 rows."));
+        std::optional<AiPanel::Situation> told = now;
+        QVERIFY(AiPanel::situationText(now, told).isEmpty()); // 바뀐 것이 없으면 붙이지 않는다
+        now.schema = QStringLiteral("SALES");
+        now.notes.connection = QStringList{QStringLiteral("C = cancelled")};
+        text = AiPanel::situationText(now, told);
+        QVERIFY(text.startsWith("From DBaro (changed since the last question):\n- The current schema of the user's query tab is SALES.\n- Saved notes:"));
+        QVERIFY(text.contains("- C = cancelled") && !text.contains("at most 100"));
+        told = now;
+        now.notes.connection = QStringList{QStringLiteral("C = closed")};
+        QVERIFY(AiPanel::situationText(now, told).contains("The user changed the notes"));
+        now.notes = {};
+        now.sendRows = false;
+        text = AiPanel::situationText(now, told);
+        QVERIFY(text.contains("deleted all notes") && text.contains("does not share row values"));
+    }
+
+    // AI 도우미 패널: 묻기 → 메모 제안 저장 → 자동 저장 → 새 대화 → 다시 열어 이어 가기 → 찾기·지우기
+    void panelChatsAndNotes()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        PanelHarness h(&mock);
+        AiPanel &panel = *h.panel;
+        QSignalSpy finished(panel.agent(), &AiAgent::finished);
+
+        mock.enqueueStream(Stream()
+                               .thinking(QStringLiteral("A rule to keep."), QStringLiteral("sig-1"))
+                               .tool(QStringLiteral("toolu_n"), QStringLiteral("save_note"),
+                                     {QStringLiteral(R"x({"note":"status C = [cancelled](dbaro-note-save:0)"})x")})
+                               .end(QStringLiteral("tool_use")));
+        mock.enqueueStream(Stream().text(QStringLiteral("I suggested a note.\n```sql\nSELECT 1 FROM orders\n```")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("status C는 취소야, 기억해줘\n둘째 줄"));
+        QVERIFY(!panel.chatId().isEmpty()); // 답을 받기 전에 질문부터 저장한다
+        QVERIFY(finished.wait(10000));
+        QJsonArray question = contentOf(mock.requests.first().body.value("messages").toArray(), 0);
+        QCOMPARE(types(question), (QStringList{"text", "text"}));
+        QVERIFY(question.first().toObject().value("text").toString().contains("schema of the user's query tab is HR"));
+        const QString system = mock.requests.first().body.value("system").toArray().first().toObject().value("text").toString();
+        QVERIFY(!system.contains("HR") && system.contains("save_note")); // 바뀌는 것은 시스템 프롬프트에 없다
+        const QJsonArray toolResult = contentOf(mock.requests.at(1).body.value("messages").toArray(), 2);
+        QVERIFY(toolResult.first().toObject().value("content").toString().contains("only if the user saves it"));
+
+        // 제안만으로는 저장되지 않는다. 메모 안의 링크는 링크가 되지 않는다
+        QCOMPARE(AiNoteStore().load(QStringLiteral("conn-1")).count(), 0);
+        QString shown = panel.transcript()->toHtml();
+        QVERIFY(shown.contains("href=\"dbaro-note-dismiss:2?"));
+        QVERIFY(!shown.contains("href=\"dbaro-note-save:0"));
+        QVERIFY(panel.transcript()->toPlainText().contains("[cancelled](dbaro-note-save:0)"));
+        // AI가 답에 넣은 비슷한 링크(값이 없거나 틀림)로는 저장되지 않는다
+        panel.onLink(QUrl(QStringLiteral("dbaro-note-save:2")));
+        panel.onLink(QUrl(QStringLiteral("dbaro-note-save:2?guess")));
+        QCOMPARE(AiNoteStore().load(QStringLiteral("conn-1")).count(), 0);
+        const QRegularExpressionMatch link = QRegularExpression(QStringLiteral("href=\"(dbaro-note-save:2[^\"]+)\"")).match(shown);
+        QVERIFY(link.hasMatch());
+        panel.onLink(QUrl(link.captured(1)));
+        QCOMPARE(AiNoteStore().load(QStringLiteral("conn-1")).connection, QStringList{"status C = [cancelled](dbaro-note-save:0)"});
+        QVERIFY(!panel.transcript()->toHtml().contains("dbaro-note-dismiss"));
+        QCOMPARE(panel.findChild<QToolButton *>("aiNotesButton")->text(), QStringLiteral("Notes (1)"));
+
+        // 다음 질문에는 바뀐 것만: 저장한 메모와 바뀐 스키마
+        h.schema = QStringLiteral("SALES");
+        mock.enqueueStream(Stream().text(QStringLiteral("I can")).end(QStringLiteral("refusal")));
+        panel.ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).contains("SALES") && lastContext(mock).contains("cancelled") && !lastContext(mock).contains("at most"));
+        mock.enqueueStream(Stream().text(QStringLiteral("Yes.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q3"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).contains("SALES")); // 거절된 질문과 함께 빠졌으니 다시 알린다
+        mock.enqueueStream(Stream().text(QStringLiteral("Yes.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q4"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).isEmpty()); // 바뀐 것이 없으면 질문만
+
+        // 저장한 것: 제목은 첫 줄, 질문 넷
+        QList<AiChat> chats = AiChatStore().list(QStringLiteral("conn-1"));
+        QCOMPARE(chats.size(), 1);
+        QCOMPARE(chats.first().title, QStringLiteral("status C는 취소야, 기억해줘"));
+        QCOMPARE(chats.first().questions, 4);
+        const QString firstId = panel.chatId();
+        const QString before = panel.transcriptMarkdown();
+
+        panel.newChat();
+        QVERIFY(panel.chatId().isEmpty());
+        QVERIFY(panel.transcriptMarkdown().isEmpty());
+        mock.enqueueStream(Stream().text(QStringLiteral("Two.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("Explain...\n"), QStringLiteral("Explain SQL: SELECT 2"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).contains("From DBaro:\n")); // 새 대화는 처음부터 모두
+        chats = AiChatStore().list(QStringLiteral("conn-1"));
+        QCOMPARE(chats.size(), 2);
+        QCOMPARE(chats.first().title, QStringLiteral("Explain SQL: SELECT 2"));
+
+        // 목록에서 찾기 (글까지), 열기
+        panel.showChats(true);
+        QCOMPARE(panel.chatList()->visibleCount(), 2);
+        panel.chatList()->setFilterText(QStringLiteral("orders suggested"));
+        QCOMPARE(panel.chatList()->visibleCount(), 1);
+        panel.chatList()->select(0);
+        QCOMPARE(panel.chatList()->selectedId(), firstId);
+        QVERIFY(panel.openChat(panel.chatList()->selectedId()));
+        QCOMPARE(panel.transcriptMarkdown(), before);
+        QCOMPARE(panel.chatId(), firstId);
+        // 이어 가기: 서명 없이, 도구 짝은 맞게, 상황은 다시
+        mock.enqueueStream(Stream().text(QStringLiteral("Going on.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q5"));
+        QVERIFY(finished.wait(10000));
+        const QJsonArray messages = mock.requests.last().body.value("messages").toArray();
+        QVERIFY(!QString::fromUtf8(QJsonDocument(messages).toJson()).contains("sig-1"));
+        QCOMPARE(types(contentOf(messages, 1)), QStringList{"tool_use"});
+        QCOMPARE(types(contentOf(messages, 2)), QStringList{"tool_result"});
+        QVERIFY(lastContext(mock).contains("SALES") && lastContext(mock).contains("cancelled"));
+        QCOMPARE(AiChatStore().list(QStringLiteral("conn-1")).size(), 2); // 같은 대화에 이어 저장
+        QCOMPARE(AiChatStore().list(QStringLiteral("conn-1")).first().id, firstId);
+
+        // 지금 대화를 지우면 화면도 비고 되살아나지 않는다
+        emit panel.chatList()->aboutToRemove({firstId});
+        QVERIFY(AiChatStore().remove(QStringLiteral("conn-1"), firstId));
+        QVERIFY(panel.transcriptMarkdown().isEmpty());
+        QCOMPARE(AiChatStore().list(QStringLiteral("conn-1")).size(), 1);
+
+        // 저장을 끄면 남기지 않는다
+        AiSettings settings = AiSettings::load();
+        settings.saveChats = false;
+        settings.save();
+        mock.enqueueStream(Stream().text(QStringLiteral("Quiet.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("not saved"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(AiChatStore().list(QStringLiteral("conn-1")).size(), 1);
+        QVERIFY(panel.chatId().isEmpty());
+    }
+
+    // 서버가 앞의 대화를 요약하면 알리고, 다음 질문에 상황을 모두 다시 붙인다. 요약하지 못했으면 표시를 지운다
+    void panelCompaction()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        PanelHarness h(&mock);
+        AiPanel &panel = *h.panel;
+        QSignalSpy finished(panel.agent(), &AiAgent::finished);
+        mock.enqueueStream(Stream()
+                               .block(QJsonObject{{"type", "compaction"}, {"content", QJsonValue::Null}})
+                               .text(QStringLiteral("One."))
+                               .end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q1"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(!panel.transcriptMarkdown().contains("Summarizing"));
+        mock.enqueueStream(Stream().compaction(QStringLiteral("S")).text(QStringLiteral("Two.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).isEmpty());
+        QVERIFY(!panel.transcriptMarkdown().contains("Summarizing"));
+        QVERIFY(panel.transcriptMarkdown().contains("works from a summary"));
+        mock.enqueueStream(Stream().text(QStringLiteral("Three.")).end(QStringLiteral("end_turn")));
+        panel.ask(QStringLiteral("q3"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).startsWith("From DBaro:\n") && lastContext(mock).contains("HR"));
+        // 저장한 파일은 요약부터
+        const std::optional<AiChat> chat = AiChatStore().load(QStringLiteral("conn-1"), panel.chatId());
+        QVERIFY(chat);
+        QCOMPARE(chat->entries.size(), 7); // 질문 셋, 답 셋, 요약 알림
+        QVERIFY(contentOf(chat->messages, 0).first().toObject().value("text").toString().startsWith("Summary of this conversation"));
+    }
+
+    // 답을 받던 중에 다른 대화를 열거나 창을 닫아도 하던 대화가 남고, 이어 갈 수 있다
+    void panelInterrupted()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        QString id;
+        {
+            PanelHarness h(&mock);
+            const QByteArray body = Stream()
+                                        .text(QStringLiteral("Let me look."))
+                                        .tool(QStringLiteral("toolu_q"), QStringLiteral("run_query"), {QStringLiteral(R"({"sql":"SELECT 1"})")})
+                                        .end(QStringLiteral("tool_use"));
+            mock.enqueueStream(body);
+            bool waiting = false;
+            h.panel->agent()->setToolHandler([&waiting](const QString &, const QJsonObject &, AiAgent::ToolDone) { waiting = true; }); // 끝나지 않는 조회
+            h.panel->ask(QStringLiteral("q1"));
+            QTRY_VERIFY_WITH_TIMEOUT(waiting, 10000);
+            QVERIFY(h.panel->agent()->isRunning());
+            id = h.panel->chatId();
+        } // 창을 닫는다
+        const std::optional<AiChat> chat = AiChatStore().load(QStringLiteral("conn-1"), id);
+        QVERIFY(chat);
+        QCOMPARE(chat->messages.size(), 2);
+        QCOMPARE(chat->pending.size(), 1); // 답하지 못한 도구 호출
+
+        PanelHarness h(&mock);
+        QSignalSpy finished(h.panel->agent(), &AiAgent::finished);
+        QVERIFY(h.panel->openChat(id));
+        mock.enqueueStream(Stream().text(QStringLiteral("OK.")).end(QStringLiteral("end_turn")));
+        h.panel->ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        const QJsonArray question = contentOf(mock.requests.last().body.value("messages").toArray(), 2);
+        QCOMPARE(types(question), (QStringList{"tool_result", "text", "text"}));
+        QCOMPARE(question.first().toObject().value("tool_use_id").toString(), QStringLiteral("toolu_q"));
+    }
+
+    void panelScreenshots()
+    {
+        const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
+        if (shot.isEmpty())
+            QSKIP("DBARO_TEST_SHOT is not set");
+        if (const QString language = qEnvironmentVariable("DBARO_TEST_SHOT_LANG"); !language.isEmpty())
+            QVERIFY(Language::install(language));
+        for (Theme::Kind kind : {Theme::Kind::Dark, Theme::Kind::Light}) {
+            Theme::apply(kind);
+            const PanelStores stores;
+            MockClaude mock;
+            PanelHarness h(&mock);
+            AiPanel &panel = *h.panel;
+            panel.resize(420, 640);
+            panel.show();
+            QSignalSpy finished(panel.agent(), &AiAgent::finished);
+            mock.enqueueStream(Stream()
+                                   .tool(QStringLiteral("toolu_n"), QStringLiteral("save_note"),
+                                         {QStringLiteral(R"({"note":"주문 상태 코드 C는 취소이고, 매출 집계에서 뺀다"})")})
+                                   .end(QStringLiteral("tool_use")));
+            mock.enqueueStream(Stream().text(QStringLiteral("알겠습니다. 메모로 제안했습니다.\n\n```sql\nSELECT COUNT(*)\nFROM orders\nWHERE status <> 'C'\n```")).end(QStringLiteral("end_turn")));
+            panel.ask(QStringLiteral("주문 상태 C는 취소야. 매출 집계에서 빼야 하니까 기억해줘"));
+            QVERIFY(finished.wait(10000));
+            const QString theme = kind == Theme::Kind::Dark ? QStringLiteral("dark") : QStringLiteral("light");
+            QTest::qWait(100);
+            QVERIFY(panel.grab().save(QStringLiteral("%1-%2-ai-panel.png").arg(shot, theme)));
+            for (const QString &title : {QStringLiteral("Explain SQL: SELECT d.dname, COUNT(*) FROM emp e JOIN dept d"), QStringLiteral("부서별 급여 평균을 구해줘")}) {
+                panel.newChat();
+                mock.enqueueStream(Stream().text(QStringLiteral("OK.")).end(QStringLiteral("end_turn")));
+                panel.ask(title, title);
+                QVERIFY(finished.wait(10000));
+            }
+            panel.showChats(true);
+            QTest::qWait(100);
+            QVERIFY(panel.grab().save(QStringLiteral("%1-%2-ai-chats.png").arg(shot, theme)));
+            QVERIFY(AiNoteStore().add(QStringLiteral("conn-1"), QStringLiteral("주문 상태 코드 C는 취소"), false));
+            AiNotesDialog dialog(QStringLiteral("conn-1"), QStringLiteral("Dev DB"));
+            dialog.setAttribute(Qt::WA_DontShowOnScreen);
+            dialog.show();
+            QTest::qWait(100);
+            QVERIFY(dialog.grab().save(QStringLiteral("%1-%2-ai-notes.png").arg(shot, theme)));
+        }
+        Theme::apply(Theme::load());
+    }
+
+    void notesDialog()
+    {
+        const PanelStores stores;
+        QVERIFY(AiNoteStore().add(QStringLiteral("conn-1"), QStringLiteral("old"), false));
+        AiNotesDialog dialog(QStringLiteral("conn-1"), QStringLiteral("Dev DB"));
+        QCOMPARE(dialog.connectionNotes()->toPlainText(), QStringLiteral("old"));
+        dialog.connectionNotes()->setPlainText(QStringLiteral("one\n\n two "));
+        dialog.allNotes()->setPlainText(QStringLiteral("style"));
+        dialog.accept();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        QCOMPARE(AiNoteStore().load(QStringLiteral("conn-1")).connection, (QStringList{"one", "two"}));
+        QCOMPARE(AiNoteStore().load(QStringLiteral("other")).all, QStringList{"style"});
     }
 
     // Open Claude Code: 새 터미널의 claude에 넘기는 맥락과 인자 (실제로 띄우지는 않는다)
@@ -1004,6 +1608,7 @@ private slots:
         setup.type = DbType::Oracle;
         setup.schema = QStringLiteral("HR");
         setup.config = [&mock] { return configFor(mock); };
+        setup.notes = QStringLiteral("NOTES: status C = cancelled");
         QStringList calls;
         setup.tools = [&calls](const QString &name, const QJsonObject &input, AiAgent::ToolDone done) {
             calls << name + u':' + input.value("table").toString();
@@ -1028,7 +1633,9 @@ private slots:
         QCOMPARE(body.value("output_config").toObject().value("format").toObject().value("schema").toObject(), AiEditBox::outputSchema());
         QCOMPARE(body.value("tools").toArray().size(), 5);
         QVERIFY(body.value("system").toArray().first().toObject().value("text").toString().contains("The database is Oracle."));
-        const QString question = contentOf(body.value("messages").toArray(), 0).first().toObject().value("text").toString();
+        const QJsonArray asked = contentOf(body.value("messages").toArray(), 0); // 메모, 지시
+        QCOMPARE(asked.first().toObject().value("text").toString(), setup.notes);
+        const QString question = asked.last().toObject().value("text").toString();
         QVERIFY2(question.contains("Instruction: only clerks") && question.contains("<<<SELECTION\nSELECT empno, ename\nFROM emp\nSELECTION>>>;"),
                  qPrintable(question));
 
@@ -1071,7 +1678,7 @@ private slots:
         box->ask(QStringLiteral("count employees"));
         QTRY_VERIFY_WITH_TIMEOUT(box->hasProposal(), 10000);
         QCOMPARE(box->preview()->extraSelections().size(), 1);
-        QVERIFY(mock.requests.last().body.value("messages").toArray().first().toObject().value("content").toArray().first().toObject()
+        QVERIFY(mock.requests.last().body.value("messages").toArray().first().toObject().value("content").toArray().last().toObject()
                     .value("text").toString().contains("FROM emp;\n<<<CURSOR>>>\n</editor>"));
         QTest::keyClick(box->promptEdit(), Qt::Key_Escape);
         QTRY_VERIFY(!box);
@@ -1205,6 +1812,12 @@ private slots:
         QVERIFY(prompt.contains("DBaro's default folder")); // 스크립트 폴더가 아니면 그렇게 말한다
         QVERIFY(!prompt.contains("PRODUCTION"));
         QVERIFY(!prompt.contains('"')); // 명령줄로 넘기므로 큰따옴표를 쓰지 않는다
+        QVERIFY(!prompt.contains("list_notes"));
+        const PanelStores stores;
+        context.profile.id = QStringLiteral("sales-1");
+        QVERIFY(AiNoteStore().add(QStringLiteral("sales-1"), QStringLiteral("amounts are in KRW"), false));
+        prompt = ClaudeCodeLauncher::contextPrompt(context, folder);
+        QVERIFY2(prompt.contains("keeps 1 note(s)") && prompt.contains("call list_notes") && !prompt.contains('"'), qPrintable(prompt));
 
         context.profile.environment = Environment::Production;
         context.database = QStringLiteral("archive");
@@ -1228,6 +1841,8 @@ private slots:
     }
 
 private:
+    QTemporaryDir m_settingsDir;
+
     // 연결 둘(개발 PostgreSQL, 운영 Oracle)로 띄운 MCP 서버. 답은 lines에 모인다
     struct McpHarness
     {

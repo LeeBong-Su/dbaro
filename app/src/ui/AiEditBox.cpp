@@ -366,9 +366,11 @@ void AiEditBox::ask(const QString &instruction)
         return;
     m_agent->setConfig(m_setup.config ? m_setup.config() : AiSettings::load().config());
     QString message;
+    QString context;
     if (m_agent->messages().isEmpty()) { // 처음이거나, 거절된 차례가 지워져 대화가 비었다: 에디터 글을 함께 보낸다
         m_agent->setSystemPrompt(systemPrompt(m_setup));
         message = firstMessage(instruction, m_editor->toPlainText(), m_range.selectionStart(), m_range.selectionEnd());
+        context = m_setup.notes;
     } else {
         message = followUpMessage(instruction, m_insert);
     }
@@ -376,7 +378,7 @@ void AiEditBox::ask(const QString &instruction)
     m_prompt->setPlaceholderText(instruction.trimmed());
     setRunning(true);
     setStatus(tr("Asking %1...").arg(AiSettings::modelName(m_agent->config().model)));
-    m_agent->ask(message);
+    m_agent->ask(message, context);
 }
 
 void AiEditBox::send()

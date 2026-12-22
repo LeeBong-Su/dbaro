@@ -6,6 +6,8 @@
 #include "MetadataService.h"
 #include "WindowsIntegration.h"
 #include "core/ConnectSpec.h"
+#include "ai/AiChatStore.h"
+#include "ai/AiNoteStore.h"
 #include "core/ErdLayoutStore.h"
 #include "core/LaunchRequest.h"
 #include "core/SecretStore.h"
@@ -277,6 +279,8 @@ void AppController::applyConnections(const QStringList &removedIds)
             window->close();
         m_workspace.remove(id);
         ErdLayoutStore().removeConnection(id);
+        AiChatStore().removeConnection(id);
+        AiNoteStore().removeConnection(id);
     }
     emit connectionsChanged();
     updateJumpList();

@@ -27,6 +27,17 @@ bool hasQuestion(const QJsonObject &message)
     return false;
 }
 
+bool hasCompaction(const QJsonArray &messages)
+{
+    for (const QJsonValue &message : messages) {
+        for (const QJsonValue &block : message.toObject().value(QStringLiteral("content")).toArray()) {
+            if (block.toObject().value(QStringLiteral("type")).toString() == u"compaction")
+                return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 AiAgent::AiAgent(QObject *parent)
@@ -44,28 +55,27 @@ AiAgent::AiAgent(QObject *parent)
             emit status(tr("Thinking..."));
         } else if (type == u"text") {
             emit status(tr("Writing..."));
+        } else if (type == u"compaction") {
+            emit status(tr("Summarizing the earlier conversation..."));
         }
     });
     connect(m_client, &ClaudeClient::textDelta, this, [this](int, const QString &text) { emit textDelta(text); });
     connect(m_client, &ClaudeClient::thinkingDelta, this, [this](int, const QString &text) { emit thinkingDelta(text); });
     connect(m_client, &ClaudeClient::finished, this, &AiAgent::onMessage);
-    connect(m_client, &ClaudeClient::failed, this, [this](const QString &message, int) {
-        if (!m_running)
-            return;
-        m_running = false;
-        emit failed(message);
-    });
+    connect(m_client, &ClaudeClient::failed, this, &AiAgent::onFailed);
     connect(m_client, &ClaudeClient::retrying, this, [this](int attempt, int delayMs, const QString &reason) {
         emit status(tr("Retrying in %1 s (%2): %3").arg(qMax(1, delayMs / 1000)).arg(attempt).arg(reason.left(120)));
     });
 }
 
-void AiAgent::ask(const QString &text)
+void AiAgent::ask(const QString &text, const QString &context)
 {
     if (m_running || text.trimmed().isEmpty())
         return;
     QJsonArray content = m_pendingResults; // 답하지 못한 도구 호출의 결과가 먼저 와야 한다
     m_pendingResults = QJsonArray();
+    if (!context.trimmed().isEmpty())
+        content.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), context}});
     content.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), text}});
     m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), content}});
     m_rounds = 0;
@@ -113,6 +123,27 @@ void AiAgent::reset()
     stop();
     m_messages = QJsonArray();
     m_pendingResults = QJsonArray();
+    m_contextTokens = 0;
+    m_compactionOff = false;
+}
+
+void AiAgent::restore(const QJsonArray &messages, const QJsonArray &pendingResults)
+{
+    reset();
+    m_messages = messages;
+    m_pendingResults = pendingResults;
+    // 크기는 다음 응답이 알려 준다. 그 전에는 UTF-8 3바이트를 한 토큰으로 어림한다
+    m_contextTokens = QJsonDocument(messages).toJson(QJsonDocument::Compact).size() / 3;
+}
+
+int AiAgent::compactionTrigger(const QString &model)
+{
+    // 서버의 기본값은 15만 토큰이다. Haiku 5.5는 입력이 10만 토큰을 넘으면 값이 다섯 배라 그 앞에서 줄인다
+    if (model == u"claude-opus-5-5" || model == u"claude-sonnet-5-5")
+        return 150000;
+    if (model == u"claude-haiku-5-5")
+        return 90000;
+    return 0;
 }
 
 QJsonObject AiAgent::buildRequest(QStringList *betas) const
@@ -147,6 +178,24 @@ QJsonObject AiAgent::buildRequest(QStringList *betas) const
         body.insert(QStringLiteral("fallbacks"), QStringLiteral("default"));
         betas->append(QStringLiteral("server-side-fallback-2026-07-01"));
     }
+    // 긴 대화는 서버가 앞부분을 요약하게 한다. compaction 블록이 든 대화는 이 설정 없이 보낼 수 없다 (도중에 모델이나 주소를 바꿨어도)
+    const bool summarized = hasCompaction(m_messages);
+    const int known = official ? compactionTrigger(m_config.model) : 0;
+    const int trigger = known == 0 && summarized ? 150000 : known;
+    if (summarized || (trigger > 0 && !m_compactionOff && m_contextTokens > trigger / 2)) {
+        const QJsonObject edit{
+            {QStringLiteral("type"), QStringLiteral("compact_20260112")},
+            {QStringLiteral("trigger"), QJsonObject{{QStringLiteral("type"), QStringLiteral("input_tokens")}, {QStringLiteral("value"), trigger}}},
+            // 도구가 있으면 요약하다 도구를 부르고 요약을 남기지 못할 수 있어, 부르지 말라고 지시한다 (API 문서)
+            {QStringLiteral("instructions"),
+             QStringLiteral("Summarize this conversation between a user and a database assistant so that the assistant can go on without the "
+                            "earlier messages. Do not call any tools; write only the summary, in the language the user writes in. Keep: what "
+                            "the user asked for and decided, the notes and preferences they gave, exact names of the schemas, tables, columns, "
+                            "keys and indexes that matter and what they mean, the current version of every SQL statement still being worked "
+                            "on (in full), findings with their numbers, and what is still open. Leave out rows of query results.")}};
+        body.insert(QStringLiteral("context_management"), QJsonObject{{QStringLiteral("edits"), QJsonArray{edit}}});
+        betas->append(QStringLiteral("compact-2026-01-12"));
+    }
     return body;
 }
 
@@ -174,11 +223,28 @@ void AiAgent::send()
     m_client->send(m_config, m_lastRequest, betas);
 }
 
+void AiAgent::onFailed(const QString &message, int httpStatus)
+{
+    if (!m_running)
+        return;
+    if (httpStatus == 400 && m_lastRequest.contains(QStringLiteral("context_management")) && !hasCompaction(m_messages)) {
+        // 압축을 받지 않는 요청이었을 수 있다: 빼고 한 번 다시 보낸다. 다른 이유였으면 같은 오류가 다시 온다
+        m_compactionOff = true;
+        send();
+        return;
+    }
+    m_running = false;
+    emit failed(message);
+}
+
 void AiAgent::onMessage(const QJsonObject &message)
 {
     if (!m_running)
         return;
-    emit usage(message.value(QStringLiteral("usage")).toObject(), message.value(QStringLiteral("model")).toString());
+    const QJsonObject used = message.value(QStringLiteral("usage")).toObject();
+    m_contextTokens = used.value(QStringLiteral("input_tokens")).toInteger() + used.value(QStringLiteral("cache_read_input_tokens")).toInteger()
+                      + used.value(QStringLiteral("cache_creation_input_tokens")).toInteger() + used.value(QStringLiteral("output_tokens")).toInteger();
+    emit usage(used, message.value(QStringLiteral("model")).toString());
     const QString stopReason = message.value(QStringLiteral("stop_reason")).toString();
     const QJsonArray content = message.value(QStringLiteral("content")).toArray();
 
@@ -206,6 +272,12 @@ void AiAgent::onMessage(const QJsonObject &message)
             continue;
         if (type == u"text" && block.value(QStringLiteral("text")).toString().isEmpty())
             continue; // 빈 text 블록은 요청에 넣을 수 없다
+        if (type == u"compaction") {
+            // 요약하지 못했으면(내용이 null) 앞의 대화를 그대로 쓴다: 블록은 남길 것이 없다
+            if (block.value(QStringLiteral("content")).toString().isEmpty())
+                continue;
+            emit compacted();
+        }
         if (type == u"tool_use") {
             toolUses.append(block); // _invalidInput은 도구 실행 때 본다
             block.remove(QStringLiteral("_invalidInput"));

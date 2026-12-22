@@ -21,7 +21,7 @@ bool retryableStatus(int status)
 
 bool ClaudeConfig::isOfficialEndpoint() const
 {
-    return QUrl(baseUrl).host().compare(QLatin1String("api.anthropic.com"), Qt::CaseInsensitive) == 0;
+    return testAsOfficial || QUrl(baseUrl).host().compare(QLatin1String("api.anthropic.com"), Qt::CaseInsensitive) == 0;
 }
 
 ClaudeClient::ClaudeClient(QObject *parent)
@@ -179,6 +179,12 @@ void ClaudeClient::handleEvent(const QString &eventName, const QByteArray &data)
             const QString part = delta.value(QStringLiteral("partial_json")).toString();
             m_partialInput[index] += part;
             emit toolInputDelta(index, part);
+        } else if (deltaType == u"compaction_delta") {
+            // 요약은 조각 하나로 온다. 다른 칸이 있으면 함께 남긴다 (돌려보낼 때 그대로여야 한다)
+            for (auto it = delta.begin(); it != delta.end(); ++it) {
+                if (it.key() != u"type")
+                    block.insert(it.key(), it.value());
+            }
         }
         // 그 밖의 델타(citations 등)는 쓰지 않는다
     } else if (type == u"content_block_stop") {

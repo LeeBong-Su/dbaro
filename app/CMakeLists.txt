@@ -88,16 +88,24 @@ qt_add_library(dbaro_lib STATIC
     src/ipc/EngineClient.h
     src/ai/AiAgent.cpp
     src/ai/AiAgent.h
+    src/ai/AiChatStore.cpp
+    src/ai/AiChatStore.h
+    src/ai/AiNoteStore.cpp
+    src/ai/AiNoteStore.h
     src/ai/AiSettings.cpp
     src/ai/AiSettings.h
     src/ai/ClaudeClient.cpp
     src/ai/ClaudeClient.h
+    src/ui/AiChatList.cpp
+    src/ui/AiChatList.h
     src/ui/AiDbTools.cpp
     src/ui/AiDbTools.h
     src/ui/AiDiagnostics.cpp
     src/ui/AiEditBox.cpp
     src/ui/AiDiagnostics.h
     src/ui/AiEditBox.h
+    src/ui/AiNotesDialog.cpp
+    src/ui/AiNotesDialog.h
     src/ui/AiPanel.cpp
     src/ui/AiPanel.h
     src/ui/AiSettingsDialog.cpp

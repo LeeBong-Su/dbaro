@@ -709,7 +709,9 @@ HealthCheckTab::HealthCheckTab(EngineClient *engine, const ConnectionProfile &pr
     m_askAi->setObjectName(QStringLiteral("healthCheckAskAi"));
     m_askAi->setIcon(Icons::get(QStringLiteral("ai")));
     m_askAi->setToolTip(tr("Ask the AI assistant which findings matter most, in what order to fix them, and how"));
-    connect(m_askAi, &QPushButton::clicked, this, [this] { emit askAiRequested(aiQuestion()); });
+    connect(m_askAi, &QPushButton::clicked, this, [this] {
+        emit askAiRequested(aiQuestion(), tr("Health check of %1").arg(m_ranSchema.isEmpty() ? m_schema : m_ranSchema));
+    });
     m_summary = new QLabel(this);
     m_summary->setObjectName(QStringLiteral("healthCheckSummary"));
     statusLabel()->setObjectName(QStringLiteral("healthCheckStatus"));

@@ -16,6 +16,10 @@
         <translation>답변 작성 중...</translation>
     </message>
     <message>
+        <source>Summarizing the earlier conversation...</source>
+        <translation>앞선 대화를 요약하는 중...</translation>
+    </message>
+    <message>
         <source>Retrying in %1 s (%2): %3</source>
         <translation>%1초 후 다시 시도 (%2번째): %3</translation>
     </message>
@@ -60,6 +64,97 @@
     <message>
         <source>No tools are available.</source>
         <translation>No tools are available.</translation>
+    </message>
+</context>
+<context>
+    <name>AiChatList</name>
+    <message>
+        <source>Search conversations (all words must match)</source>
+        <translation>대화 찾기 (모든 단어가 들어 있는 것)</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Back to the conversation</source>
+        <translation>대화로 돌아가기</translation>
+    </message>
+    <message>
+        <source>Conversation</source>
+        <translation>대화</translation>
+    </message>
+    <message>
+        <source>Last used</source>
+        <translation>마지막 사용</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Rename...</source>
+        <translation>이름 바꾸기...</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Delete All...</source>
+        <translation>모두 삭제...</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n question(s), started %1</source>
+        <translation>
+            <numerusform>질문 %n개, 시작 %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No saved conversations for %1 yet.</source>
+        <translation>%1에 저장된 대화가 아직 없습니다.</translation>
+    </message>
+    <message>
+        <source>No conversation matches.</source>
+        <translation>찾는 대화가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Rename Conversation</source>
+        <translation>대화 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message>
+        <source>The conversation could not be renamed.</source>
+        <translation>대화 이름을 바꾸지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Delete Conversation</source>
+        <translation>대화 삭제</translation>
+    </message>
+    <message>
+        <source>Delete the conversation &quot;%1&quot;? This cannot be undone.</source>
+        <translation>대화 &quot;%1&quot;을(를) 삭제할까요? 되돌릴 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The conversation could not be deleted.</source>
+        <translation>대화를 삭제하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Delete All Conversations</source>
+        <translation>모든 대화 삭제</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete all %n saved conversation(s) of %1? This cannot be undone.</source>
+        <translation>
+            <numerusform>%1에 저장된 대화 %n개를 모두 삭제할까요? 되돌릴 수 없습니다.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Some conversations could not be deleted.</source>
+        <translation>일부 대화를 삭제하지 못했습니다.</translation>
     </message>
 </context>
 <context>
@@ -251,6 +346,56 @@
     </message>
 </context>
 <context>
+    <name>AiNoteStore</name>
+    <message>
+        <source>The notes file %1 cannot be read: %2</source>
+        <translation>메모 파일 %1을(를) 읽을 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>There are already %1 notes. Delete some in AI Notes first.</source>
+        <translation>메모가 이미 %1개 있습니다. AI 메모에서 몇 개를 먼저 지우세요.</translation>
+    </message>
+</context>
+<context>
+    <name>AiNotesDialog</name>
+    <message>
+        <source>AI Notes</source>
+        <translation>AI 메모</translation>
+    </message>
+    <message>
+        <source>What the AI should always know: what your words and codes mean, which tables matter, how you like SQL. One note per line. The notes are sent with your questions to the AI assistant and AI Edit, and Claude Code can read them. Do not write passwords or personal data here.</source>
+        <translation>AI가 늘 알아야 할 것을 적습니다: 업무 용어와 코드값의 뜻, 중요한 테이블, 원하는 SQL 작성 방식. 한 줄에 메모 하나입니다. 메모는 AI 도우미와 AI 편집에 질문할 때 함께 보내고, Claude Code도 읽을 수 있습니다. 비밀번호나 개인정보는 적지 마세요.</translation>
+    </message>
+    <message>
+        <source>orders.status: 10 = received, 20 = shipped, 90 = cancelled
+Monthly sales always come from the view v_sales_month</source>
+        <translation>orders.status: 10 = 접수, 20 = 발송, 90 = 취소
+월 매출은 항상 뷰 v_sales_month에서 구한다</translation>
+    </message>
+    <message>
+        <source>Write JOINs in ANSI style
+Keywords in upper case, one column per line</source>
+        <translation>JOIN은 ANSI 방식으로 쓴다
+키워드는 대문자로, 컬럼은 한 줄에 하나씩</translation>
+    </message>
+    <message>
+        <source>Only for %1</source>
+        <translation>%1에만</translation>
+    </message>
+    <message>
+        <source>For every connection</source>
+        <translation>모든 연결에</translation>
+    </message>
+    <message>
+        <source>A note can have up to %1 characters, and each list up to %2 notes.</source>
+        <translation>메모 하나는 %1자까지, 목록마다 메모는 %2개까지 적을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Could not save the notes: %1</source>
+        <translation>메모를 저장하지 못했습니다: %1</translation>
+    </message>
+</context>
+<context>
     <name>AiPanel</name>
     <message>
         <source>New Chat</source>
@@ -259,6 +404,18 @@
     <message>
         <source>Start a new conversation</source>
         <translation>새 대화 시작</translation>
+    </message>
+    <message>
+        <source>Chats</source>
+        <translation>대화 목록</translation>
+    </message>
+    <message>
+        <source>Saved conversations of this connection: open one to read it or go on with it</source>
+        <translation>이 연결에 저장된 대화입니다. 열어서 읽거나 이어서 물을 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Notes the AI should always know about this database: what codes mean, which tables matter, how you like SQL</source>
+        <translation>AI가 이 데이터베이스에 대해 늘 알아야 할 메모: 코드값의 뜻, 중요한 테이블, 원하는 SQL 작성 방식</translation>
     </message>
     <message>
         <source>Settings...</source>
@@ -331,6 +488,14 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
         <translation>보내기</translation>
     </message>
     <message>
+        <source>Summarizing the earlier conversation...</source>
+        <translation>앞선 대화를 요약하는 중...</translation>
+    </message>
+    <message>
+        <source>The conversation got long: the AI now works from a summary of the part above.</source>
+        <translation>대화가 길어져, AI는 이제 위 내용을 요약한 것을 바탕으로 답합니다.</translation>
+    </message>
+    <message>
         <source>running...</source>
         <translation>실행 중...</translation>
     </message>
@@ -345,6 +510,14 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
     <message>
         <source>Tokens: %1 in (%2 from cache), %3 out</source>
         <translation>토큰: 입력 %1 (캐시 %2), 출력 %3</translation>
+    </message>
+    <message>
+        <source>Notes (%1)</source>
+        <translation>메모 (%1)</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>메모</translation>
     </message>
     <message>
         <source>&lt;b&gt;Ask: Claude Code&lt;/b&gt; - questions open Claude Code in a new terminal with this connection, using your Claude login (no API key).</source>
@@ -363,13 +536,20 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
         <translation>쿼리 결과는 AI에 보내지 않습니다 (설정).</translation>
     </message>
     <message>
+        <source>Could not save the note: %1</source>
+        <translation>메모를 저장하지 못했습니다: %1</translation>
+    </message>
+    <message>
         <source>The AI assistant sends your questions to Anthropic&apos;s Claude API (%1), together with:
 
 • the database type and version, and the connection name
 • table, column and index definitions and comments it reads
 • the editor&apos;s SQL and error messages when you include them, and the editor text around the place you edit with AI Edit (Ctrl+K)
 • results of the read-only queries it runs (up to %2 rows each)%3
+• your notes (Notes), and the earlier questions and answers of a saved conversation you go on with
 • database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, optimizer statistics, parameters, storage and jobs
+
+Conversations are saved on this PC, without rows of query results. You can turn that off in Settings.
 
 Do not use it on data you are not allowed to share. Continue?</source>
         <translation>AI 도우미는 질문을 Anthropic의 Claude API(%1)로 보내며, 다음 내용도 함께 보냅니다:
@@ -378,7 +558,10 @@ Do not use it on data you are not allowed to share. Continue?</source>
 • 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
 • 포함하도록 했을 때 편집기의 SQL과 오류 메시지, AI 편집(Ctrl+K)으로 고치는 자리 앞뒤의 편집기 글
 • 도우미가 실행한 읽기 전용 쿼리의 결과 (쿼리마다 최대 %2행)%3
+• 적어 둔 메모, 저장한 대화를 이어 갈 때 그 대화의 앞선 질문과 답
 • 도우미가 살펴본 데이터베이스 상태: 세션과 세션이 실행 중인 SQL, SQL 통계와 실행 계획, 점검 결과, 옵티마이저 통계, 파라미터, 저장 공간, 작업(Job)
+
+대화는 조회 결과의 행을 빼고 이 PC에 저장합니다. 설정에서 끌 수 있습니다.
 
 공유가 허용되지 않은 데이터에는 사용하지 마세요. 계속할까요?</translation>
     </message>
@@ -403,8 +586,28 @@ Do not use it on data you are not allowed to share. Continue?</source>
         <translation>새 터미널 창의 Claude Code로 보냈습니다: %1</translation>
     </message>
     <message>
+        <source>Could not save the conversation: %1</source>
+        <translation>대화를 저장하지 못했습니다: %1</translation>
+    </message>
+    <message>
+        <source>The conversation could not be read.</source>
+        <translation>대화를 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Conversation of %1. Query results were not kept: the AI runs the query again when it needs them.</source>
+        <translation>%1의 대화입니다. 조회 결과는 저장하지 않았으므로, 필요하면 AI가 쿼리를 다시 실행합니다.</translation>
+    </message>
+    <message>
         <source>Stop</source>
         <translation>중지</translation>
+    </message>
+    <message>
+        <source>Open in query tab</source>
+        <translation>SQL 탭에서 열기</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
     </message>
     <message>
         <source>You</source>
@@ -413,6 +616,34 @@ Do not use it on data you are not allowed to share. Continue?</source>
     <message>
         <source>Thinking</source>
         <translation>생각</translation>
+    </message>
+    <message>
+        <source>Suggested note (every connection)</source>
+        <translation>메모 제안 (모든 연결)</translation>
+    </message>
+    <message>
+        <source>Suggested note (this connection)</source>
+        <translation>메모 제안 (이 연결)</translation>
+    </message>
+    <message>
+        <source>Replaces: %1</source>
+        <translation>이 메모를 바꿉니다: %1</translation>
+    </message>
+    <message>
+        <source>Saved in Notes.</source>
+        <translation>메모에 저장했습니다.</translation>
+    </message>
+    <message>
+        <source>Not saved.</source>
+        <translation>저장하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>무시</translation>
     </message>
     <message>
         <source>Error:</source>
@@ -484,6 +715,14 @@ Do not use it on data you are not allowed to share. Continue?</source>
     <message>
         <source>Ask before every query the AI runs (always on for production connections)</source>
         <translation>AI가 쿼리를 실행할 때마다 묻기 (운영 연결은 항상 켜짐)</translation>
+    </message>
+    <message>
+        <source>Save conversations on this PC, to open them again in Chats</source>
+        <translation>대화를 이 PC에 저장해 대화 목록에서 다시 열기</translation>
+    </message>
+    <message>
+        <source>Saved: your questions (with the SQL or session you ask about), the AI&apos;s answers and table definitions it read. Not saved: rows of query results, session and Top SQL lists the AI read, and passwords in SQL. An answer can still quote values the AI saw. The last %1 conversations of each connection are kept. Turning this off keeps the conversations already saved: delete them in Chats.</source>
+        <translation>저장하는 것: 질문(함께 물은 SQL이나 세션 포함), AI의 답, AI가 읽은 테이블 정의. 저장하지 않는 것: 조회 결과의 행, AI가 읽은 세션·Top SQL 목록, SQL 안의 비밀번호. 답에는 AI가 본 값이 인용되어 있을 수 있습니다. 연결마다 최근 대화 %1개까지 보관합니다. 꺼도 이미 저장된 대화는 남으며, 대화 목록에서 지울 수 있습니다.</translation>
     </message>
     <message>
         <source>Anthropic API key</source>
@@ -3198,6 +3437,10 @@ Target: %2</source>
     <message>
         <source>Ask the AI assistant which findings matter most, in what order to fix them, and how</source>
         <translation>어떤 문제가 가장 중요한지, 어떤 순서로 어떻게 고칠지 AI 도우미에게 묻습니다</translation>
+    </message>
+    <message>
+        <source>Health check of %1</source>
+        <translation>%1 DB 점검</translation>
     </message>
     <message>
         <source>Schema:</source>
@@ -5952,6 +6195,10 @@ Run it anyway?</source>
     <message>
         <source>Ask AI to Tune</source>
         <translation>AI에게 튜닝 묻기</translation>
+    </message>
+    <message>
+        <source>Tune SQL: %1</source>
+        <translation>SQL 튜닝: %1</translation>
     </message>
     <message>
         <source>Select a statement to see its SQL and statistics.</source>

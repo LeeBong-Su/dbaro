@@ -421,7 +421,8 @@ QWidget *MonitorTab::buildSessionsPage()
             emit askAiRequested(QStringLiteral("Look at this session and tell me what it is doing and whether something is wrong "
                                                "(blocked, blocking others, running long, waiting, idle in an open transaction). "
                                                "Look closer with lock_waits, sql_plan or top_sql where it helps.\n\n%1")
-                                    .arg(aiSummary(m_sessionData.value(id))));
+                                    .arg(aiSummary(m_sessionData.value(id))),
+                                tr("Session %1").arg(id));
         });
         menu.exec(m_sessions->viewport()->mapToGlobal(pos));
     });
@@ -1522,10 +1523,12 @@ QWidget *MonitorTab::buildTopSqlPage()
             menu.addAction(tr("Find This %1").arg(idName), this, [this, sqlId] { findSqlId(sqlId); });
         menu.addSeparator();
         menu.addAction(Icons::get(QStringLiteral("ai")), tr("Ask AI to Tune"), this, [this, s] {
+            const QString statement = s.value(QStringLiteral("sql")).toString().simplified().left(80);
             emit askAiRequested(QStringLiteral("Tune this statement from Top SQL. Look at the plan it really uses (sql_plan), the "
                                                "indexes and statistics of its tables (describe_table, table_stats), then suggest "
                                                "concrete changes (rewrite, index, statistics) and why.\n\n%1")
-                                    .arg(aiSummary(s)));
+                                    .arg(aiSummary(s)),
+                                tr("Tune SQL: %1").arg(statement));
         })->setEnabled(!sql.isEmpty());
         menu.exec(m_topSql->viewport()->mapToGlobal(pos));
     });

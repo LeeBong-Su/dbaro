@@ -17,6 +17,7 @@
 #include "MonitorTab.h"
 #include "PlanCompareTab.h"
 #include "AiEditBox.h"
+#include "ai/AiNoteStore.h"
 #include "ai/AiSettings.h"
 #include "AiPanel.h"
 #include "AiSettingsDialog.h"
@@ -953,6 +954,7 @@ void MainWindow::aiEdit(const QString &instruction, bool send)
     if (const ConnectionProfile *p = profile()) {
         setup.type = p->type;
         setup.production = p->environment == Environment::Production;
+        setup.notes = AiNoteStore::promptText(AiNoteStore().load(p->id));
     }
     setup.server = tab->session()->isConnected() ? tab->session()->serverInfo() : QString();
     setup.schema = tab->currentSchema();
@@ -971,11 +973,11 @@ void MainWindow::aiEdit(const QString &instruction, bool send)
         box->promptEdit()->setText(instruction);
 }
 
-void MainWindow::askAi(const QString &question)
+void MainWindow::askAi(const QString &question, const QString &title)
 {
     m_aiDock->show();
     m_aiDock->raise();
-    m_aiPanel->ask(question);
+    m_aiPanel->ask(question, title);
 }
 
 void MainWindow::openClaudeCode(const QString &prompt)
@@ -1082,6 +1084,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     // 저장하지 않은 파일도 묻지 않고 작업 공간에 남긴다 (다음에 열면 고친 내용 그대로 돌아온다).
     if (profile())
         saveWorkspace();
+    m_aiPanel->stop(); // 창은 나중에 지워진다: 그때 저장하면 연결과 함께 지운 대화가 되살아난다
     QSettings settings;
     const QString key = QStringLiteral("windows/%1/").arg(m_connectionId);
     settings.setValue(key + QStringLiteral("geometry"), saveGeometry());

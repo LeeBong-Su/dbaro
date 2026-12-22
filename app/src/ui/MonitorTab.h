@@ -85,7 +85,7 @@ signals:
     // plans는 monitorSqlPlan의 plans 중 단계(nodes)가 있는 것 (둘 이상)
     void comparePlansRequested(const QCborMap &statement, const QCborArray &plans);
     // AI 도우미에게 묻는다 (세션이 무엇을 하는지, Top SQL 한 문장 튜닝). 창이 도우미를 열어 보낸다
-    void askAiRequested(const QString &question);
+    void askAiRequested(const QString &question, const QString &title);
 
 protected:
     void showEvent(QShowEvent *event) override;

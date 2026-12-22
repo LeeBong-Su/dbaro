@@ -1,5 +1,6 @@
 #include "McpServer.h"
 
+#include "ai/AiNoteStore.h"
 #include "core/ConnectSpec.h"
 #include "core/ConnectionStore.h"
 #include "core/SecretStore.h"
@@ -203,6 +204,8 @@ QString McpServer::instructions() const
         "- Call list_connections first, then pass `connection` to the other tools. Write SQL in that connection's dialect.\n"
         "- Look before you write SQL: list_tables, describe_table and get_ddl give the real names, keys and comments "
         "(comments are often in Korean and explain what columns mean).\n"
+        "- list_notes gives what the user noted in DBaro about a connection (what words and codes mean, which tables matter, how "
+        "they like SQL). Read it before the first question about a connection that has notes (list_connections says so).\n"
         "- run_query runs ONE read-only statement in a read-only session and returns a limited number of rows. "
         "Keep it light on big tables. explain_query shows the estimated plan without running the statement.\n"
         "- To find out why a database is slow or what is wrong with it: list_sessions and lock_waits (now), top_sql (heaviest "
@@ -244,6 +247,20 @@ QJsonArray McpServer::toolDefinitions() const
         {QStringLiteral("inputSchema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("properties"), QJsonObject()}}},
         {QStringLiteral("annotations"), readOnly},
     });
+    {
+        QJsonObject input{{QStringLiteral("type"), QStringLiteral("object")},
+                          {QStringLiteral("properties"), QJsonObject{{QStringLiteral("connection"), connection}}}};
+        if (!single)
+            input.insert(QStringLiteral("required"), QJsonArray{QStringLiteral("connection")});
+        tools.append(QJsonObject{
+            {QStringLiteral("name"), QStringLiteral("list_notes")},
+            {QStringLiteral("description"),
+             QStringLiteral("The notes the user keeps in DBaro about a connection and for every connection: what words and codes mean, "
+                            "which tables matter, how they like SQL. The user edits them in DBaro (AI Assistant, Notes).")},
+            {QStringLiteral("inputSchema"), input},
+            {QStringLiteral("annotations"), readOnly},
+        });
+    }
     if (databases) {
         QJsonObject input{{QStringLiteral("type"), QStringLiteral("object")},
                           {QStringLiteral("properties"), QJsonObject{{QStringLiteral("connection"), connection}}}};
@@ -447,6 +464,12 @@ void McpServer::runTool(const Call &call, Done done)
         return openInDbaro(*profile, database, call.arguments, done);
     if (call.name == u"list_databases")
         return listDatabases(*profile, done);
+    if (call.name == u"list_notes") {
+        const AiNoteStore::Notes notes = AiNoteStore().load(profile->id, &error);
+        if (!error.isEmpty())
+            return done(error, true);
+        return done(notes.isEmpty() ? QStringLiteral("There are no notes for \"%1\".").arg(profile->name) : AiNoteStore::promptText(notes), false);
+    }
 
     QString password;
     if (!passwordFor(*profile, &password, &error))
@@ -589,6 +612,8 @@ void McpServer::listConnections(Done done)
             notes << QStringLiteral("read-only connection");
         if (Db::canSwitchDatabase(profile.type))
             notes << QStringLiteral("other databases on the server: list_databases");
+        if (const int count = AiNoteStore().load(profile.id).count(); count > 0)
+            notes << QStringLiteral("%1 note(s): list_notes").arg(count);
         QString password, error;
         if (!passwordFor(profile, &password, &error))
             notes << QStringLiteral("unavailable: password not saved in DBaro");

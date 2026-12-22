@@ -1,18 +1,25 @@
 #pragma once
 
 #include "AiDbTools.h"
+#include "ai/AiChatStore.h"
+#include "ai/AiNoteStore.h"
 
 #include <QJsonObject>
 #include <QWidget>
 
+#include <QUuid>
+
 #include <functional>
+#include <optional>
 
 class AiAgent;
+class AiChatList;
 class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
+class QStackedWidget;
 class QTextBrowser;
 class QTimer;
 class QToolButton;
@@ -20,6 +27,9 @@ class QToolButton;
 // AI 도우미 패널 (연결 창 오른쪽 도크). Claude와 대화하며 DB 도구(AiDbTools)로 구조를 읽고 읽기 전용 조회를 한다.
 // 데이터를 바꾸는 SQL은 제안만 하고, 사용자가 쿼리 탭에서 열어 실행한다.
 // 빠른 작업: 지금 에디터의 SQL 설명·성능 검토, 마지막 오류 고치기.
+// - 대화는 차례가 끝날 때마다 이 PC에 저장하고(AiChatStore, 설정에서 끌 수 있다) Chats에서 다시 열어 이어 간다
+// - 메모(AiNoteStore)는 첫 질문 앞에 붙여 보낸다. AI가 save_note로 제안한 메모는 사용자가 Save를 눌러야 저장된다
+// - 지금 스키마·행 수 설정·메모는 시스템 프롬프트에 넣지 않고, 바뀐 것만 다음 질문 앞에 알린다 (앞부분이 그대로라 캐시가 맞는다)
 class AiPanel : public QWidget
 {
     Q_OBJECT
@@ -31,19 +41,42 @@ public:
         std::function<QString()> lastError;  // 지금 탭에서 마지막으로 실패한 문장과 오류
         std::function<QString()> serverInfo; // "Oracle Database 23ai ..." (모르면 빈 값)
         std::function<void(const QString &sql, const QString &title)> openSql; // 새 쿼리 탭에 연다
+        std::function<ClaudeConfig()> config; // API 설정. 없으면 AI 도우미 설정을 쓰고 동의를 확인한다 (테스트용)
+    };
+
+    // AI에게 알려 줄 지금 상황. 대화 중에 바뀌면 바뀐 것만 다시 알린다
+    struct Situation
+    {
+        QString schema;
+        QString database; // PostgreSQL만
+        int maxRows = 0;
+        bool sendRows = true;
+        AiNoteStore::Notes notes;
     };
 
     AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget *parent = nullptr);
+    ~AiPanel() override;
 
-    void ask(const QString &question); // 입력란과 같은 경로 (빠른 작업, 테스트)
+    // 입력란과 같은 경로 (빠른 작업, 테스트). title: 새 대화의 제목 (없으면 질문의 첫 줄)
+    void ask(const QString &question, const QString &title = {});
     // API 키가 있고 무엇을 보내는지 동의했는지. 없으면 설정 창을 열고, 동의를 묻는다 (에디터 안 AI도 쓴다)
     bool ensureReady();
     void newChat();
+    bool openChat(const QString &id); // 저장한 대화를 연다. 하던 대화는 저장돼 있다
+    void showChats(bool on);          // 대화 목록 ↔ 대화
+    void stop();                      // 답을 받던 중이면 멈춘다 (여기까지가 저장된다)
+    QString chatId() const { return m_chat.id; } // 아직 저장하지 않았으면 빈 값
+    AiChatList *chatList() const { return m_chatList; }
     AiAgent *agent() const { return m_agent; }
     AiDbTools *tools() const { return m_tools; }
     QTextBrowser *transcript() const { return m_transcript; }
     QString transcriptMarkdown() const;
+    void onLink(const QUrl &url); // 대화 화면의 링크 (SQL 열기·복사, 메모 저장)
     void refreshBanner();
+
+    static QJsonObject noteTool(); // save_note
+    // 질문 앞에 붙일 글: told가 없으면 모두, 있으면 그 뒤에 바뀐 것만 (없으면 빈 값)
+    static QString situationText(const Situation &now, const std::optional<Situation> &told);
 
 signals:
     void settingsRequested();
@@ -53,21 +86,31 @@ signals:
 private:
     struct Entry
     {
-        enum Kind { User, Assistant, Thinking, Tool, Proposal, Notice, Error };
+        enum Kind { User, Assistant, Thinking, Tool, Proposal, Notice, Error, Note };
         Kind kind = Notice;
         QString text;
-        QString title;   // Tool: 도구 이름, Proposal: 제목
-        QString detail;  // Tool: 결과 요약, Proposal: 설명
-        QString id;      // Tool: tool_use id
+        QString title;   // Tool: 도구 이름, Proposal: 제목, Note: 이 메모로 바꿀 예전 메모
+        QString detail;  // Tool: 결과 요약, Proposal: 설명, Note: 모든 연결이면 "all"
+        QString id;      // Tool: tool_use id, Notice: 서버가 요약하는 중이면 "compaction"
         bool error = false;
+        QString state;   // Note: 빈 값(정하지 않음), "saved", "dismissed"
+
+        QJsonObject toJson() const;
+        static std::optional<Entry> fromJson(const QJsonObject &json);
     };
 
     void send();
     void quickAction(const QString &kind);
     QString systemPrompt() const;
+    Situation situation() const;
+    void proposeNote(const QJsonObject &input, AiAgent::ToolDone done);
+    void decideNote(int index, bool save);
+    void editNotes();
+    void saveChat();
+    void clearChat(); // 새 대화로 (화면과 대화 상태를 비운다)
+    void dropUnfinishedNotice(); // 끝내 요약하지 못했으면 "요약하는 중" 줄을 지운다
     void scheduleRender();
     void render();
-    void onLink(const QUrl &url);
     void setRunning(bool running);
     bool askClaudeCode() const; // 질문을 Claude Code로 보내는지
     void updateTarget();
@@ -79,11 +122,20 @@ private:
     AiDbTools *m_tools = nullptr;
     QList<Entry> m_entries;
     QStringList m_snippets; // 그린 SQL 조각 (링크 번호)
-    bool m_newConversation = true;
+    bool m_newConversation = true; // 다음 질문에서 시스템 프롬프트를 새로 만든다 (새 대화, 다시 연 대화)
+    std::optional<Situation> m_told;       // 이 대화에서 AI에게 알린 상황
+    std::optional<Situation> m_toldBefore; // 이번 질문 전의 것 (거절되면 이 질문이 대화에서 빠진다)
+    // 메모 저장 링크에 붙이는 값: AI가 답에 같은 모양의 링크를 써도 눌러서 저장되지 않는다
+    const QString m_linkKey = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    AiChat m_chat;                         // 저장하는 대화 (id·제목·연결·때. 내용은 저장할 때 채운다)
     qint64 m_inputTokens = 0;
     qint64 m_outputTokens = 0;
     qint64 m_cacheRead = 0;
 
+    QStackedWidget *m_pages = nullptr; // 대화, 대화 목록
+    AiChatList *m_chatList = nullptr;
+    QToolButton *m_chats = nullptr;
+    QToolButton *m_notes = nullptr;
     QLabel *m_model = nullptr;
     QLabel *m_banner = nullptr;
     QTextBrowser *m_transcript = nullptr;

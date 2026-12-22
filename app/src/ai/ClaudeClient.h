@@ -17,6 +17,7 @@ struct ClaudeConfig
     QString model = QStringLiteral("claude-opus-5-5");
     QString effort = QStringLiteral("medium");
     int maxTokens = 64000;
+    bool testAsOfficial = false; // 테스트용: 가짜 서버를 공식 API로 본다
 
     // Anthropic API 자체인지 (게이트웨이·프록시면 베타 기능을 보내지 않는다)
     bool isOfficialEndpoint() const;
@@ -24,7 +25,7 @@ struct ClaudeConfig
 
 // Claude Messages API를 스트리밍(SSE)으로 부른다. C++에는 공식 SDK가 없어 HTTP로 직접 부른다.
 // - 받은 이벤트로 응답 메시지(content 블록들)를 그대로 조립해 finished로 넘긴다 (thinking 블록의 signature,
-//   fallback 블록 포함: 다음 요청에 바뀌지 않게 돌려보내야 한다)
+//   fallback·compaction 블록 포함: 다음 요청에 바뀌지 않게 돌려보내야 한다)
 // - tool_use 입력은 조각을 모아 끝에 엄격하게 파싱한다. 파싱되지 않으면 블록에 "_invalidInput"(받은 글)을 남긴다
 // - 429·5xx·529·연결 오류는 두 번까지 다시 시도한다 (retry-after를 따른다)
 // - 네트워크는 시스템 프록시를 쓰고, TLS는 OS 인증서 저장소로 검증한다 (회사 HTTPS 검사 프록시 환경)
