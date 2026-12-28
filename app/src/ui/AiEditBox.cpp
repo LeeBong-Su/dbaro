@@ -393,7 +393,7 @@ void AiEditBox::onFinished(const QString &stopReason, const QString &note)
         setStatus(tr("Stopped."));
         return;
     }
-    if (stopReason == u"refusal") {
+    if (stopReason == u"refusal" || stopReason == u"not_sent" || stopReason == u"cost_limit") {
         setStatus(note, true);
         return;
     }
@@ -471,6 +471,8 @@ void AiEditBox::showProposal()
     } else if (summary.isEmpty()) {
         summary = tr("No change.");
     }
+    if (const double dollars = m_agent->questionSpent().dollars; dollars > 0)
+        summary += QStringLiteral(" · ") + AiCost::money(dollars);
     m_summary->setText(summary);
     m_summary->show();
     m_preview->setVisible(!lines.isEmpty() && !(lines.size() == 1 && lines.first().isEmpty()));

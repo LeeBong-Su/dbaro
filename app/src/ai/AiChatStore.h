@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AiUsage.h"
+
 #include <QDateTime>
 #include <QJsonArray>
 #include <QList>
@@ -17,6 +19,7 @@ struct AiChat
     QDateTime created;
     QDateTime updated;
     int questions = 0;     // 사용자가 물은 횟수
+    AiCost::Spent spent;   // 이 대화에 든 토큰과 금액
     QJsonArray entries;    // 화면에 보인 것 (AiPanel이 정한 모양)
     QJsonArray messages;   // API에 보낼 대화
     QJsonArray pending;    // 다음 질문 앞에 붙일 tool_result (답하지 못한 tool_use)

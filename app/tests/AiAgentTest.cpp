@@ -4,6 +4,7 @@
 #include "ai/AiChatStore.h"
 #include "ai/AiNoteStore.h"
 #include "ai/AiSettings.h"
+#include "ai/AiUsage.h"
 #include "ai/ClaudeClient.h"
 #include "cli/McpServer.h"
 #include "ipc/EngineClient.h"
@@ -13,6 +14,7 @@
 #include "ui/AiEditBox.h"
 #include "ui/AiNotesDialog.h"
 #include "ui/AiPanel.h"
+#include "ui/AiSettingsDialog.h"
 #include "ui/SqlEditor.h"
 #include "ui/Theme.h"
 #include "ui/HealthCheckTab.h"
@@ -20,9 +22,13 @@
 #include "ui/Language.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QDir>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -34,6 +40,7 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QtTest>
 
 namespace {
@@ -186,6 +193,11 @@ public:
         start(block);
         return stop();
     }
+    Stream &usage(const QJsonObject &usage) // 끝에 알리는 토큰 수 (없으면 입력 120, 출력 42)
+    {
+        m_usage = usage;
+        return *this;
+    }
     Stream &error(const QString &type)
     {
         m_data += sse(QJsonObject{{"type", "error"}, {"error", QJsonObject{{"type", type}, {"message", "Overloaded"}}}});
@@ -196,7 +208,7 @@ public:
         QJsonObject delta{{"stop_reason", stopReason}};
         if (!stopDetails.isEmpty())
             delta.insert("stop_details", stopDetails);
-        m_data += sse(QJsonObject{{"type", "message_delta"}, {"delta", delta}, {"usage", QJsonObject{{"output_tokens", 42}}}});
+        m_data += sse(QJsonObject{{"type", "message_delta"}, {"delta", delta}, {"usage", m_usage}});
         m_data += sse(QJsonObject{{"type", "message_stop"}});
         return m_data;
     }
@@ -219,6 +231,7 @@ private:
     }
 
     QByteArray m_data;
+    QJsonObject m_usage{{"output_tokens", 42}};
     int m_index = 0;
 };
 
@@ -258,6 +271,7 @@ struct PanelStores
     {
         AiChatStore::setDefaultFolder(dir.filePath("ai-chats"));
         AiNoteStore::setDefaultPath(dir.filePath("ai-notes.json"));
+        AiUsageStore::setDefaultPath(dir.filePath("ai-usage.json"));
         QSettings().clear();
         QSettings().setValue(QStringLiteral("ai/askTarget"), QStringLiteral("assistant"));
     }
@@ -265,6 +279,7 @@ struct PanelStores
     {
         AiChatStore::setDefaultFolder({});
         AiNoteStore::setDefaultPath({});
+        AiUsageStore::setDefaultPath({});
         QSettings().clear();
     }
     QTemporaryDir dir;
@@ -286,7 +301,12 @@ struct PanelHarness
             return profile;
         };
         AiPanel::Hooks hooks;
-        hooks.config = [mock] { return configFor(*mock); };
+        hooks.config = [this, mock] {
+            ClaudeConfig config = configFor(*mock);
+            config.questionLimit = questionLimit;
+            config.monthLimit = monthLimit;
+            return config;
+        };
         panel = std::make_unique<AiPanel>(context, hooks);
         if (qEnvironmentVariableIsSet("DBARO_TEST_SHOT"))
             panel->setAttribute(Qt::WA_DontShowOnScreen);
@@ -294,6 +314,8 @@ struct PanelHarness
 
     EngineClient engine;
     QString schema = QStringLiteral("HR");
+    double questionLimit = 0;
+    double monthLimit = 0;
     std::unique_ptr<AiPanel> panel;
 };
 
@@ -312,6 +334,7 @@ private slots:
         QVERIFY(m_settingsDir.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
+        AiUsageStore::setDefaultPath(m_settingsDir.filePath("ai-usage.json"));
     }
 
     void runsToolsAndSendsResultsTogether()
@@ -364,7 +387,7 @@ private slots:
         QVERIFY(!request.headers.contains("anthropic-beta")); // 공식 API가 아니면 베타 기능을 보내지 않는다
         const QJsonObject body = request.body;
         QCOMPARE(body.value("stream").toBool(), true);
-        QCOMPARE(body.value("model").toString(), QStringLiteral("claude-opus-5-5"));
+        QCOMPARE(body.value("model").toString(), QStringLiteral("claude-opus-5-6"));
         QCOMPARE(body.value("thinking").toObject().value("type").toString(), QStringLiteral("adaptive"));
         QCOMPARE(body.value("output_config").toObject().value("effort").toString(), QStringLiteral("medium"));
         QCOMPARE(body.value("cache_control").toObject().value("type").toString(), QStringLiteral("ephemeral"));
@@ -594,7 +617,7 @@ private slots:
         agent.setTools(AiDbTools::definitions());
         ClaudeConfig config;
 
-        // 공식 API + Opus 5.5: 서버 대체 모델, eager input streaming
+        // 공식 API + Opus: 서버 대체 모델, eager input streaming
         QStringList betas;
         agent.setConfig(config);
         QJsonObject body = agent.buildRequest(&betas);
@@ -602,6 +625,11 @@ private slots:
         QCOMPARE(betas, QStringList{QStringLiteral("server-side-fallback-2026-07-01")});
         QCOMPARE(body.value("tools").toArray().first().toObject().value("eager_input_streaming").toBool(), true);
         QCOMPARE(body.value("max_tokens").toInt(), 64000);
+        for (const char *model : {"claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5"}) {
+            config.model = QString::fromLatin1(model);
+            agent.setConfig(config);
+            QVERIFY(agent.buildRequest(&betas).contains("fallbacks"));
+        }
 
         // Haiku: 대체 모델 없음
         config.model = QStringLiteral("claude-haiku-5-5");
@@ -620,6 +648,216 @@ private slots:
         QVERIFY(!body.contains("fallbacks"));
         QVERIFY(betas.isEmpty());
         QVERIFY(!body.value("tools").toArray().first().toObject().contains("eager_input_streaming"));
+    }
+
+    void costs()
+    {
+        // 캐시에 쓴 것 5분·1시간, 읽은 것
+        const QJsonObject usage{{"input_tokens", 1000}, {"output_tokens", 2000}, {"cache_read_input_tokens", 100000}, {"cache_creation_input_tokens", 5000},
+                                {"cache_creation", QJsonObject{{"ephemeral_5m_input_tokens", 4000}, {"ephemeral_1h_input_tokens", 1000}}}};
+        AiCost::Spent spent = AiCost::of(usage, QStringLiteral("claude-opus-5-6"));
+        QCOMPARE(spent.input, 106000);
+        QCOMPARE(spent.cacheRead, 100000);
+        QCOMPARE(spent.output, 2000);
+        QCOMPARE(spent.dollars, 0.004 + 0.02 + 0.008 + 0.02 + 0.04);
+        QVERIFY(spent.priced);
+        // Haiku는 입력이 10만 토큰을 넘으면 다섯 배
+        QCOMPARE(AiCost::of(QJsonObject{{"input_tokens", 100000}, {"output_tokens", 1000}}, QStringLiteral("claude-haiku-5-5")).dollars, 0.01 + 0.0005);
+        QCOMPARE(AiCost::of(QJsonObject{{"input_tokens", 100001}, {"output_tokens", 1000}}, QStringLiteral("claude-haiku-5-5")).dollars, 0.0500005 + 0.0025);
+        // 모르는 모델
+        spent = AiCost::of(QJsonObject{{"input_tokens", 10}, {"output_tokens", 1}}, QStringLiteral("my-gateway-model"));
+        QVERIFY(!spent.priced && spent.dollars == 0 && spent.input == 10);
+        // 요약과 답: 위의 수는 답만이고 요약은 iterations에만 있다
+        const QJsonObject summary{{"type", "compaction"}, {"input_tokens", 1000000}, {"output_tokens", 0}};
+        QJsonObject withSummary{{"input_tokens", 500000}, {"output_tokens", 0}, {"iterations", QJsonArray{summary}}};
+        QCOMPARE(AiCost::of(withSummary, QStringLiteral("claude-opus-5-6")).dollars, 4.0 + 2.0);
+        // iterations에 답도 있으면 위의 수는 다시 더하지 않는다. 다른 모델이 이어 답했으면 그 값으로
+        withSummary.insert("iterations", QJsonArray{summary, QJsonObject{{"type", "message"}, {"input_tokens", 500000}, {"output_tokens", 0}},
+                                                    QJsonObject{{"type", "fallback_message"}, {"model", "claude-sonnet-5-6"}, {"input_tokens", 500000}, {"output_tokens", 0}}});
+        QCOMPARE(AiCost::of(withSummary, QStringLiteral("claude-opus-5-6")).dollars, 4.0 + 2.0 + 1.0);
+
+        QCOMPARE(AiCost::money(0), QStringLiteral("$0.00"));
+        QCOMPARE(AiCost::money(0.00001), QStringLiteral("<$0.0001"));
+        QCOMPARE(AiCost::money(0.0123), QStringLiteral("$0.0123"));
+        QCOMPARE(AiCost::money(12.345), QStringLiteral("$12.35"));
+        for (const auto &[id, name] : AiSettings::models())
+            QVERIFY2(AiCost::rates(id, 1), qPrintable(name)); // 고를 수 있는 모델은 모두 값을 안다
+    }
+
+    void usageStore()
+    {
+        const PanelStores stores;
+        const AiUsageStore store;
+        AiCost::Spent spent;
+        spent.input = 100;
+        spent.output = 10;
+        spent.dollars = 0.5;
+        const QDate day(2026, 12, 28);
+        store.add(QStringLiteral("claude-opus-5-6"), spent, day);
+        store.add(QStringLiteral("claude-opus-5-6"), spent, day.addDays(-3));
+        store.add(QStringLiteral("claude-haiku-5-5"), spent, day);
+        store.add(QStringLiteral("claude-haiku-5-5"), spent, day.addDays(-40)); // 지난달
+        store.add(QStringLiteral("claude-haiku-5-5"), {}, day);                 // 쓴 것이 없으면 세지 않는다
+        const QList<AiUsageStore::Line> month = store.month(day);
+        QCOMPARE(month.size(), 2);
+        QCOMPARE(month.first().model, QStringLiteral("claude-opus-5-6")); // 많이 쓴 것부터
+        QCOMPARE(month.first().requests, 2);
+        QCOMPARE(month.first().spent.dollars, 1.0);
+        QCOMPARE(month.first().spent.input, 200);
+        QCOMPARE(store.monthDollars(day), 1.5);
+        QCOMPARE(store.monthDollars(day.addDays(-40)), 0.5);
+        store.add(QStringLiteral("claude-opus-5-6"), spent, day.addDays(500)); // 오래된 날짜는 지운다
+        QCOMPARE(store.monthDollars(day), 0.0);
+    }
+
+    void costLimits()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        const auto tool = [](const QString &id, int input) {
+            return Stream(QStringLiteral("claude-opus-5-6"))
+                .tool(id, QStringLiteral("list_tables"), {QStringLiteral("{}")})
+                .usage(QJsonObject{{"input_tokens", input}, {"output_tokens", 0}})
+                .end(QStringLiteral("tool_use"));
+        };
+        AiAgent agent;
+        ClaudeConfig config = configFor(mock);
+        config.questionLimit = 1;
+        agent.setConfig(config);
+        int runs = 0;
+        agent.setToolHandler([&runs](const QString &, const QJsonObject &, AiAgent::ToolDone done) {
+            ++runs;
+            done(QStringLiteral("EMP"), false);
+        });
+        QSignalSpy finished(&agent, &AiAgent::finished);
+        mock.enqueueStream(tool(QStringLiteral("t1"), 125000)); // $0.5
+        mock.enqueueStream(tool(QStringLiteral("t2"), 75000));  // 모두 $0.8: 마무리하라고 알린다
+        mock.enqueueStream(tool(QStringLiteral("t3"), 75000));  // 모두 $1.1: 멈춘다
+        agent.ask(QStringLiteral("q1"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(finished.last().at(0).toString(), QStringLiteral("cost_limit"));
+        QVERIFY2(finished.last().at(1).toString().contains("$1.10") && finished.last().at(1).toString().contains("$1.00"), qPrintable(finished.last().at(1).toString()));
+        QCOMPARE(runs, 2);
+        QCOMPARE(mock.requests.size(), 3);
+        QJsonArray messages = mock.requests.at(2).body.value("messages").toArray();
+        QCOMPARE(contentOf(messages, 2).first().toObject().value("content").toString(), QStringLiteral("EMP"));
+        QVERIFY(contentOf(messages, 4).first().toObject().value("content").toString().startsWith("EMP\n\n[From DBaro: this question is close"));
+        QCOMPARE(agent.questionSpent().dollars, 1.1);
+        QCOMPARE(AiUsageStore().monthDollars(), 1.1);
+
+        // 이어서 물으면 새로 센다. 답하지 못한 도구 호출은 오류로
+        mock.enqueueStream(Stream(QStringLiteral("claude-opus-5-6")).text(QStringLiteral("OK.")).end(QStringLiteral("end_turn")));
+        agent.ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        messages = mock.requests.last().body.value("messages").toArray();
+        QVERIFY(contentOf(messages, int(messages.size()) - 1).first().toObject().value("content").toString().contains("spending limit"));
+        QVERIFY(agent.questionSpent().dollars < 0.01);
+
+        // 한 달 한도를 넘었으면 보내지 않는다. 대화는 그대로
+        config.monthLimit = 1;
+        agent.setConfig(config);
+        const qsizetype count = agent.messages().size();
+        finished.clear();
+        agent.ask(QStringLiteral("q3"));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().at(0).toString(), QStringLiteral("not_sent"));
+        QVERIFY(finished.first().at(1).toString().contains("monthly"));
+        QCOMPARE(agent.messages().size(), count);
+        QCOMPARE(mock.requests.size(), 4);
+        QVERIFY(!agent.isRunning());
+    }
+
+    // 답을 받다가 멈추면 받은 데까지 값을 어림해 센다
+    void partialUsage()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        QTcpServer slow; // 앞부분만 보내고 기다린다
+        QVERIFY(slow.listen(QHostAddress::LocalHost, 0));
+        connect(&slow, &QTcpServer::newConnection, &slow, [&slow] {
+            QTcpSocket *socket = slow.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                if (socket->property("answered").toBool())
+                    return;
+                socket->setProperty("answered", true);
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + Stream(QStringLiteral("claude-opus-5-6")).text(QString(300, u'a')).unfinished());
+            });
+        });
+        AiAgent agent;
+        ClaudeConfig config = configFor(mock);
+        config.baseUrl = QStringLiteral("http://127.0.0.1:%1").arg(slow.serverPort());
+        agent.setConfig(config);
+        QSignalSpy delta(&agent, &AiAgent::textDelta);
+        agent.ask(QStringLiteral("q"));
+        QTRY_COMPARE_WITH_TIMEOUT(delta.count(), 2, 10000);
+        agent.stop();
+        QCOMPARE(agent.questionSpent().input, 120);
+        QCOMPARE(agent.questionSpent().output, 100); // 300바이트 / 3
+        QCOMPARE(AiUsageStore().month().value(0).requests, 1);
+    }
+
+    // 패널: 대화에 든 금액 보이기·저장, 한 달 한도, 설정 창
+    void panelCosts()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        PanelHarness h(&mock);
+        AiPanel &panel = *h.panel;
+        QSignalSpy finished(panel.agent(), &AiAgent::finished);
+        auto answer = [&mock](int input) {
+            mock.enqueueStream(Stream(QStringLiteral("claude-opus-5-6")).text(QStringLiteral("OK."))
+                                   .usage(QJsonObject{{"input_tokens", input}, {"output_tokens", 1000}}).end(QStringLiteral("end_turn")));
+        };
+        answer(20000);
+        panel.ask(QStringLiteral("q1"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(panel.statusText(), QStringLiteral("This conversation: $0.1000 · 20,000 tokens in (0 from cache), 1,000 out"));
+        answer(2500);
+        panel.ask(QStringLiteral("q2"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY2(panel.statusText().startsWith("This conversation: $0.1300 (last question $0.0300) · 22,500"), qPrintable(panel.statusText()));
+
+        h.monthLimit = 0.1;
+        panel.ask(QStringLiteral("q3"));
+        QCOMPARE(mock.requests.size(), 2);
+        QVERIFY(panel.transcriptMarkdown().contains("monthly AI limit is reached"));
+        h.monthLimit = 0;
+        answer(2500);
+        panel.ask(QStringLiteral("q4"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY(lastContext(mock).isEmpty()); // 보내지 않은 질문이 상황 알림을 흐트러뜨리지 않는다
+
+        // 저장한 대화와 목록에도
+        const QString id = panel.chatId();
+        QCOMPARE(AiChatStore().load(QStringLiteral("conn-1"), id)->spent.dollars, 0.16);
+        panel.newChat();
+        QVERIFY(panel.statusText().isEmpty());
+        panel.showChats(true);
+        QCOMPARE(panel.chatList()->findChild<QTreeWidget *>("aiChatList")->topLevelItem(0)->text(2), QStringLiteral("$0.1600"));
+        QVERIFY(panel.openChat(id));
+        answer(2500);
+        panel.ask(QStringLiteral("q5"));
+        QVERIFY(finished.wait(10000));
+        QVERIFY2(panel.statusText().startsWith("This conversation: $0.1900 (last question $0.0300)"), qPrintable(panel.statusText()));
+
+        AiSettingsDialog dialog;
+        QVERIFY(dialog.findChild<QLabel *>("aiMonthSpent")->text().contains("$0.1900 (Claude Opus 5.6 $0.1900)"));
+        dialog.findChild<QDoubleSpinBox *>("aiQuestionLimit")->setValue(0);
+        dialog.findChild<QDoubleSpinBox *>("aiMonthLimit")->setValue(20);
+        dialog.findChild<QCheckBox *>("aiMaskPersonal")->setChecked(false);
+        QVERIFY(QMetaObject::invokeMethod(dialog.findChild<QDialogButtonBox *>(), "accepted"));
+        const AiSettings settings = AiSettings::load();
+        QCOMPARE(settings.config().questionLimit, 0.0);
+        QCOMPARE(settings.config().monthLimit, 20.0);
+        QVERIFY(!settings.maskPersonal);
+        QVERIFY(!QSettings().contains("ai/sensitiveColumns")); // 바꾸지 않은 목록은 적지 않는다
+
+        SensitiveColumnsDialog columns({QStringLiteral("TEL")});
+        columns.findChild<QLineEdit *>("aiTryColumn")->setText(QStringLiteral("CUST_NM"));
+        QCOMPARE(columns.findChild<QLabel *>("aiTryResult")->text(), QStringLiteral("Sent as it is"));
+        columns.edit()->setPlainText(QStringLiteral("TEL\n\n CUST_NM \nTEL"));
+        QCOMPARE(columns.findChild<QLabel *>("aiTryResult")->text(), QStringLiteral("Masked"));
+        QCOMPARE(columns.columns(), (QStringList{"TEL", "CUST_NM"}));
     }
 
     void readOnlyGuard_data()
@@ -1485,6 +1723,11 @@ private slots:
             dialog.show();
             QTest::qWait(100);
             QVERIFY(dialog.grab().save(QStringLiteral("%1-%2-ai-notes.png").arg(shot, theme)));
+            AiSettingsDialog settings;
+            settings.setAttribute(Qt::WA_DontShowOnScreen);
+            settings.show();
+            QTest::qWait(100);
+            QVERIFY(settings.grab().save(QStringLiteral("%1-%2-ai-settings.png").arg(shot, theme)));
         }
         Theme::apply(Theme::load());
     }

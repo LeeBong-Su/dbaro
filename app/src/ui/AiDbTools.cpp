@@ -4,6 +4,7 @@
 #include "MetadataService.h"
 #include "QuerySession.h"
 #include "ai/AiSettings.h"
+#include "core/SensitiveData.h"
 #include "core/SqlSafety.h"
 #include "core/SqlSplitter.h"
 
@@ -40,29 +41,6 @@ QString limited(QString text)
 {
     if (text.size() > kMaxResultChars)
         text = text.left(kMaxResultChars) + QStringLiteral("\n... (cut off at %1 characters)").arg(kMaxResultChars);
-    return text;
-}
-
-QString cellText(const QCborValue &value)
-{
-    if (value.isNull() || value.isUndefined())
-        return QStringLiteral("NULL");
-    if (value.isByteArray())
-        return QStringLiteral("<binary %1 bytes>").arg(value.toByteArray().size());
-    QString text;
-    if (value.isString())
-        text = value.toString();
-    else if (value.isInteger())
-        text = QString::number(value.toInteger());
-    else if (value.isDouble())
-        text = QString::number(value.toDouble(), 'g', 15);
-    else if (value.isBool())
-        text = value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
-    else
-        text = QString::fromUtf8(QJsonDocument::fromVariant(value.toVariant()).toJson(QJsonDocument::Compact));
-    text.replace(u'\n', QStringLiteral("\\n")).replace(u'\t', u' ');
-    if (text.size() > kMaxCellChars)
-        text = text.left(kMaxCellChars) + QStringLiteral("…");
     return text;
 }
 
@@ -104,6 +82,30 @@ AiDbTools::AiDbTools(const Context &context, QObject *parent)
 }
 
 AiDbTools::~AiDbTools() = default;
+
+QString AiDbTools::cellText(const QCborValue &value, int column, ResultMasker *masker)
+{
+    if (value.isNull() || value.isUndefined())
+        return QStringLiteral("NULL");
+    if (value.isByteArray())
+        return QStringLiteral("<binary %1 bytes>").arg(value.toByteArray().size());
+    QString text;
+    if (value.isString())
+        text = value.toString();
+    else if (value.isInteger())
+        text = QString::number(value.toInteger());
+    else if (value.isDouble())
+        text = QString::number(value.toDouble(), 'g', 15);
+    else if (value.isBool())
+        text = value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    else
+        text = QString::fromUtf8(QJsonDocument::fromVariant(value.toVariant()).toJson(QJsonDocument::Compact));
+    text = masker->cell(column, text); // 자르기 전에: 잘린 번호는 모양을 알아볼 수 없다
+    text.replace(u'\n', QStringLiteral("\\n")).replace(u'\t', u' ');
+    if (text.size() > kMaxCellChars)
+        text = text.left(kMaxCellChars) + QStringLiteral("…");
+    return text;
+}
 
 QJsonArray AiDbTools::definitions()
 {
@@ -289,7 +291,10 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
         params.insert(QStringLiteral("nameQuoted"), needsExactCase(table));
         if (given.isEmpty() && !schemaOr({}).isEmpty())
             params.insert(QStringLiteral("currentSchema"), schemaOr({}));
-        metadataCall(QStringLiteral("tableInfo"), params, false, [done](const QCborMap &t, const QString &error) {
+        const Context::QueryPolicy policy = queryPolicy();
+        const bool mask = policy.maskPersonal && policy.sendRows;
+        metadataCall(QStringLiteral("tableInfo"), params, false,
+                     [done, mask, rules = SensitiveData(policy.sensitiveColumns)](const QCborMap &t, const QString &error) {
             if (!error.isEmpty())
                 return done(error, true);
             QStringList lines;
@@ -308,6 +313,8 @@ void AiDbTools::run(const QString &name, const QJsonObject &input, AiAgent::Tool
                     line += QStringLiteral(" PK");
                 if (!c.value(QStringLiteral("default")).toString().isEmpty())
                     line += QStringLiteral(" DEFAULT ") + c.value(QStringLiteral("default")).toString();
+                if (mask && rules.matchesColumn(c.value(QStringLiteral("name")).toString()))
+                    line += QStringLiteral(" [values masked]");
                 if (!c.value(QStringLiteral("remarks")).toString().isEmpty())
                     line += QStringLiteral(" -- ") + c.value(QStringLiteral("remarks")).toString();
                 lines << line;
@@ -493,14 +500,14 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
     }
 
     QPointer<AiDbTools> self(this);
-    auto execute = [self, sql, maxRows, done, sendRows = policy.sendRows] {
+    auto execute = [self, sql, maxRows, done, policy, dialect] {
         if (!self)
             return;
         QCborMap params;
         params.insert(QStringLiteral("sql"), sql);
         params.insert(QStringLiteral("pageSize"), maxRows);
         params.insert(QStringLiteral("queryTimeoutSec"), 60);
-        self->m_session->call(QStringLiteral("execute"), params, [self, done, maxRows, sendRows](const QCborMap &result, const EngineError &error) {
+        self->m_session->call(QStringLiteral("execute"), params, [self, sql, done, maxRows, policy, dialect](const QCborMap &result, const EngineError &error) {
             if (!self)
                 return;
             if (error.isError())
@@ -520,19 +527,26 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
             QString text = QStringLiteral("%1 row(s)%2, %3 ms\n").arg(rows.size()).arg(more ? QStringLiteral(" (first %1; more rows exist)").arg(maxRows) : QString())
                                .arg(result.value(QStringLiteral("elapsedMs")).toInteger());
             text += header.join(QStringLiteral(" | ")) + u'\n';
-            if (!sendRows) {
+            if (!policy.sendRows) {
                 text += QStringLiteral("(Row values are not shared: the user turned off sending query results to the AI.)");
                 return done(text, false);
             }
+            ResultMasker masker(policy.maskPersonal, policy.sensitiveColumns, sql, header, dialect);
             for (const QCborValue &row : rows) {
                 QStringList cells;
+                int column = 0;
                 for (const QCborValue &cell : row.toArray())
-                    cells << cellText(cell);
+                    cells << cellText(cell, column++, &masker);
                 text += cells.join(QStringLiteral(" | ")) + u'\n';
                 if (text.size() > kMaxResultChars)
                     break;
             }
-            done(limited(text), false);
+            text = limited(text);
+            if (masker.hiddenValues() > 0)
+                text += QStringLiteral("(%1 personal value(s) masked by the user's settings%2. Equal numbers are equal values.)")
+                            .arg(masker.hiddenValues())
+                            .arg(masker.maskedColumns().isEmpty() ? QString() : QStringLiteral("; masked columns: ") + masker.maskedColumns().join(QStringLiteral(", ")));
+            done(text, false);
         });
     };
     withSchemaSession(execute, [done](const QString &error) { done(error, true); });
@@ -546,6 +560,8 @@ AiDbTools::Context::QueryPolicy AiDbTools::queryPolicy() const
     Context::QueryPolicy policy;
     policy.maxRows = settings.maxRows;
     policy.sendRows = settings.sendRows;
+    policy.maskPersonal = settings.maskPersonal;
+    policy.sensitiveColumns = settings.sensitiveColumns;
     return policy;
 }
 
@@ -560,15 +576,18 @@ void AiDbTools::diagnose(const QString &name, const QJsonObject &input, AiAgent:
     QJsonObject resolved = input; // 글에 쓸 스키마
     if (resolved.value(QStringLiteral("schema")).toString().trimmed().isEmpty() && request.params.contains(QStringLiteral("schema")))
         resolved.insert(QStringLiteral("schema"), request.params.value(QStringLiteral("schema")).toString());
-    const bool mask = !queryPolicy().sendRows;
+    const Context::QueryPolicy policy = queryPolicy();
+    const bool mask = !policy.sendRows;
     QPointer<AiDbTools> self(this);
-    withSchemaSession([self, name, resolved, request, mask, done, type] {
+    withSchemaSession([self, name, resolved, request, mask, done, type, personal = policy.maskPersonal] {
         if (!self)
             return;
-        self->m_session->call(request.method, request.params, [name, resolved, mask, done, type](const QCborMap &result, const EngineError &error) {
+        self->m_session->call(request.method, request.params, [name, resolved, mask, done, type, personal](const QCborMap &result, const EngineError &error) {
             if (error.isError())
                 return done(AiDiagnostics::errorText(type, error.message), true);
-            done(AiDiagnostics::format(name, resolved, result, type, mask), false);
+            // 다른 세션의 SQL과 계획에 든 전화번호·이메일 같은 값
+            const QString text = AiDiagnostics::format(name, resolved, result, type, mask);
+            done(personal ? SensitiveData::maskText(text) : text, false);
         });
     }, [done](const QString &error) { done(error, true); });
 }

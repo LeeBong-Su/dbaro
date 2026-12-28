@@ -32,6 +32,14 @@
         <translation>%1 응답 기다리는 중...</translation>
     </message>
     <message>
+        <source>The monthly AI limit is reached: %1 of %2 used this month. You can raise it in Settings.</source>
+        <translation>이번 달 AI 한도에 닿았습니다: %2 중 %1을 썼습니다. 설정에서 올릴 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Stopped: this question has used %1, your limit for one question is %2 (Settings). Ask again to continue.</source>
+        <translation>멈췄습니다: 이 질문에 %1을 썼고, 질문 하나의 한도는 %2입니다(설정). 이어서 하려면 다시 물어보세요.</translation>
+    </message>
+    <message>
         <source>The model declined to answer.</source>
         <translation>모델이 답변을 거절했습니다.</translation>
     </message>
@@ -87,6 +95,14 @@
     <message>
         <source>Last used</source>
         <translation>마지막 사용</translation>
+    </message>
+    <message>
+        <source>Cost</source>
+        <translation>금액</translation>
+    </message>
+    <message>
+        <source>Estimated from Anthropic&apos;s list prices</source>
+        <translation>Anthropic 공개 가격으로 어림한 금액</translation>
     </message>
     <message>
         <source>Open</source>
@@ -508,8 +524,54 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
         <translation>%1 모델이 요청 일부를 거절해 %2 모델이 이어서 답했습니다.</translation>
     </message>
     <message>
-        <source>Tokens: %1 in (%2 from cache), %3 out</source>
-        <translation>토큰: 입력 %1 (캐시 %2), 출력 %3</translation>
+        <source>%1 tokens in (%2 from cache), %3 out</source>
+        <translation>토큰 입력 %1 (캐시 %2), 출력 %3</translation>
+    </message>
+    <message>
+        <source>This conversation: %1 · %2</source>
+        <translation>이 대화: %1 · %2</translation>
+    </message>
+    <message>
+        <source>This conversation: %1 (last question %2) · %3</source>
+        <translation>이 대화: %1 (마지막 질문 %2) · %3</translation>
+    </message>
+    <message>
+        <source>Estimated from Anthropic&apos;s list prices. This month on this PC: %1.</source>
+        <translation>Anthropic 공개 가격으로 어림한 금액입니다. 이번 달 이 PC에서 쓴 금액: %1.</translation>
+    </message>
+    <message>
+        <source>The price of one of the models used is not known: it is not counted.</source>
+        <translation>쓴 모델 가운데 가격을 모르는 것이 있어 그 금액은 빠져 있습니다.</translation>
+    </message>
+    <message>
+        <source>The AI assistant sends your questions to Anthropic&apos;s Claude API (%1), together with:
+
+• the database type and version, and the connection name
+• table, column and index definitions and comments it reads
+• the editor&apos;s SQL and error messages when you include them, and the editor text around the place you edit with AI Edit (Ctrl+K)
+• results of the read-only queries it runs (up to %2 rows each) and of your own query when you ask about it%3
+• your notes (Notes), and the earlier questions and answers of a saved conversation you go on with
+• database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, optimizer statistics, parameters, storage and jobs
+
+%4
+
+Conversations are saved on this PC, without rows of query results. You can turn that off in Settings.
+
+Do not use it on data you are not allowed to share. Continue?</source>
+        <translation>AI 도우미는 질문을 Anthropic의 Claude API(%1)로 보냅니다. 함께 보내는 것:
+
+• 데이터베이스 종류와 버전, 연결 이름
+• 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
+• 포함하도록 했을 때 편집기의 SQL과 오류 메시지, AI 편집(Ctrl+K)으로 고치는 자리 앞뒤의 편집기 글
+• 도우미가 실행한 읽기 전용 쿼리의 결과(쿼리마다 최대 %2행)와, 결과에 대해 물을 때 내가 실행한 쿼리의 결과%3
+• 적어 둔 메모, 저장한 대화를 이어 갈 때 그 대화의 앞선 질문과 답
+• 도우미가 살펴본 데이터베이스 상태: 세션과 세션이 실행 중인 SQL, SQL 통계와 실행 계획, 점검 결과, 옵티마이저 통계, 파라미터, 저장 공간, 작업(Job)
+
+%4
+
+대화는 조회 결과의 행을 빼고 이 PC에 저장합니다. 설정에서 끌 수 있습니다.
+
+공유가 허용되지 않은 데이터에는 사용하지 마세요. 계속할까요?</translation>
     </message>
     <message>
         <source>Notes (%1)</source>
@@ -540,34 +602,16 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
         <translation>메모를 저장하지 못했습니다: %1</translation>
     </message>
     <message>
-        <source>The AI assistant sends your questions to Anthropic&apos;s Claude API (%1), together with:
-
-• the database type and version, and the connection name
-• table, column and index definitions and comments it reads
-• the editor&apos;s SQL and error messages when you include them, and the editor text around the place you edit with AI Edit (Ctrl+K)
-• results of the read-only queries it runs (up to %2 rows each)%3
-• your notes (Notes), and the earlier questions and answers of a saved conversation you go on with
-• database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, optimizer statistics, parameters, storage and jobs
-
-Conversations are saved on this PC, without rows of query results. You can turn that off in Settings.
-
-Do not use it on data you are not allowed to share. Continue?</source>
-        <translation>AI 도우미는 질문을 Anthropic의 Claude API(%1)로 보내며, 다음 내용도 함께 보냅니다:
-
-• 데이터베이스 종류와 버전, 연결 이름
-• 도우미가 읽은 테이블, 컬럼, 인덱스 정의와 코멘트
-• 포함하도록 했을 때 편집기의 SQL과 오류 메시지, AI 편집(Ctrl+K)으로 고치는 자리 앞뒤의 편집기 글
-• 도우미가 실행한 읽기 전용 쿼리의 결과 (쿼리마다 최대 %2행)%3
-• 적어 둔 메모, 저장한 대화를 이어 갈 때 그 대화의 앞선 질문과 답
-• 도우미가 살펴본 데이터베이스 상태: 세션과 세션이 실행 중인 SQL, SQL 통계와 실행 계획, 점검 결과, 옵티마이저 통계, 파라미터, 저장 공간, 작업(Job)
-
-대화는 조회 결과의 행을 빼고 이 PC에 저장합니다. 설정에서 끌 수 있습니다.
-
-공유가 허용되지 않은 데이터에는 사용하지 마세요. 계속할까요?</translation>
-    </message>
-    <message>
         <source> - turned off in Settings: only column names and row counts</source>
         <translation> - 설정에서 꺼짐: 컬럼 이름과 행 수만</translation>
+    </message>
+    <message>
+        <source>Values that look like personal data (ID, phone and card numbers, email addresses, and the columns listed in Settings) are masked. Names of people and other values are not: add their columns in Settings if they must stay here.</source>
+        <translation>개인 정보로 보이는 값(주민등록번호, 전화번호, 카드 번호, 이메일, 설정에 적힌 컬럼)은 가리고 보냅니다. 사람 이름 같은 다른 값은 가리지 않습니다. 밖으로 나가면 안 되는 컬럼은 설정에 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Masking of personal data is turned off in Settings.</source>
+        <translation>개인 정보 가리기는 설정에서 꺼져 있습니다.</translation>
     </message>
     <message>
         <source>No failed statement in this tab.</source>
@@ -713,6 +757,42 @@ Do not use it on data you are not allowed to share. Continue?</source>
         <translation>끄면 다른 세션의 SQL과 공유 풀의 실행 계획에 든 값(문자열 값, 바인드 값)도 AI에 보내지 않습니다.</translation>
     </message>
     <message>
+        <source>Mask personal data in the results</source>
+        <translation>결과의 개인 정보 가리기</translation>
+    </message>
+    <message>
+        <source>Values of the listed columns, and values anywhere that look like a resident registration number, a phone or card number or an email address, are replaced with [masked] before anything is sent. Claude Code gets the same through DBaro. SQL you write or select yourself is sent as it is.</source>
+        <translation>목록에 있는 컬럼의 값과, 어디에 있든 주민등록번호·전화번호·카드 번호·이메일처럼 보이는 값을 [masked]로 바꿔서 보냅니다. DBaro를 거치는 Claude Code에도 똑같이 적용됩니다. 직접 쓰거나 고른 SQL은 그대로 보냅니다.</translation>
+    </message>
+    <message>
+        <source>Columns...</source>
+        <translation>컬럼 목록...</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>한도 없음</translation>
+    </message>
+    <message>
+        <source>When one question comes close to this, the AI is told to finish, and it stops when it passes it. It can go a little over: the cost of an answer is known only after it arrives.</source>
+        <translation>질문 하나에 든 금액이 여기에 가까워지면 AI에게 마무리하라고 알리고, 넘으면 멈춥니다. 답 하나의 금액은 받은 뒤에야 알 수 있어 조금 넘을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>When this month&apos;s use on this PC reaches this, no more questions are sent. To limit the whole account, set a spend limit in the Claude Console.</source>
+        <translation>이 PC에서 이번 달에 쓴 금액이 여기에 닿으면 질문을 더 보내지 않습니다. 계정 전체를 제한하려면 Claude Console에서 지출 한도를 정하세요.</translation>
+    </message>
+    <message>
+        <source>Nothing used this month.</source>
+        <translation>이번 달에 쓴 것이 없습니다.</translation>
+    </message>
+    <message>
+        <source>(price not known)</source>
+        <translation>(가격 모름)</translation>
+    </message>
+    <message>
+        <source>Used this month on this PC: %1 (%2). Estimated from Anthropic&apos;s list prices.</source>
+        <translation>이번 달 이 PC에서 쓴 금액: %1 (%2). Anthropic 공개 가격으로 어림한 것입니다.</translation>
+    </message>
+    <message>
         <source>Ask before every query the AI runs (always on for production connections)</source>
         <translation>AI가 쿼리를 실행할 때마다 묻기 (운영 연결은 항상 켜짐)</translation>
     </message>
@@ -743,6 +823,14 @@ Do not use it on data you are not allowed to share. Continue?</source>
     <message>
         <source>Rows per query</source>
         <translation>쿼리당 행 수</translation>
+    </message>
+    <message>
+        <source>Limit per question</source>
+        <translation>질문 하나의 한도</translation>
+    </message>
+    <message>
+        <source>Limit per month</source>
+        <translation>한 달 한도</translation>
     </message>
     <message>
         <source>The assistant only runs read-only queries. Statements that change data or structure are shown to you to open in a query tab. Requests are billed to the API key&apos;s account.</source>
@@ -9619,6 +9707,29 @@ DB가 만든 DDL: 각 DB가 그 객체에 대해 만드는 DDL.</translation>
 %1</source>
         <translation>이 폴더가 없습니다:
 %1</translation>
+    </message>
+</context>
+<context>
+    <name>SensitiveColumnsDialog</name>
+    <message>
+        <source>Columns with Personal Data</source>
+        <translation>개인 정보 컬럼</translation>
+    </message>
+    <message>
+        <source>One column name per line. A name matches whole words: TEL matches CUST_TEL and telNo, not HOTEL. Use * for any characters (*_ENC), and start a line with ! for an exception (!IP_ADDR). Names of people are not in the list: add your own columns, for example CUST_NM.</source>
+        <translation>한 줄에 컬럼 이름 하나씩 적습니다. 낱말 단위로 맞춥니다: TEL은 CUST_TEL과 telNo에 맞고 HOTEL에는 맞지 않습니다. *는 아무 글자나(*_ENC), !로 시작하는 줄은 예외(!IP_ADDR)입니다. 사람 이름은 목록에 없습니다. CUST_NM처럼 쓰는 컬럼을 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Type a column name to try it</source>
+        <translation>컬럼 이름을 넣어 확인해 보기</translation>
+    </message>
+    <message>
+        <source>Masked</source>
+        <translation>가림</translation>
+    </message>
+    <message>
+        <source>Sent as it is</source>
+        <translation>그대로 보냄</translation>
     </message>
 </context>
 <context>

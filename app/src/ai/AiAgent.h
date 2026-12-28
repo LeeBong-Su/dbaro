@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AiUsage.h"
 #include "ClaudeClient.h"
 
 #include <QJsonArray>
@@ -17,6 +18,8 @@
 // - 도구 입력이 올바른 JSON이 아니면 도구를 실행하지 않고 INVALID_JSON 오류를 돌려준다
 // - 대화가 길어지면 서버 압축(compaction, 공식 API)을 켠다: 서버가 앞부분을 요약해 compaction 블록으로 돌려주고, 다음부터는
 //   그 앞을 읽지 않는다. 베타라서 짧은 대화에는 넣지 않고, 압축을 넣은 요청이 400이면 끄고 한 번 다시 보낸다
+// - 쓴 토큰과 금액을 응답마다 더해 AiUsageStore에 남긴다. 질문 하나의 한도(ClaudeConfig::questionLimit)에 가까워지면 모델에게
+//   마무리하라고 알리고, 넘으면 도구를 더 부르지 않고 멈춘다. 한 달 한도를 넘었으면 묻지 않는다
 // - 시스템 프롬프트와 이미 보낸 메시지는 대화 동안 바꾸지 않는다 (캐시, thinking 서명). 바뀐 상황은 다음 질문 앞의 글로 보낸다
 class AiAgent : public QObject
 {
@@ -39,6 +42,7 @@ public:
     void setOutputFormat(const QJsonObject &schema) { m_outputSchema = schema; }
 
     // context: 질문 앞에 따로 붙이는 글 (지금 스키마, 메모처럼 사용자가 친 것이 아닌 글). 없으면 질문만
+    // 한 달 한도를 넘었으면 보내지 않고 finished("not_sent", 까닭) (대화는 그대로다)
     void ask(const QString &text, const QString &context = {});
     void stop();
     void reset(); // 새 대화
@@ -49,6 +53,7 @@ public:
     QJsonArray pendingResults() const { return m_pendingResults; }
     QString lastText() const; // 마지막 assistant 메시지의 글 (text 블록들을 이은 것)
     QJsonObject lastRequest() const { return m_lastRequest; }
+    AiCost::Spent questionSpent() const { return m_questionSpent; } // 마지막 질문에 쓴 것
     // 지금 대화로 보낼 요청 본문과 anthropic-beta 값 (stream은 ClaudeClient가 넣는다)
     QJsonObject buildRequest(QStringList *betas) const;
     // 이 모델에서 서버 압축을 시작하는 입력 토큰 수. 압축을 쓰지 않는 모델이면 0
@@ -63,7 +68,7 @@ signals:
     void finished(const QString &stopReason, const QString &note); // 이 질문 차례가 끝남
     void failed(const QString &message);
     void status(const QString &text);
-    void usage(const QJsonObject &usage, const QString &model);
+    void spent(const AiCost::Spent &spent, const QString &model); // 응답 하나에 든 토큰과 금액 (멈춘 응답은 어림)
     void fallbackUsed(const QString &fromModel, const QString &toModel);
     void compacted(); // 서버가 앞의 대화를 요약했다 (요약이 있는 compaction 블록을 받았다)
 
@@ -72,6 +77,9 @@ private:
     void onMessage(const QJsonObject &message);
     void onFailed(const QString &message, int httpStatus);
     void runNextTool();
+    void addUsage(const QJsonObject &usage, const QString &model);
+    QString monthLimitReached() const;    // 한 달 한도를 넘었으면 사용자에게 보일 글
+    QString questionLimitReached() const; // 질문 하나의 한도
     void dropTurn(); // 마지막 질문 차례를 지운다 (refusal)
     void leaveUnanswered(const QList<QJsonObject> &toolUses, const QString &reason);
     void finish(const QString &stopReason, const QString &note = {});
@@ -90,6 +98,8 @@ private:
     QJsonArray m_toolResults;
     int m_rounds = 0;
     bool m_running = false;
+    AiCost::Spent m_questionSpent;
+    bool m_toldLimit = false; // 이 질문에서 한도에 가까워졌다고 모델에게 알렸다
     quint64 m_generation = 0; // stop·reset 뒤에 늦게 온 도구 결과를 버린다
     QJsonObject m_lastRequest;
     qint64 m_contextTokens = 0;   // 지금 대화의 크기 (마지막 응답의 입력+출력, 이어 간 대화는 어림)

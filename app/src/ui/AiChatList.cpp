@@ -46,10 +46,12 @@ AiChatList::AiChatList(QWidget *parent)
     m_list->setRootIsDecorated(false);
     m_list->setUniformRowHeights(true);
     m_list->setAlternatingRowColors(true);
-    m_list->setHeaderLabels({tr("Conversation"), tr("Last used")});
+    m_list->setHeaderLabels({tr("Conversation"), tr("Last used"), tr("Cost")});
+    m_list->headerItem()->setToolTip(2, tr("Estimated from Anthropic's list prices"));
     m_list->header()->setStretchLastSection(false);
     m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_list->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     m_empty = new QLabel(this);
     m_empty->setObjectName(QStringLiteral("aiChatsEmpty"));
     m_empty->setWordWrap(true);
@@ -109,6 +111,10 @@ void AiChatList::reload(const QString &connectionId, const QString &connectionNa
         item->setText(0, chat.title);
         item->setText(1, whenText(chat.updated));
         item->setData(0, kIdRole, chat.id);
+        if (chat.spent.dollars > 0) {
+            item->setText(2, AiCost::money(chat.spent.dollars));
+            item->setTextAlignment(2, Qt::AlignRight | Qt::AlignVCenter);
+        }
         item->setToolTip(0, QStringLiteral("%1\n%2").arg(chat.title, tr("%n question(s), started %1", nullptr, chat.questions)
                                                                          .arg(chat.created.toString(QStringLiteral("yyyy-MM-dd HH:mm")))));
         if (chat.id == currentId) {

@@ -114,6 +114,11 @@
   대화 기록: 대화는 차례가 끝날 때마다 이 PC에 저장하고(설정에서 끔, 연결마다 최근 200개), Chats에서 글로 찾아 다시 열어 이어 간다. 이름 바꾸기, 삭제, 모두 삭제. 조회 결과의 행, 세션·Top SQL 목록, SQL 안의 비밀번호는 저장하지 않는다. 연결을 지우면 메모와 대화도 지운다.
   긴 대화: 공식 API에서는 길어지면 서버가 앞부분을 요약해(compaction, 베타) 이어 간다. 지금 스키마·행 수 설정·메모는 질문 앞에 붙이고 그 뒤로는 바뀐 것만 알려, 앞부분이 그대로라 프롬프트 캐시가 맞는다.
   가짜 API 서버로 저장·다시 열기·이어 가기, 메모 제안과 저장, 답을 받던 중에 창 닫기, 요약, 요약을 받지 않는 서버(400)를 확인했다(`dbaro_ai_tests`). 실제 API에서 요약이 얼마나 잘 되는지, AI가 메모를 알맞게 제안하는지는 키가 있어야 확인할 수 있다.
+- [x] AI 비용과 개인 정보
+  비용: AI 도우미 아래에 이 대화와 마지막 질문에 든 달러와 토큰을 보이고(캐시에서 읽은 것과 쓴 것, 대화 요약, 다른 모델이 이어 답한 것까지 응답마다 셈하고, 멈춘 답은 받은 데까지 어림), 대화 목록에도 금액이 나온다. AI 편집(Ctrl+K)은 제안마다 금액을 보인다. 금액은 Anthropic 공개 가격표로 어림한 것이고, 이 PC에서 쓴 것을 날짜·모델마다 `ai-usage.json`에 모아 설정에 이번 달 합계를 보인다(질문 내용은 담지 않는다).
+  한도: 질문 하나의 한도(기본 $1)의 70%를 쓰면 AI에게 마무리하라고 알리고, 넘으면 도구를 더 부르지 않고 멈춘다(다시 물으면 이어진다). 한 달 한도(기본 없음)에 닿으면 질문을 보내지 않는다.
+  개인 정보 가리기(기본 켜짐): 조회 결과에서 주민등록번호·여권·전화·이메일·주소·생일·카드·계좌·비밀번호로 보이는 컬럼의 값을 `[masked 1]`로 바꿔 보낸다. 같은 값은 같은 번호라 AI가 값을 몰라도 중복은 알 수 있고 NULL은 그대로다. 컬럼 이름은 낱말로 견줘 `TEL`이 `CUST_TEL`·`telNo`에 맞고 `HOTEL`에는 맞지 않으며, `EMAIL_YN`·`PHONE_CNT`처럼 값이 개인 정보가 아닌 이름은 뺀다. 별칭·함수·하위 조회·WITH·UNION으로 이름을 바꿔도 SQL을 따라가 가리고, `COUNT`·`LENGTH`의 인자와 `CASE`의 조건은 보지 않는다. 컬럼이 무엇이든 주민등록번호·휴대폰·이메일·카드 번호 모양의 값은 가리고(세션·Top SQL·계획의 SQL 글에서도), JSON은 안의 이름으로도 본다. 목록은 설정에서 고친다(`*` 아무 글자나, `!` 예외, 이름을 넣어 확인). 사람 이름은 기본 목록에 없다. Claude Code(MCP)에도 같은 설정이 적용된다. 이름과 모양 어느 쪽으로도 드러나지 않는 값은 찾지 못한다.
+  모델: Opus 5.6(새 기본값)과 Sonnet 5.6을 고를 수 있다. Opus 5.6은 API가 데이터를 30일 보관하는 조직에서만 쓸 수 있어 5.5도 목록에 둔다. 전에 고른 모델은 바꾸지 않는다.
 - [x] 실제 실행 계획 (실행해서 얻은 계획과 통계), 단축키 Alt+X: Oracle `V$SQL_PLAN_STATISTICS_ALL`·`DISPLAY_CURSOR ADVANCED ALLSTATS LAST`, PostgreSQL `EXPLAIN ANALYZE`, MySQL `EXPLAIN ANALYZE`, MariaDB `ANALYZE`. DML은 실행 후 되돌림, 예상과 크게 다른 행 수는 칠함, Oracle은 ADVANCED ALLSTATS LAST 글을 먼저 보임. Tibero는 아직
 - [x] 스키마 비교 (개발 ↔ 운영 DDL 차이)
   Database → Schema Compare, 탐색기 스키마 오른쪽 클릭. 두 연결(같은 연결의 두 스키마, PostgreSQL은 다른 DB도)을 골라 테이블·컬럼(타입·길이·NULL·기본값)·PK·UK·FK·CHECK·인덱스·뷰·시퀀스·루틴(프로시저·함수·패키지)·트리거·코멘트를 비교해 원본에만·대상에만·다름·같음으로 나누고, 객체마다 변경 목록과 DDL 나란히 보기(바뀐 줄 칠하기, 이전·다음 차이, DB가 만든 DDL로 바꿔 보기). 체크한 변경으로 대상을 원본에 맞추는 CREATE·ALTER·DROP 스크립트를 대상 연결 창의 새 쿼리 탭에 연다(실행하지 않음, DROP은 처음에 꺼 둠, 실패할 수 있거나 다시 만드는 변경은 `-- WARNING:`, 지우지 않은 객체는 끝에 목록). 시스템이 지은 제약·인덱스 이름은 정의로 짝짓고, PostgreSQL에서 뷰가 쓰는 컬럼의 타입을 바꾸면 그 뷰를 지웠다 다시 만들고, MariaDB는 MODIFY가 지우는 컬럼 CHECK를 다시 붙인다. 엔진 `schemaCompare`(두 세션에서 동시에 읽음, Cancel 가능). Oracle 23·PostgreSQL 17·MySQL 8.4·MariaDB 11.4에서 일부러 다르게 만든 스키마(`dev/seed/compare`)로 비교 → 스크립트 실행 → 다시 비교하면 모두 같음을 확인. Tibero는 Oracle 규칙을 따르며 검증하지 않았다. 같은 종류 DB끼리만 비교하고, 컬럼 이름 바꿈 알아보기·권한·시노님·DB 링크·잡·파티션 목록·보고서 내보내기는 아직이다.
@@ -158,6 +163,6 @@
 ## 그 밖의 후보
 
 - MSI 다시 빌드해서 설치 확인 (작업 표시줄 고정 아이콘·점프 목록)
-- 코드 서명: SignPath Foundation 무료 오픈소스 서명 신청과 첫 서명 릴리스 (스마트 앱 제어가 켜진 PC는 서명이 없으면 실행을 막는다)
-  준비된 것: Apache-2.0 라이선스와 LGPL·GPL 전문을 배포본에 넣기, `CODE_SIGNING_POLICY.md`(서명 범위·팀 역할·개인정보 처리), GitHub Actions(`.github/workflows/windows.yml`)가 windows-2022에서 MSI·ZIP을 만들고 `v<버전>` 태그면 SignPath 서명 요청·서명 확인(`scripts/verify-signatures-windows.ps1`)·릴리스 초안, SignPath 아티팩트 구성(`packaging/windows/signpath-artifact-configuration.xml`). 남은 것: GitHub 다단계 인증, 첫 릴리스 게시, signpath.org 신청, 승인 뒤 저장소 Secret·Variable 설정, 첫 서명 요청에서 MSI 안 경로(`**/dbaro.exe`)와 제품 버전 검사가 통하는지 보기. 자체 인증서로 서명할 때는 지금처럼 `DBARO_SIGN_ARGS`를 쓴다.
+- 코드 서명: SignPath Foundation 무료 오픈소스 서명의 승인과 첫 서명 릴리스 (스마트 앱 제어가 켜진 PC는 서명이 없으면 실행을 막는다)
+  준비된 것: Apache-2.0 라이선스와 LGPL·GPL 전문을 배포본에 넣기, `CODE_SIGNING_POLICY.md`(서명 범위·팀 역할·개인정보 처리), GitHub Actions(`.github/workflows/windows.yml`)가 windows-2022에서 MSI·ZIP을 만들고 `v<버전>` 태그면 SignPath 서명 요청·서명 확인(`scripts/verify-signatures-windows.ps1`)·릴리스 초안, SignPath 아티팩트 구성(`packaging/windows/signpath-artifact-configuration.xml`). 한 것: GitHub 다단계 인증, 서명 없는 첫 릴리스 0.1.0 게시, signpath.org 신청(2026-12-22). 남은 것: 승인, 승인 뒤 저장소 Secret·Variable 설정, 첫 서명 요청에서 MSI 안 경로(`**/dbaro.exe`)와 제품 버전 검사가 통하는지 보기. 자체 인증서로 서명할 때는 지금처럼 `DBARO_SIGN_ARGS`를 쓴다.
 - macOS·Linux 빌드

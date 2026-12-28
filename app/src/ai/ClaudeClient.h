@@ -14,9 +14,11 @@ struct ClaudeConfig
 {
     QString apiKey;
     QString baseUrl = QStringLiteral("https://api.anthropic.com");
-    QString model = QStringLiteral("claude-opus-5-5");
+    QString model = QStringLiteral("claude-opus-5-6");
     QString effort = QStringLiteral("medium");
     int maxTokens = 64000;
+    double questionLimit = 0; // 질문 하나에 쓸 달러 (0이면 한도 없음). 넘으면 AiAgent가 멈춘다
+    double monthLimit = 0;    // 이 PC에서 한 달에 쓸 달러 (0이면 한도 없음)
     bool testAsOfficial = false; // 테스트용: 가짜 서버를 공식 API로 본다
 
     // Anthropic API 자체인지 (게이트웨이·프록시면 베타 기능을 보내지 않는다)
@@ -41,6 +43,9 @@ public:
     void send(const ClaudeConfig &config, const QJsonObject &body, const QStringList &betas = {});
     void abort();
     bool isBusy() const { return m_reply != nullptr || m_retryPending; }
+    // 끝까지 받지 못한 응답의 usage: 입력은 서버가 처음에 알려 주고, 출력은 받은 글로 어림한다. 받기 시작하지 않았으면 빈 값
+    QJsonObject partialUsage() const;
+    QString partialModel() const { return m_message.value(QStringLiteral("model")).toString(); }
 
     static QString apiVersion() { return QStringLiteral("2026-10-21"); }
 

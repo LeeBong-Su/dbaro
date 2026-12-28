@@ -15,13 +15,15 @@
 class EngineClient;
 class MetadataService;
 class QuerySession;
+class ResultMasker;
 class QWidget;
 
 // AI 도우미가 쓰는 DB 도구. 모두 DBaro가 이 PC에서 실행하고 결과 글만 모델에 돌려준다.
 // GUI의 AI 도우미 창과 MCP 서버(dbaro-cli mcp, 사용자의 Claude Code·Claude Desktop이 부른다)가 함께 쓴다.
 // - list_schemas, list_tables, describe_table, get_ddl: 메타데이터 세션 (탐색기·자동완성과 같은 캐시)
 // - run_query: 문장 하나, 읽기 전용(SELECT·WITH·SHOW·DESCRIBE·EXPLAIN)만. 자기 세션(읽기 전용 연결, 자동 커밋)에서
-//   최대 maxRows행. 운영 DB이거나 설정에서 켜면 실행 전에 사용자에게 묻는다. 결과 값을 보내지 않게 설정할 수 있다
+//   최대 maxRows행. 운영 DB이거나 설정에서 켜면 실행 전에 사용자에게 묻는다. 결과 값을 보내지 않게 설정할 수 있다.
+//   개인 정보로 보이는 값은 가린다 (SensitiveData, 설정에서 끄거나 컬럼 이름 목록을 고친다)
 // - explain_query: 예상 실행 계획 (문장은 실행하지 않는다)
 // - 진단 도구 (AiDiagnostics): health_check, list_sessions, lock_waits, top_sql, sql_plan, table_stats, list_parameters,
 //   space_usage, list_jobs. 시스템 뷰를 읽는 엔진 메서드를 자기 세션에서 부른다. 결과 값을 보내지 않으면 SQL 안의 값을 가린다
@@ -46,6 +48,8 @@ public:
         {
             int maxRows = 100;
             bool sendRows = true;
+            bool maskPersonal = true;
+            QStringList sensitiveColumns; // SensitiveData의 목록
         };
         std::function<QueryPolicy()> policy;
         // run_query 실행 전 확인. false면 실행하지 않고 reason을 돌려준다.
@@ -60,6 +64,10 @@ public:
     void run(const QString &name, const QJsonObject &input, AiAgent::ToolDone done);
     void disconnectSession();
     QuerySession *session() const { return m_session; }
+    Context::QueryPolicy queryPolicy() const; // 지금 설정 (context의 policy, 없으면 AI 도우미 설정)
+
+    // 결과 한 칸을 모델이 읽을 글로: 개인 정보를 가리고, 줄바꿈을 바꾸고, 긴 값을 자른다
+    static QString cellText(const QCborValue &value, int column, ResultMasker *masker);
 
     // 읽기 전용으로 실행해도 되는 문장인지. 안 되면 이유를 돌려준다
     static QString readOnlyProblem(const QString &sql, SqlDialect dialect);
@@ -77,7 +85,6 @@ private:
     void runQuery(const QJsonObject &input, AiAgent::ToolDone done);
     void explain(const QJsonObject &input, AiAgent::ToolDone done);
     void diagnose(const QString &name, const QJsonObject &input, AiAgent::ToolDone done);
-    Context::QueryPolicy queryPolicy() const;
     QString schemaOr(const QJsonObject &input) const;
 
     Context m_context;

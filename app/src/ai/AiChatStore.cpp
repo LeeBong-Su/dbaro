@@ -40,6 +40,7 @@ QJsonObject headerOf(const AiChat &chat)
         {QStringLiteral("created"), chat.created.toUTC().toString(Qt::ISODateWithMs)},
         {QStringLiteral("updated"), chat.updated.toUTC().toString(Qt::ISODateWithMs)},
         {QStringLiteral("questions"), chat.questions},
+        {QStringLiteral("spent"), chat.spent.toJson()},
     };
 }
 
@@ -56,6 +57,7 @@ bool readHeader(const QByteArray &line, AiChat *chat)
     chat->created = QDateTime::fromString(header.value(QStringLiteral("created")).toString(), Qt::ISODateWithMs).toLocalTime();
     chat->updated = QDateTime::fromString(header.value(QStringLiteral("updated")).toString(), Qt::ISODateWithMs).toLocalTime();
     chat->questions = header.value(QStringLiteral("questions")).toInt();
+    chat->spent = AiCost::Spent::fromJson(header.value(QStringLiteral("spent")).toObject());
     return true;
 }
 

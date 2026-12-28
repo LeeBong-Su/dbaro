@@ -70,6 +70,7 @@ public:
     AiAgent *agent() const { return m_agent; }
     AiDbTools *tools() const { return m_tools; }
     QTextBrowser *transcript() const { return m_transcript; }
+    QString statusText() const; // 아래 상태 줄 (금액과 토큰, 기다리는 중)
     QString transcriptMarkdown() const;
     void onLink(const QUrl &url); // 대화 화면의 링크 (SQL 열기·복사, 메모 저장)
     void refreshBanner();
@@ -108,6 +109,7 @@ private:
     void editNotes();
     void saveChat();
     void clearChat(); // 새 대화로 (화면과 대화 상태를 비운다)
+    void showSpent();            // 이 대화에 든 금액과 토큰을 상태 줄에
     void dropUnfinishedNotice(); // 끝내 요약하지 못했으면 "요약하는 중" 줄을 지운다
     void scheduleRender();
     void render();
@@ -128,9 +130,6 @@ private:
     // 메모 저장 링크에 붙이는 값: AI가 답에 같은 모양의 링크를 써도 눌러서 저장되지 않는다
     const QString m_linkKey = QUuid::createUuid().toString(QUuid::WithoutBraces);
     AiChat m_chat;                         // 저장하는 대화 (id·제목·연결·때. 내용은 저장할 때 채운다)
-    qint64 m_inputTokens = 0;
-    qint64 m_outputTokens = 0;
-    qint64 m_cacheRead = 0;
 
     QStackedWidget *m_pages = nullptr; // 대화, 대화 목록
     AiChatList *m_chatList = nullptr;

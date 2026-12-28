@@ -6,6 +6,17 @@
 
 namespace {
 
+// 질문 한도의 이만큼을 쓰면 모델에게 마무리하라고 알린다
+constexpr double kNearLimit = 0.7;
+
+// 거절하면 서버가 다른 모델로 이어 답할 수 있는 모델 (fallbacks)
+bool hasServerFallback(const QString &model)
+{
+    static const QSet<QString> models{QStringLiteral("claude-opus-5-6"), QStringLiteral("claude-sonnet-5-6"), QStringLiteral("claude-opus-5-5"),
+                                      QStringLiteral("claude-sonnet-5-5")};
+    return models.contains(model);
+}
+
 QJsonObject toolResult(const QString &id, const QString &text, bool isError)
 {
     QJsonObject result{{QStringLiteral("type"), QStringLiteral("tool_result")},
@@ -72,6 +83,12 @@ void AiAgent::ask(const QString &text, const QString &context)
 {
     if (m_running || text.trimmed().isEmpty())
         return;
+    m_questionSpent = {};
+    m_toldLimit = false;
+    if (const QString reason = monthLimitReached(); !reason.isEmpty()) {
+        emit finished(QStringLiteral("not_sent"), reason);
+        return;
+    }
     QJsonArray content = m_pendingResults; // 답하지 못한 도구 호출의 결과가 먼저 와야 한다
     m_pendingResults = QJsonArray();
     if (!context.trimmed().isEmpty())
@@ -88,6 +105,8 @@ void AiAgent::stop()
     if (!m_running)
         return;
     ++m_generation;
+    if (m_client->isBusy())
+        addUsage(m_client->partialUsage(), m_client->partialModel()); // 여기까지 받은 것도 값을 낸다
     m_client->abort();
     // 실행하던 도구의 결과는 버리고, 답하지 못한 호출은 다음 질문 앞에 오류로 둔다
     QList<QJsonObject> unanswered;
@@ -121,6 +140,7 @@ void AiAgent::stop()
 void AiAgent::reset()
 {
     stop();
+    m_questionSpent = {};
     m_messages = QJsonArray();
     m_pendingResults = QJsonArray();
     m_contextTokens = 0;
@@ -139,7 +159,7 @@ void AiAgent::restore(const QJsonArray &messages, const QJsonArray &pendingResul
 int AiAgent::compactionTrigger(const QString &model)
 {
     // 서버의 기본값은 15만 토큰이다. Haiku 5.5는 입력이 10만 토큰을 넘으면 값이 다섯 배라 그 앞에서 줄인다
-    if (model == u"claude-opus-5-5" || model == u"claude-sonnet-5-5")
+    if (hasServerFallback(model)) // Opus·Sonnet 5.5, 5.6
         return 150000;
     if (model == u"claude-haiku-5-5")
         return 90000;
@@ -173,8 +193,8 @@ QJsonObject AiAgent::buildRequest(QStringList *betas) const
     };
     if (!tools.isEmpty())
         body.insert(QStringLiteral("tools"), tools);
-    // 안전 분류기가 거절하면 서버가 알맞은 다른 모델로 이어서 답한다 (Opus 5.5·Sonnet 5.5, 공식 API)
-    if (official && (m_config.model == u"claude-opus-5-5" || m_config.model == u"claude-sonnet-5-5")) {
+    // 안전 분류기가 거절하면 서버가 알맞은 다른 모델로 이어서 답한다 (Opus·Sonnet, 공식 API)
+    if (official && hasServerFallback(m_config.model)) {
         body.insert(QStringLiteral("fallbacks"), QStringLiteral("default"));
         betas->append(QStringLiteral("server-side-fallback-2026-07-01"));
     }
@@ -233,8 +253,38 @@ void AiAgent::onFailed(const QString &message, int httpStatus)
         send();
         return;
     }
+    addUsage(m_client->partialUsage(), m_client->partialModel()); // 받다가 끊겼으면 거기까지
     m_running = false;
     emit failed(message);
+}
+
+void AiAgent::addUsage(const QJsonObject &usage, const QString &model)
+{
+    if (usage.isEmpty())
+        return;
+    const QString used = model.isEmpty() ? m_config.model : model;
+    const AiCost::Spent cost = AiCost::of(usage, used);
+    m_questionSpent += cost;
+    AiUsageStore().add(used, cost);
+    emit spent(cost, used);
+}
+
+QString AiAgent::monthLimitReached() const
+{
+    if (m_config.monthLimit <= 0)
+        return {};
+    const double used = AiUsageStore().monthDollars();
+    return used < m_config.monthLimit ? QString()
+                                      : tr("The monthly AI limit is reached: %1 of %2 used this month. You can raise it in Settings.")
+                                            .arg(AiCost::money(used), AiCost::money(m_config.monthLimit));
+}
+
+QString AiAgent::questionLimitReached() const
+{
+    if (m_config.questionLimit <= 0 || m_questionSpent.dollars < m_config.questionLimit)
+        return {};
+    return tr("Stopped: this question has used %1, your limit for one question is %2 (Settings). Ask again to continue.")
+        .arg(AiCost::money(m_questionSpent.dollars), AiCost::money(m_config.questionLimit));
 }
 
 void AiAgent::onMessage(const QJsonObject &message)
@@ -244,7 +294,7 @@ void AiAgent::onMessage(const QJsonObject &message)
     const QJsonObject used = message.value(QStringLiteral("usage")).toObject();
     m_contextTokens = used.value(QStringLiteral("input_tokens")).toInteger() + used.value(QStringLiteral("cache_read_input_tokens")).toInteger()
                       + used.value(QStringLiteral("cache_creation_input_tokens")).toInteger() + used.value(QStringLiteral("output_tokens")).toInteger();
-    emit usage(used, message.value(QStringLiteral("model")).toString());
+    addUsage(used, message.value(QStringLiteral("model")).toString());
     const QString stopReason = message.value(QStringLiteral("stop_reason")).toString();
     const QJsonArray content = message.value(QStringLiteral("content")).toArray();
 
@@ -293,6 +343,14 @@ void AiAgent::onMessage(const QJsonObject &message)
             finish(QStringLiteral("max_rounds"), tr("Stopped after %n tool round(s). Ask again to continue.", nullptr, m_maxRounds));
             return;
         }
+        QString limit = questionLimitReached();
+        if (limit.isEmpty())
+            limit = monthLimitReached();
+        if (!limit.isEmpty()) {
+            leaveUnanswered(toolUses, QStringLiteral("Not run: the user's spending limit was reached."));
+            finish(QStringLiteral("cost_limit"), limit);
+            return;
+        }
         ++m_rounds;
         m_toolQueue = toolUses;
         m_toolResults = QJsonArray();
@@ -310,6 +368,16 @@ void AiAgent::onMessage(const QJsonObject &message)
 void AiAgent::runNextTool()
 {
     if (m_toolQueue.isEmpty()) {
+        if (!m_toldLimit && m_config.questionLimit > 0 && m_questionSpent.dollars >= m_config.questionLimit * kNearLimit && !m_toolResults.isEmpty()) {
+            // 갑자기 끊기지 않게: 마지막 도구 결과 끝에 붙여 알린다 (이미 보낸 앞부분은 그대로라 캐시가 맞는다)
+            m_toldLimit = true;
+            QJsonObject last = m_toolResults.last().toObject();
+            last.insert(QStringLiteral("content"),
+                        last.value(QStringLiteral("content")).toString()
+                            + QStringLiteral("\n\n[From DBaro: this question is close to the user's spending limit. Do not start new work: answer "
+                                             "now with what you have, and say what you did not check.]"));
+            m_toolResults[m_toolResults.size() - 1] = last;
+        }
         m_messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), m_toolResults}});
         m_toolResults = QJsonArray();
         send();

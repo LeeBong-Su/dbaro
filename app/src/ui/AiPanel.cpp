@@ -14,6 +14,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -329,7 +330,7 @@ AiPanel::AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget 
     });
     // 창이 닫히면서 멈출 때도 온다 (~AiPanel): 여기서 m_hooks·m_context를 부르지 않는다
     connect(m_agent, &AiAgent::finished, this, [this](const QString &stopReason, const QString &note) {
-        if (stopReason == u"refusal")
+        if (stopReason == u"refusal" || stopReason == u"not_sent")
             m_told = m_toldBefore; // 이 질문이 대화에서 빠졌다: 붙였던 상황도 다시 알려야 한다
         dropUnfinishedNotice();
         if (!note.isEmpty())
@@ -342,30 +343,19 @@ AiPanel::AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget 
         dropUnfinishedNotice();
         m_entries.append({Entry::Error, message});
         setRunning(false);
+        showSpent(); // "기다리는 중"을 지운다
         render();
         saveChat();
     });
     connect(m_agent, &AiAgent::status, this, [this](const QString &text) {
-        m_status->setText(text.isEmpty() ? tr("Tokens: %1 in (%2 from cache), %3 out").arg(m_inputTokens).arg(m_cacheRead).arg(m_outputTokens)
-                                         : text);
+        if (text.isEmpty())
+            showSpent();
+        else
+            m_status->setText(text);
     });
-    connect(m_agent, &AiAgent::usage, this, [this](const QJsonObject &usage, const QString &model) {
-        m_inputTokens += usage.value(QStringLiteral("input_tokens")).toInteger() + usage.value(QStringLiteral("cache_read_input_tokens")).toInteger()
-                         + usage.value(QStringLiteral("cache_creation_input_tokens")).toInteger();
-        m_cacheRead += usage.value(QStringLiteral("cache_read_input_tokens")).toInteger();
-        m_outputTokens += usage.value(QStringLiteral("output_tokens")).toInteger();
-        // 대화를 요약하는 데 쓴 토큰은 위 합계에 들어 있지 않다
-        for (const QJsonValue &value : usage.value(QStringLiteral("iterations")).toArray()) {
-            const QJsonObject iteration = value.toObject();
-            if (iteration.value(QStringLiteral("type")).toString() != u"compaction")
-                continue;
-            m_inputTokens += iteration.value(QStringLiteral("input_tokens")).toInteger() + iteration.value(QStringLiteral("cache_read_input_tokens")).toInteger()
-                             + iteration.value(QStringLiteral("cache_creation_input_tokens")).toInteger();
-            m_cacheRead += iteration.value(QStringLiteral("cache_read_input_tokens")).toInteger();
-            m_outputTokens += iteration.value(QStringLiteral("output_tokens")).toInteger();
-        }
-        if (!model.isEmpty())
-            m_model->setText(AiSettings::modelName(model));
+    connect(m_agent, &AiAgent::spent, this, [this](const AiCost::Spent &spent, const QString &model) {
+        m_chat.spent += spent;
+        m_model->setText(AiSettings::modelName(model));
     });
     updateTarget(); // 입력란 안내와 배너
 }
@@ -378,6 +368,30 @@ AiPanel::~AiPanel()
 void AiPanel::stop()
 {
     m_agent->stop();
+}
+
+void AiPanel::showSpent()
+{
+    const AiCost::Spent &all = m_chat.spent;
+    const AiCost::Spent last = m_agent->questionSpent();
+    if (all.isEmpty()) {
+        m_status->clear();
+        m_status->setToolTip({});
+        return;
+    }
+    const QLocale locale;
+    const QString tokens = tr("%1 tokens in (%2 from cache), %3 out")
+                               .arg(locale.toString(all.input), locale.toString(all.cacheRead), locale.toString(all.output));
+    if (all.dollars <= 0) // 값을 모르는 모델
+        m_status->setText(tokens);
+    else if (last.isEmpty() || qFuzzyCompare(last.dollars, all.dollars))
+        m_status->setText(tr("This conversation: %1 · %2").arg(AiCost::money(all.dollars), tokens));
+    else
+        m_status->setText(tr("This conversation: %1 (last question %2) · %3").arg(AiCost::money(all.dollars), AiCost::money(last.dollars), tokens));
+    QString note = tr("Estimated from Anthropic's list prices. This month on this PC: %1.").arg(AiCost::money(AiUsageStore().monthDollars()));
+    if (!all.priced)
+        note += u'\n' + tr("The price of one of the models used is not known: it is not counted.");
+    m_status->setToolTip(note);
 }
 
 void AiPanel::dropUnfinishedNotice()
@@ -422,6 +436,8 @@ QString AiPanel::systemPrompt() const
         "keys and comments (comments are often in Korean and explain what columns mean). Do not guess names.\n"
         "- run_query runs one read-only statement and returns a limited number of rows. Use it to check data or to test a query before "
         "you give it to the user. Keep queries light on big tables (filter, aggregate, limit rows).\n"
+        "- [masked 3] in a result is personal data the user keeps from you; equal numbers are equal values. Do not try to get around "
+        "it (renaming, cutting or converting the column). If the user needs those values, propose the query for them to run.\n"
         "- Never try to change data or structure. For INSERT, UPDATE, DELETE, MERGE, DDL or anything the user should run "
         "and keep, call propose_sql: the user sees it with a button to open it in a query tab.\n"
         "- For slow queries, use explain_query and the table's indexes before suggesting changes.\n"
@@ -575,14 +591,19 @@ bool AiPanel::ensureReady()
                "• table, column and index definitions and comments it reads\n"
                "• the editor's SQL and error messages when you include them, and the editor text around the place you edit "
                "with AI Edit (Ctrl+K)\n"
-               "• results of the read-only queries it runs (up to %2 rows each)%3\n"
+               "• results of the read-only queries it runs (up to %2 rows each) and of your own query when you ask about it%3\n"
                "• your notes (Notes), and the earlier questions and answers of a saved conversation you go on with\n"
                "• database status it looks at: sessions and the SQL they run, SQL statistics and plans, health check results, "
                "optimizer statistics, parameters, storage and jobs\n\n"
+               "%4\n\n"
                "Conversations are saved on this PC, without rows of query results. You can turn that off in Settings.\n\n"
                "Do not use it on data you are not allowed to share. Continue?")
                 .arg(settings.baseUrl, QString::number(settings.maxRows),
-                     settings.sendRows ? QString() : tr(" - turned off in Settings: only column names and row counts")),
+                     settings.sendRows ? QString() : tr(" - turned off in Settings: only column names and row counts"),
+                     settings.maskPersonal ? tr("Values that look like personal data (ID, phone and card numbers, email addresses, and the "
+                                                "columns listed in Settings) are masked. Names of people and other values are not: add their "
+                                                "columns in Settings if they must stay here.")
+                                           : tr("Masking of personal data is turned off in Settings.")),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes)
             return false;
@@ -698,7 +719,6 @@ void AiPanel::clearChat()
     m_told.reset();
     m_toldBefore.reset();
     m_newConversation = true;
-    m_inputTokens = m_outputTokens = m_cacheRead = 0;
     m_status->clear();
     refreshBanner();
     render();
@@ -871,6 +891,11 @@ QString AiPanel::render(const Entry &entry, QStringList *snippets) const
         return QStringLiteral("**%1** %2").arg(tr("Error:"), entry.text);
     }
     return {};
+}
+
+QString AiPanel::statusText() const
+{
+    return m_status->text();
 }
 
 QString AiPanel::transcriptMarkdown() const

@@ -10,12 +10,14 @@
 #include "core/ConnectSpec.h"
 #include "core/ConnectionProfile.h"
 #include "core/ConnectionStore.h"
+#include "core/SensitiveData.h"
 #include "ipc/EngineClient.h"
 #include "ui/AiDbTools.h"
 #include "ui/AppController.h"
 #include "ui/HealthCheckTab.h"
 #include "ui/JobsTab.h"
 #include "ui/MainWindow.h"
+#include "ui/MetadataService.h"
 #include "ui/ParametersTab.h"
 #include "ui/QuerySession.h"
 #include "ui/StatisticsTab.h"
@@ -877,8 +879,15 @@ private slots:
                            QStringLiteral("INSERT INTO dbaro_ops_new VALUES (1, 'a')")}),
                  QStringList());
 
+        MetadataService metadata(&m_engine);
+        metadata.setProfiles({d->profile});
+        metadata.setSpecProvider([d](const ConnectionProfile &, ConnectSpec *spec, bool) {
+            *spec = d->spec;
+            return true;
+        });
         AiDbTools::Context context;
         context.engine = &m_engine;
+        context.metadata = &metadata;
         context.metadataId = [d] { return d->profile.id; };
         context.currentSchema = [d] { return d->owner; };
         context.connectSpec = [d](ConnectSpec *spec) {
@@ -886,7 +895,8 @@ private slots:
             return true;
         };
         context.profile = [d] { return d->profile; };
-        context.policy = [] { return AiDbTools::Context::QueryPolicy{20, true}; };
+        AiDbTools::Context::QueryPolicy policy{20, true, true, SensitiveData::defaultPatterns()};
+        context.policy = [&policy] { return policy; };
         context.approve = [](const QString &, QString *) { return true; };
         AiDbTools tools(context);
         auto run = [&tools](const QString &name, const QJsonObject &input = {}) {
@@ -944,6 +954,22 @@ private slots:
         QVERIFY2(ok(text), qPrintable(text));
         text = run(QStringLiteral("list_jobs"));
         QVERIFY2(ok(text) && text.contains(QStringLiteral("job(s)")), qPrintable(text));
+
+        // 개인 정보: 이름을 바꾼 컬럼과 글 속의 전화번호를 가린다. 같은 값은 같은 번호, NULL은 그대로
+        const QString from = dbType == DbType::PostgreSQL ? QString() : QStringLiteral(" FROM dual");
+        const QString people = QStringLiteral("SELECT id, tel_no AS contact, memo FROM (SELECT 1 id, '777' tel_no, 'call 010-1234-5678' memo%1 UNION ALL "
+                                              "SELECT 2, '888', 'none'%1 UNION ALL SELECT 3, '777', 'x'%1 UNION ALL SELECT 4, NULL, 'y'%1) t ORDER BY id").arg(from);
+        text = run(QStringLiteral("run_query"), QJsonObject{{"sql", people}});
+        QVERIFY2(ok(text) && !text.contains(QStringLiteral("777")) && !text.contains(QStringLiteral("5678")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("1 | [masked 1] | call [masked]\n2 | [masked 2] | none\n3 | [masked 1] | x\n4 | NULL | y")), qPrintable(text));
+        QVERIFY2(text.contains(QStringLiteral("4 personal value(s) masked")) && text.contains(QStringLiteral("masked columns: contact"), Qt::CaseInsensitive), qPrintable(text));
+        policy.maskPersonal = false;
+        text = run(QStringLiteral("run_query"), QJsonObject{{"sql", people}});
+        QVERIFY2(ok(text) && text.contains(QStringLiteral("1 | 777 | call 010-1234-5678")) && !text.contains(QStringLiteral("masked")), qPrintable(text));
+        policy.maskPersonal = true;
+        policy.sensitiveColumns = {QStringLiteral("NAME")};
+        text = run(QStringLiteral("describe_table"), QJsonObject{{"table", "dbaro_ops_new"}});
+        QVERIFY2(ok(text) && text.count(QStringLiteral("[values masked]")) == 1, qPrintable(text));
         tools.disconnectSession();
         exec(*d, drops(*d));
     }

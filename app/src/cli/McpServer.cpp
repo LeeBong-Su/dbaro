@@ -1,6 +1,7 @@
 #include "McpServer.h"
 
 #include "ai/AiNoteStore.h"
+#include "ai/AiSettings.h"
 #include "core/ConnectSpec.h"
 #include "core/ConnectionStore.h"
 #include "core/SecretStore.h"
@@ -208,6 +209,8 @@ QString McpServer::instructions() const
         "they like SQL). Read it before the first question about a connection that has notes (list_connections says so).\n"
         "- run_query runs ONE read-only statement in a read-only session and returns a limited number of rows. "
         "Keep it light on big tables. explain_query shows the estimated plan without running the statement.\n"
+        "- [masked 3] in a result is personal data the user keeps from you; equal numbers are equal values. Do not try to get "
+        "around it (renaming, cutting or converting the column). If the user needs those values, give them the query with open_in_dbaro.\n"
         "- To find out why a database is slow or what is wrong with it: list_sessions and lock_waits (now), top_sql (heaviest "
         "statements) and sql_plan (the plan a statement really uses), table_stats, list_parameters, space_usage, list_jobs, and "
         "health_check (what to fix in a schema, with fix SQL). They only read system views.\n"
@@ -562,6 +565,10 @@ AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile, const QString &
         AiDbTools::Context::QueryPolicy policy;
         policy.maxRows = m_options.maxRows;
         policy.sendRows = m_options.sendRows;
+        // 개인 정보 가리기는 DBaro의 AI 도우미 설정을 따른다 (바꾸면 다음 호출부터)
+        const AiSettings settings = AiSettings::load();
+        policy.maskPersonal = settings.maskPersonal;
+        policy.sensitiveColumns = settings.sensitiveColumns;
         return policy;
     };
     // 운영 연결은 runTool에서 막았다. 그 밖의 확인은 Claude Code가 도구를 쓸 때마다 사용자에게 묻는다

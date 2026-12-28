@@ -70,6 +70,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/DataSync.h
     src/core/SqlRename.cpp
     src/core/SqlRename.h
+    src/core/SensitiveData.cpp
+    src/core/SensitiveData.h
     src/core/SqlSafety.cpp
     src/core/SqlSafety.h
     src/core/SqlSnippets.cpp
@@ -94,6 +96,8 @@ qt_add_library(dbaro_lib STATIC
     src/ai/AiNoteStore.h
     src/ai/AiSettings.cpp
     src/ai/AiSettings.h
+    src/ai/AiUsage.cpp
+    src/ai/AiUsage.h
     src/ai/ClaudeClient.cpp
     src/ai/ClaudeClient.h
     src/ui/AiChatList.cpp
@@ -363,6 +367,14 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_ai_tests PRIVATE dbaro_lib Qt6::Test Qt6::Network)
         set_target_properties(dbaro_ai_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_ai_tests COMMAND dbaro_ai_tests)
+
+        # 개인 정보 가리기: 컬럼 이름 목록, 별칭·하위 조회·UNION 따라가기, 값의 모양, 번호 매기기
+        qt_add_executable(dbaro_mask_tests
+            tests/SensitiveDataTest.cpp
+        )
+        target_link_libraries(dbaro_mask_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_mask_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_mask_tests COMMAND dbaro_mask_tests)
 
         # ERD 배치 저장 (저장소, 되살리기, 끌어 옮김 알림)
         qt_add_executable(dbaro_erd_tests

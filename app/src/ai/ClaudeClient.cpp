@@ -71,6 +71,21 @@ void ClaudeClient::abort()
     }
 }
 
+QJsonObject ClaudeClient::partialUsage() const
+{
+    QJsonObject usage = m_message.value(QStringLiteral("usage")).toObject();
+    if (m_gotMessageStop || usage.isEmpty())
+        return {};
+    qsizetype bytes = 0;
+    for (const QJsonObject &block : m_blocks)
+        bytes += block.value(QStringLiteral("text")).toString().toUtf8().size() + block.value(QStringLiteral("thinking")).toString().toUtf8().size()
+                 + QJsonDocument(block.value(QStringLiteral("input")).toObject()).toJson(QJsonDocument::Compact).size();
+    for (const QString &part : m_partialInput)
+        bytes += part.toUtf8().size();
+    usage.insert(QStringLiteral("output_tokens"), qMax(usage.value(QStringLiteral("output_tokens")).toInteger(), qint64(bytes / 3)));
+    return usage;
+}
+
 void ClaudeClient::start()
 {
     ++m_attempt;
