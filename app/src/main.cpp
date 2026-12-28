@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QApplication::setOrganizationName("DBaro");
     QApplication::setApplicationName("DBaro");
-    QApplication::setApplicationVersion("0.1.0");
+    QApplication::setApplicationVersion(DBARO_VERSION);
     QApplication::setWindowIcon(Icons::get(QStringLiteral("dbaro")));
 
     // 화면 언어 (기본 영어, View → Language). 창과 메뉴를 만들기 전에 번역을 건다.

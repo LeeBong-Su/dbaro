@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(dbaro VERSION 0.1.0 LANGUAGES CXX)
+project(dbaro VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -319,6 +319,7 @@ qt_add_executable(dbaro
 )
 
 target_link_libraries(dbaro PRIVATE dbaro_lib)
+target_compile_definitions(dbaro PRIVATE DBARO_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
     # 실행 파일 아이콘과 버전 정보 (탐색기, 작업 표시줄, 설치 프로그램에 보인다)
@@ -337,6 +338,7 @@ qt_add_executable(dbaro-cli
     src/cli/main.cpp
 )
 target_link_libraries(dbaro-cli PRIVATE dbaro_lib)
+target_compile_definitions(dbaro-cli PRIVATE DBARO_VERSION="${PROJECT_VERSION}")
 if(WIN32)
     target_sources(dbaro-cli PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/dbaro.rc")
 endif()

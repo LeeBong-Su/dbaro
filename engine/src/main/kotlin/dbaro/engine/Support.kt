@@ -3,7 +3,7 @@ package dbaro.engine
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 
-const val ENGINE_VERSION = "0.1.0"
+const val ENGINE_VERSION = "0.2.0"
 
 /** 로그는 항상 표준 오류로 보낸다. 표준 출력은 프로토콜 전용이다. */
 object Log {

@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     // GUI와 같은 앱 데이터 폴더(%APPDATA%\DBaro\DBaro)를 쓰도록 이름을 맞춘다.
     QCoreApplication::setOrganizationName("DBaro");
     QCoreApplication::setApplicationName("DBaro");
-    QCoreApplication::setApplicationVersion("0.1.0");
+    QCoreApplication::setApplicationVersion(DBARO_VERSION);
 
     const QStringList arguments = QCoreApplication::arguments().mid(1);
     if (arguments.value(0) == u"mcp") {

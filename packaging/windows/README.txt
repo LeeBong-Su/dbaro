@@ -30,7 +30,9 @@ Claude Code에서 쓰기 (API 키 없이 자기 Claude 로그인으로)
     claude mcp add --transport stdio --scope user dbaro -- "<DBaro 폴더>\dbaro-cli.exe" mcp
   Claude가 저장된 연결의 구조를 읽고 읽기 전용 조회·실행 계획을 보고, 데이터를 바꾸는 SQL은
   실행하지 않고 DBaro의 새 쿼리 탭에 넣는다. 비밀번호를 저장한 연결만 쓸 수 있고,
-  운영 연결은 조회하지 않는다 (--allow-production 으로 연다).
+  운영 연결은 조회마다 DBaro가 창을 띄워 묻는다 (DBaro가 꺼져 있으면 조회하지 않는다. --allow-production 이면 묻지 않는다).
+  DBaro를 켜 두면 에디터의 SQL과 오류, 보고 있는 결과를 Claude가 읽고 차트로 띄울 수 있다 ("이 SQL 왜 느려?").
+  정해 둔 질문: Claude Code에서 /mcp__dbaro__ 를 치면 나온다 (SQL 설명·튜닝, 오류 고치기, 결과 요약 등).
   Database > Open Claude Code (Ctrl+Alt+C) 는 지금 연결로 Claude Code를 새 터미널 창에서 연다.
 
 처음 연결할 때

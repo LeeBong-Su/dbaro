@@ -95,6 +95,8 @@ $env:DBARO_SIGN_ARGS = '/sha1 <인증서 지문>'   # Windows 인증서 저장�
 - `v<버전>` 태그를 푸시하면 같은 빌드를 하고, 태그가 `app/CMakeLists.txt`의 버전과 다르면 실패한다.
   SignPath가 설정돼 있으면 서명을 요청하고, 서명된(또는 아직 설정 전이면 서명 없는) 파일로 GitHub 릴리스 초안을 만든다.
   릴리스 초안은 내용을 확인한 뒤 손으로 게시한다.
+- 새 버전: `app/CMakeLists.txt`의 `project(dbaro VERSION …)`과 엔진 버전(`engine/build.gradle.kts`, `Support.kt`)을 올리고,
+  새 기능을 `docs/releases/<버전>.md`에 영어로 적는다 (릴리스 설명에 붙는다). 커밋한 뒤 `v<버전>` 태그를 푸시한다.
 - SignPath는 [SignPath Foundation](https://signpath.org/)의 무료 오픈소스 서명을 쓴다. 인증서의 게시자는 SignPath Foundation이다.
   서명 요청은 SignPath 웹에서 승인해야 진행된다 (워크플로는 최대 1시간 기다린다).
 - 저장소 설정 (Settings → Secrets and variables → Actions):

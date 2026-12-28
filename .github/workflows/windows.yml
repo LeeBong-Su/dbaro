@@ -147,6 +147,9 @@ jobs:
           else
             signing="Code signing: DBaro has applied for free code signing by the [SignPath Foundation](https://signpath.org/). Until it is approved, these files are not signed, so Windows SmartScreen or Smart App Control may warn about them or block them."
           fi
+          # 새 기능: docs/releases/<버전>.md (없으면 넣지 않는다)
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/releases/$VERSION.md?ref=$GITHUB_REF_NAME" \
+            -H "Accept: application/vnd.github.raw+json" > news.md 2> /dev/null || : > news.md
           {
             echo "DBaro $VERSION for Windows (x64)"
             echo
@@ -155,6 +158,10 @@ jobs:
             echo
             echo "$signing"
             echo
+            if [ -s news.md ]; then
+              cat news.md
+              echo
+            fi
             echo "[Code signing policy and privacy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CODE_SIGNING_POLICY.md)" \
               "· [License](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/LICENSE)"
           } > notes.md
