@@ -1,3 +1,4 @@
+#include "ui/AiBridge.h"
 #include "ui/AppController.h"
 #include "ui/Icons.h"
 #include "ui/Language.h"
@@ -35,6 +36,8 @@ int main(int argc, char *argv[])
     QApplication::setQuitOnLastWindowClosed(false);
     AppController controller;
     QObject::connect(&instance, &SingleInstance::argumentsReceived, &controller, &AppController::handleArguments);
+    AiBridge::Host bridge(&controller); // Claude Code(dbaro-cli mcp)가 보고 있는 SQL·결과를 읽고 확인을 받는 길
+    bridge.listen();
     controller.start(arguments);
 
     return app.exec();

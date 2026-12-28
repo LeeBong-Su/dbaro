@@ -67,14 +67,15 @@ ClaudeCodeDialog::ClaudeCodeDialog(QWidget *parent)
     auto *intro = new QLabel(
         tr("Claude Code and Claude Desktop can use DBaro's database tools with <b>your own Claude login</b>, without an API key. "
            "DBaro only provides the tools and runs them on this PC: list schemas and tables, describe tables, DDL, read-only "
-           "queries, estimated plans, and opening SQL in a DBaro query tab (it never runs statements that change data)."),
+           "queries, estimated plans, the SQL and result you have open in DBaro, charts, and opening SQL in a DBaro query tab (it never "
+           "runs statements that change data)."),
         this);
     intro->setWordWrap(true);
 
     QSettings settings;
-    m_production = new QCheckBox(tr("Allow queries on production connections"), this);
+    m_production = new QCheckBox(tr("Run queries on production connections without asking"), this);
     m_production->setChecked(settings.value(QStringLiteral("claudeCode/allowProduction"), false).toBool());
-    m_production->setToolTip(tr("Off: on production connections Claude can read structure and plans, but not run queries."));
+    m_production->setToolTip(tr("Off: DBaro asks you before each query on a production connection. If DBaro is closed, Claude can only read structure and plans there."));
     m_noRows = new QCheckBox(tr("Send only column names and row counts (no values)"), this);
     m_noRows->setChecked(settings.value(QStringLiteral("claudeCode/noRows"), false).toBool());
     m_maxRows = new QSpinBox(this);
@@ -138,7 +139,7 @@ ClaudeCodeDialog::ClaudeCodeDialog(QWidget *parent)
     auto *notes = new QLabel(tr("• Connections need a saved password (Edit Connection → Save password); the tools cannot ask for one.\n"
                                 "• Claude asks you before it uses a tool, unless you allowed it. Queries run in a separate "
                                 "read-only session with a 60-second limit.\n"
-                                "• What the tools return (structure, comments, query results) goes to Claude under your "
+                                "• What the tools return (structure, comments, the SQL in your editor, query results) goes to Claude under your "
                                 "Claude account's terms. Do not use it on data you are not allowed to share."),
                              this);
     notes->setWordWrap(true);

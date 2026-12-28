@@ -66,6 +66,9 @@ public:
     void ask(const QString &question, const QString &title = {});
     // 쿼리 탭의 결과에 대해: summarize, unusual, chart는 바로 묻고, ask는 입력란에 결과를 붙일 준비만
     void askAboutResult(const QString &kind, quint64 resultId);
+    // 사용자가 물었거나 읽어도 된다고 한 결과 (운영 DB의 것도 다시 묻지 않는다)
+    bool isResultShared(quint64 id) const { return m_sharedResults.contains(id); }
+    void shareResult(quint64 id) { m_sharedResults.insert(id); }
     // API 키가 있고 무엇을 보내는지 동의했는지. 없으면 설정 창을 열고, 동의를 묻는다 (에디터 안 AI도 쓴다)
     bool ensureReady();
     void newChat();

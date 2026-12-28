@@ -160,6 +160,22 @@ QJsonArray AiResultTools::definitions()
     };
 }
 
+QString AiResultTools::question(const QString &kind)
+{
+    if (kind == u"summarize")
+        return QStringLiteral("Summarize the query result in my query tab (read it with read_result). Start with what it shows in one or two "
+                              "sentences, then the numbers that matter: totals, the largest and smallest groups, the trend. Add only what "
+                              "I would want to know. If rows are missing from the result and that changes the answer, say so.");
+    if (kind == u"unusual")
+        return QStringLiteral("Look for unusual values in the query result in my query tab (read it with read_result): values far from the rest, "
+                              "NULL or blank where a value is expected, duplicates, missing days, the same value written in different ways, values "
+                              "that do not fit their column. For each one say which rows, why it looks wrong and how to check or fix it. Do not "
+                              "list what is normal. If nothing is unusual, say so.");
+    return QStringLiteral("Draw the query result in my query tab as the chart that shows the most: read it with read_result, pick the chart type and "
+                          "columns, call show_chart, then tell me in one or two sentences what the chart shows. If this result does not "
+                          "suit a chart, say why and propose a query that would.");
+}
+
 QString AiResultTools::read(const AiResult &result, const AiDbTools::Context::QueryPolicy &policy, const QJsonObject &input, bool *isError)
 {
     *isError = result.id == 0;

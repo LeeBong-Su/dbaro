@@ -1022,6 +1022,45 @@ QString MainWindow::showAiChart(quint64 id, const ResultChart::Spec &spec)
     return {};
 }
 
+QString MainWindow::aiEditorText(bool all) const
+{
+    constexpr int kMaxChars = 40000;
+    const ConnectionProfile *p = profile();
+    QueryTab *tab = currentQueryTab();
+    QString text = QStringLiteral("DBaro window: connection \"%1\" (%2%3)").arg(p ? p->name : QString(), p ? Db::typeName(p->type) : QString(),
+                                                                                p && p->environment == Environment::Production ? QStringLiteral(", PRODUCTION") : QString());
+    if (!m_activeDatabase.isEmpty())
+        text += QStringLiteral(", database %1").arg(m_activeDatabase);
+    if (!tab)
+        return text + QStringLiteral(".\nThe tab in front is \"%1\", not a query tab.").arg(m_tabs->tabText(m_tabs->currentIndex()));
+    text += QStringLiteral(", query tab \"%1\"").arg(m_tabs->tabText(m_tabs->indexOf(tab)));
+    if (const QString schema = tab->currentSchema().isEmpty() ? tab->preferredSchema() : tab->currentSchema(); !schema.isEmpty())
+        text += QStringLiteral(", current schema %1").arg(schema);
+    text += QStringLiteral(".\n");
+    const QTextCursor cursor = tab->editor()->textCursor();
+    QString sql = tab->editor()->toPlainText();
+    const int lines = tab->editor()->blockCount();
+    QString selected = cursor.selectedText();
+    selected.replace(QChar::ParagraphSeparator, u'\n');
+    if (sql.trimmed().isEmpty()) {
+        text += QStringLiteral("The editor is empty.\n");
+    } else {
+        if (!all && !selected.trimmed().isEmpty()) {
+            text += QStringLiteral("The user selected this part of the editor (%1 line(s) in all; pass all to read everything):\n").arg(lines);
+            sql = selected;
+        } else {
+            text += QStringLiteral("The editor (%1 line(s), the cursor is on line %2):\n").arg(lines).arg(cursor.blockNumber() + 1);
+        }
+        text += QStringLiteral("```sql\n%1\n```\n").arg(sql.size() > kMaxChars ? sql.left(kMaxChars) + QStringLiteral("\n... (cut off: %1 more characters)").arg(sql.size() - kMaxChars)
+                                                                             : sql);
+    }
+    if (const QString error = tab->lastError(); !error.isEmpty())
+        text += QStringLiteral("The last statement that failed in this tab:\n%1\n").arg(error);
+    if (tab->resultPanel()->resultId() != 0)
+        text += QStringLiteral("The tab shows a query result: read_result reads it.\n");
+    return text;
+}
+
 void MainWindow::askAi(const QString &question, const QString &title)
 {
     m_aiDock->show();

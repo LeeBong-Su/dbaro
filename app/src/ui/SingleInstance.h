@@ -15,6 +15,9 @@ class SingleInstance : public QObject
 public:
     explicit SingleInstance(const QString &key, QObject *parent = nullptr);
 
+    // 사용자마다 다른 로컬 소켓 이름 (같은 PC의 다른 사용자와 섞이지 않게)
+    static QString nameFor(const QString &key);
+
     // 이미 실행 중인 DBaro가 있으면 arguments를 넘기고 true
     bool forwardToRunning(const QStringList &arguments);
     // 요청을 받기 시작한다

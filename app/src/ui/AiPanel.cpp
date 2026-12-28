@@ -485,8 +485,7 @@ AiPanel::Situation AiPanel::situation() const
     const AiSettings settings = AiSettings::load();
     const ConnectionProfile profile = m_context.profile ? m_context.profile() : ConnectionProfile();
     Situation now;
-    if (Language::current() == u"ko")
-        now.language = QStringLiteral("Korean");
+    now.language = Language::englishName(Language::current());
     now.schema = m_context.currentSchema ? m_context.currentSchema() : QString();
     if (Db::canSwitchDatabase(profile.type)) {
         now.database = m_context.metadataId ? Db::databaseOf(m_context.metadataId()) : QString();
@@ -680,29 +679,13 @@ void AiPanel::askAboutResult(const QString &kind, quint64 resultId)
         return;
     }
     const AiResult result = m_hooks.result ? m_hooks.result(resultId) : AiResult();
-    const auto title = [&result](const QString &label) { return label + QStringLiteral(": ") + shortSql(result.sql); };
-    if (kind == u"summarize") {
-        askWithResult(QStringLiteral("Summarize the query result in my query tab (read it with read_result). Start with what it shows in one or two "
-                                     "sentences, then the numbers that matter: totals, the largest and smallest groups, the trend. Add only what "
-                                     "I would want to know. If rows are missing from the result and that changes the answer, say so."),
-                      title(tr("Summarize the result")), resultId);
-    } else if (kind == u"unusual") {
-        askWithResult(QStringLiteral("Look for unusual values in the query result in my query tab (read it with read_result): values far from the rest, "
-                                     "NULL or blank where a value is expected, duplicates, missing days, the same value written in different ways, values "
-                                     "that do not fit their column. For each one say which rows, why it looks wrong and how to check or fix it. Do not "
-                                     "list what is normal. If nothing is unusual, say so."),
-                      title(tr("Find unusual values")), resultId);
-    } else {
-        askWithResult(QStringLiteral("Draw the query result in my query tab as the chart that shows the most: read it with read_result, pick the chart type and "
-                                     "columns, call show_chart, then tell me in one or two sentences what the chart shows. If this result does not "
-                                     "suit a chart, say why and propose a query that would."),
-                      title(tr("Suggest a chart")), resultId);
-    }
+    const QString label = kind == u"summarize" ? tr("Summarize the result") : kind == u"unusual" ? tr("Find unusual values") : tr("Suggest a chart");
+    askWithResult(AiResultTools::question(kind), label + QStringLiteral(": ") + shortSql(result.sql), resultId);
 }
 
 void AiPanel::askWithResult(const QString &question, const QString &title, quint64 resultId)
 {
-    if (m_agent->isRunning()) {
+    if (!askClaudeCode() && m_agent->isRunning()) {
         showChats(false);
         m_status->setText(tr("The AI is still answering. Ask again when it is done."));
         return;
@@ -714,9 +697,11 @@ void AiPanel::askWithResult(const QString &question, const QString &title, quint
 
 void AiPanel::readResult(const QJsonObject &input, AiAgent::ToolDone done)
 {
-    AiResult result = m_hooks.result ? m_hooks.result(m_askedResult) : AiResult();
-    if (result.id == 0 && m_askedResult != 0)
-        return done(QStringLiteral("The result the user asked about is gone: its tab was closed or another query was run there. Ask the user to run it again."), true);
+    // 다른 행을 더 볼 때는 전에 읽은 결과를 (그 사이에 탭을 바꿨어도)
+    const quint64 wanted = m_askedResult != 0 ? m_askedResult : input.contains(QStringLiteral("from_row")) ? m_readResult : 0;
+    const AiResult result = m_hooks.result ? m_hooks.result(wanted) : AiResult();
+    if (result.id == 0 && wanted != 0)
+        return done(QStringLiteral("That result is gone: its tab was closed or another query was run there. Ask the user to run it again."), true);
     if (result.id != 0 && !m_sharedResults.contains(result.id)) {
         // 사용자가 고르지 않은 결과를 AI가 스스로 읽으려 한다: 조회할 때처럼 묻는다
         const ConnectionProfile profile = m_context.profile ? m_context.profile() : ConnectionProfile();

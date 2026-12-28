@@ -31,6 +31,8 @@ constexpr int kMaxRows = 100000; // 통계를 내는 행 수
 constexpr int kSampleRows = 30;  // 처음 읽을 때 함께 보내는 행
 
 QJsonArray definitions();
+// 결과 창의 Ask AI와 MCP 프롬프트가 보내는 질문: summarize, unusual, chart
+QString question(const QString &kind);
 // 모델이 읽을 글. result.id가 0이면 오류
 QString read(const AiResult &result, const AiDbTools::Context::QueryPolicy &policy, const QJsonObject &input, bool *isError);
 // 도구 입력을 차트 설정으로. 그릴 수 없으면 problem에 모델이 고칠 수 있는 까닭

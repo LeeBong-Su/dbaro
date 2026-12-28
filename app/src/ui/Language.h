@@ -23,4 +23,7 @@ void save(const QString &code);
 bool install(const QString &code);
 QString current();               // 이번 실행에 쓰는 언어 (install로 건 언어)
 
+// AI에게 알릴 이름 (ko → Korean). 영어면 빈 값: 정해 둔 질문이 영어라 알릴 것이 없다
+QString englishName(const QString &code);
+
 } // namespace Language

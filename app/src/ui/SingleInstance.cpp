@@ -10,12 +10,15 @@
 #include <QLocalSocket>
 
 SingleInstance::SingleInstance(const QString &key, QObject *parent)
-    : QObject(parent)
+    : QObject(parent), m_name(nameFor(key))
 {
-    // 사용자마다 다른 이름 (같은 PC의 다른 사용자와 섞이지 않게)
+}
+
+QString SingleInstance::nameFor(const QString &key)
+{
     const QByteArray user = qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")).toUtf8()
                             + QDir::homePath().toUtf8();
-    m_name = key + u'-' + QString::fromLatin1(QCryptographicHash::hash(user, QCryptographicHash::Sha1).toHex().left(16));
+    return key + u'-' + QString::fromLatin1(QCryptographicHash::hash(user, QCryptographicHash::Sha1).toHex().left(16));
 }
 
 bool SingleInstance::forwardToRunning(const QStringList &arguments)

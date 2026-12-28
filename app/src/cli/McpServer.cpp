@@ -6,7 +6,11 @@
 #include "core/ConnectionStore.h"
 #include "core/SecretStore.h"
 #include "ipc/EngineClient.h"
+#include "ui/AiBridge.h"
 #include "ui/AiDbTools.h"
+#include "ui/AiPanel.h"
+#include "ui/AiResultTools.h"
+#include "ui/Language.h"
 #include "ui/MetadataService.h"
 #include "ui/QuerySession.h"
 
@@ -50,6 +54,56 @@ QJsonObject stringProperty(const QString &description)
     return QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}, {QStringLiteral("description"), description}};
 }
 
+constexpr int kReadTimeoutMs = 60 * 1000;
+constexpr int kAskTimeoutMs = 10 * 60 * 1000; // 사용자가 DBaro 창에서 답할 때까지
+
+bool isWindowTool(const QString &name)
+{
+    return name == u"read_editor" || name == u"read_result" || name == u"show_chart" || name == u"save_note";
+}
+
+QString dbaroNotRunning()
+{
+    return QStringLiteral("DBaro is not running (or is an older version). Ask the user to open DBaro, then try again.");
+}
+
+// 정해 둔 질문. DBaro의 AI 도우미 단추와 같은 일이고, SQL과 결과는 도구로 읽는다
+struct Prompt
+{
+    QString name;
+    QString title;
+    QString description;
+    QString text;
+};
+
+const QList<Prompt> &prompts()
+{
+    static const QList<Prompt> list{
+        {QStringLiteral("explain_sql"), QStringLiteral("Explain SQL"), QStringLiteral("Explain the SQL in my DBaro editor"),
+         QStringLiteral("Read the SQL in my DBaro editor with read_editor and explain what it does, step by step, in plain words.")},
+        {QStringLiteral("tune_sql"), QStringLiteral("Tune SQL"), QStringLiteral("Find out how to make the SQL in my DBaro editor faster"),
+         QStringLiteral("Read the SQL in my DBaro editor with read_editor and review it for performance: look at its estimated plan and the "
+                        "indexes and statistics of the tables, then suggest concrete changes (rewrite or index) and why. Open the rewritten "
+                        "SQL with open_in_dbaro.")},
+        {QStringLiteral("fix_error"), QStringLiteral("Fix Error"), QStringLiteral("Find out why the last statement in DBaro failed and fix it"),
+         QStringLiteral("The last statement I ran in DBaro failed. Read it and the error with read_editor, find the cause (check the tables and "
+                        "columns it uses) and open a fixed version with open_in_dbaro.")},
+        {QStringLiteral("summarize_result"), QStringLiteral("Summarize Result"), QStringLiteral("Summarize the query result I have open in DBaro"),
+         AiResultTools::question(QStringLiteral("summarize"))},
+        {QStringLiteral("unusual_values"), QStringLiteral("Find Unusual Values"), QStringLiteral("Look for unusual values in the query result I have open in DBaro"),
+         AiResultTools::question(QStringLiteral("unusual"))},
+        {QStringLiteral("suggest_chart"), QStringLiteral("Suggest a Chart"), QStringLiteral("Draw the query result I have open in DBaro as a fitting chart"),
+         AiResultTools::question(QStringLiteral("chart"))},
+        {QStringLiteral("why_slow"), QStringLiteral("Why Is It Slow?"), QStringLiteral("Find out what is loading the database right now"),
+         QStringLiteral("The database feels slow. Find out why: look at the sessions and lock waits now, then at the heaviest statements and the "
+                        "plans they use. Tell me the main cause first, how sure you are, and what to do about it.")},
+        {QStringLiteral("health_check"), QStringLiteral("Health Check"), QStringLiteral("Check the database and list what to fix first"),
+         QStringLiteral("Run health_check on the schema I work in. List what to fix first and why, leave out what does not matter, and open the fix "
+                        "SQL I should review with open_in_dbaro.")},
+    };
+    return list;
+}
+
 QString environmentNote(const ConnectionProfile &profile)
 {
     return profile.environment == Environment::None ? QString() : Env::name(profile.environment);
@@ -79,7 +133,8 @@ QString McpServer::usage()
               "  Serve DBaro's database tools to Claude Code or Claude Desktop (MCP over standard input/output).\n"
               "  Uses the connections saved in DBaro and their saved passwords.\n\n"
               "  -c, --connection <name>   Offer only this connection (repeat for more). Default: all saved connections\n"
-              "  --allow-production        Allow run_query on connections marked Production\n"
+              "  --allow-production        Run queries on connections marked Production without asking.\n"
+              "                            Default: DBaro asks you before each one (it must be open)\n"
               "  --max-rows <n>            Rows run_query returns at most (default 100, up to 1000)\n"
               "  --no-rows                 run_query returns column names and row counts only, no values\n"
               "  --connections-file <path> Use this connections file instead of DBaro's\n\n"
@@ -211,6 +266,11 @@ QString McpServer::instructions() const
         "Keep it light on big tables. explain_query shows the estimated plan without running the statement.\n"
         "- [masked 3] in a result is personal data the user keeps from you; equal numbers are equal values. Do not try to get "
         "around it (renaming, cutting or converting the column). If the user needs those values, give them the query with open_in_dbaro.\n"
+        "- The user works in DBaro at the same time. \"This SQL\" or \"this error\" is what read_editor returns, \"this result\" is what "
+        "read_result returns (statistics of every column over all loaded rows, and the first rows); show_chart draws that result in "
+        "DBaro. They read the window the user used last and need DBaro to be open.\n"
+        "- save_note suggests a note about a connection for later conversations; the user decides in DBaro.\n"
+        "- On connections marked Production, DBaro asks the user before each run_query. Say why you need the query before you call it.\n"
         "- To find out why a database is slow or what is wrong with it: list_sessions and lock_waits (now), top_sql (heaviest "
         "statements) and sql_plan (the plan a statement really uses), table_stats, list_parameters, space_usage, list_jobs, and "
         "health_check (what to fix in a schema, with fix SQL). They only read system views.\n"
@@ -303,6 +363,57 @@ QJsonArray McpServer::toolDefinitions() const
                                  {QStringLiteral("inputSchema"), input},
                                  {QStringLiteral("annotations"), readOnly}});
     }
+    // 실행 중인 DBaro의 창에서 읽는 도구. connection은 골라도 되고 안 골라도 된다 (마지막에 쓴 창)
+    const QJsonObject showsInDbaro{{QStringLiteral("readOnlyHint"), false}, {QStringLiteral("destructiveHint"), false},
+                                   {QStringLiteral("openWorldHint"), false}};
+    const QJsonObject windowOf = stringProperty(QStringLiteral("Connection whose DBaro window to use. Omit for the window the user used last."));
+    tools.append(QJsonObject{
+        {QStringLiteral("name"), QStringLiteral("read_editor")},
+        {QStringLiteral("description"),
+         QStringLiteral("Read what the user has in front of them in DBaro: the connection and current schema, the SQL in the query tab (the "
+                        "selected part if they selected some) and the last statement that failed there with its error. Call this when the user "
+                        "talks about \"this SQL\", \"my query\" or \"this error\" without pasting it.")},
+        {QStringLiteral("inputSchema"),
+         QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                     {QStringLiteral("properties"),
+                      QJsonObject{{QStringLiteral("connection"), windowOf},
+                                  {QStringLiteral("all"), QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+                                                                      {QStringLiteral("description"),
+                                                                       QStringLiteral("Return the whole editor even when a part is selected")}}}}}}},
+        {QStringLiteral("annotations"), readOnly},
+    });
+    for (const QJsonValue &value : AiResultTools::definitions()) {
+        const QJsonObject definition = value.toObject();
+        QJsonObject input = definition.value(QStringLiteral("input_schema")).toObject();
+        const bool reads = definition.value(QStringLiteral("name")) == QStringLiteral("read_result");
+        if (reads) {
+            QJsonObject properties = input.value(QStringLiteral("properties")).toObject();
+            properties.insert(QStringLiteral("connection"), windowOf);
+            input.insert(QStringLiteral("properties"), properties);
+        }
+        tools.append(QJsonObject{{QStringLiteral("name"), definition.value(QStringLiteral("name"))},
+                                 {QStringLiteral("description"), definition.value(QStringLiteral("description"))},
+                                 {QStringLiteral("inputSchema"), input},
+                                 {QStringLiteral("annotations"), reads ? readOnly : showsInDbaro}});
+    }
+    {
+        const QJsonObject definition = AiPanel::noteTool();
+        QJsonObject input = definition.value(QStringLiteral("input_schema")).toObject();
+        QJsonObject properties = input.value(QStringLiteral("properties")).toObject();
+        properties.insert(QStringLiteral("connection"), connection);
+        input.insert(QStringLiteral("properties"), properties);
+        if (!single) {
+            QJsonArray required = input.value(QStringLiteral("required")).toArray();
+            required.prepend(QStringLiteral("connection"));
+            input.insert(QStringLiteral("required"), required);
+        }
+        tools.append(QJsonObject{
+            {QStringLiteral("name"), definition.value(QStringLiteral("name"))},
+            {QStringLiteral("description"), definition.value(QStringLiteral("description"))},
+            {QStringLiteral("inputSchema"), input},
+            {QStringLiteral("annotations"), showsInDbaro},
+        });
+    }
     QJsonObject openProperties{
         {QStringLiteral("sql"), stringProperty(QStringLiteral("The SQL script"))},
         {QStringLiteral("title"), stringProperty(QStringLiteral("A short title for the query tab"))},
@@ -322,9 +433,7 @@ QJsonArray McpServer::toolDefinitions() const
         {QStringLiteral("inputSchema"),
          QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}, {QStringLiteral("properties"), openProperties},
                      {QStringLiteral("required"), openRequired}}},
-        {QStringLiteral("annotations"),
-         QJsonObject{{QStringLiteral("readOnlyHint"), false}, {QStringLiteral("destructiveHint"), false},
-                     {QStringLiteral("openWorldHint"), false}}},
+        {QStringLiteral("annotations"), showsInDbaro},
     });
     return tools;
 }
@@ -360,6 +469,10 @@ void McpServer::handleLine(const QByteArray &line)
                     return;
                 }
             }
+            if (!m_busy || m_running != cancelled)
+                return; // 이미 끝난 호출
+            if (m_bridgeCall)
+                m_bridgeCall->cancel(); // DBaro가 묻던 창도 닫힌다
             for (AiDbTools *tools : std::as_const(m_tools)) {
                 if (tools->session())
                     tools->session()->interrupt();
@@ -372,7 +485,8 @@ void McpServer::handleLine(const QByteArray &line)
         const QString requested = params.value(QStringLiteral("protocolVersion")).toString();
         reply(id, QJsonObject{
                       {QStringLiteral("protocolVersion"), kProtocolVersions.contains(requested) ? requested : kProtocolVersions.first()},
-                      {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("tools"), QJsonObject{{QStringLiteral("listChanged"), false}}}}},
+                      {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("tools"), QJsonObject{{QStringLiteral("listChanged"), false}}},
+                                                                   {QStringLiteral("prompts"), QJsonObject{{QStringLiteral("listChanged"), false}}}}},
                       {QStringLiteral("serverInfo"), QJsonObject{{QStringLiteral("name"), QStringLiteral("dbaro")},
                                                                  {QStringLiteral("title"), QStringLiteral("DBaro")},
                                                                  {QStringLiteral("version"), QCoreApplication::applicationVersion()}}},
@@ -382,6 +496,10 @@ void McpServer::handleLine(const QByteArray &line)
         reply(id, QJsonObject());
     } else if (method == u"tools/list") {
         reply(id, QJsonObject{{QStringLiteral("tools"), toolDefinitions()}});
+    } else if (method == u"prompts/list") {
+        reply(id, QJsonObject{{QStringLiteral("prompts"), promptDefinitions()}});
+    } else if (method == u"prompts/get") {
+        getPrompt(id, params);
     } else if (method == u"tools/call") {
         const QString name = params.value(QStringLiteral("name")).toString();
         bool known = false;
@@ -396,6 +514,40 @@ void McpServer::handleLine(const QByteArray &line)
     } else {
         replyError(id, -32601, QStringLiteral("Method not found: %1").arg(method));
     }
+}
+
+QJsonArray McpServer::promptDefinitions()
+{
+    const QJsonArray arguments{QJsonObject{{QStringLiteral("name"), QStringLiteral("connection")},
+                                           {QStringLiteral("description"), QStringLiteral("Connection name (default: the DBaro window used last)")},
+                                           {QStringLiteral("required"), false}}};
+    QJsonArray list;
+    for (const Prompt &prompt : prompts()) {
+        list.append(QJsonObject{{QStringLiteral("name"), prompt.name},
+                                {QStringLiteral("title"), prompt.title},
+                                {QStringLiteral("description"), prompt.description},
+                                {QStringLiteral("arguments"), arguments}});
+    }
+    return list;
+}
+
+void McpServer::getPrompt(const QJsonValue &id, const QJsonObject &params)
+{
+    const QString name = params.value(QStringLiteral("name")).toString();
+    const auto found = std::find_if(prompts().cbegin(), prompts().cend(), [&](const Prompt &prompt) { return prompt.name == name; });
+    if (found == prompts().cend())
+        return replyError(id, -32602, QStringLiteral("Unknown prompt: %1").arg(name));
+    QString text = found->text;
+    const QString connection = params.value(QStringLiteral("arguments")).toObject().value(QStringLiteral("connection")).toString().simplified();
+    text += connection.isEmpty() ? QStringLiteral(" If you are not told which connection, use the one read_editor names.")
+                                 : QStringLiteral(" Use the DBaro connection \"%1\".").arg(connection);
+    if (const QString language = Language::englishName(Language::saved()); !language.isEmpty())
+        text += QStringLiteral(" Answer in %1.").arg(language); // 질문은 영어지만 사용자는 DBaro를 이 언어로 쓴다
+    reply(id, QJsonObject{{QStringLiteral("description"), found->description},
+                          {QStringLiteral("messages"),
+                           QJsonArray{QJsonObject{{QStringLiteral("role"), QStringLiteral("user")},
+                                                  {QStringLiteral("content"), QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                                                                          {QStringLiteral("text"), text}}}}}}});
 }
 
 void McpServer::reply(const QJsonValue &id, const QJsonObject &result)
@@ -418,6 +570,7 @@ void McpServer::startNext()
         return;
     m_busy = true;
     const Call call = m_queue.takeFirst();
+    m_running = call.id;
     QPointer<McpServer> self(this);
     auto answered = std::make_shared<bool>(false);
     runTool(call, [self, call, answered](const QString &text, bool isError) {
@@ -444,12 +597,16 @@ void McpServer::runTool(const Call &call, Done done)
     QString error;
     const ConnectionProfile *profile = nullptr;
     if (key.isEmpty()) {
+        if (isWindowTool(call.name) && call.name != u"save_note")
+            return runWindowTool(call, nullptr, done);
         if (m_profiles.size() != 1)
             return done(tr("Which connection? Pass `connection` (see list_connections)."), true);
         profile = &m_profiles.first();
     } else if (!(profile = findProfile(key, &error))) {
         return done(error, true);
     }
+    if (isWindowTool(call.name))
+        return runWindowTool(call, profile, done);
 
     // PostgreSQL: 같은 서버의 다른 DB. 접속 설정의 DB와 같으면 기본으로 본다
     QString database = call.arguments.value(QStringLiteral("database")).toString().trimmed();
@@ -477,12 +634,6 @@ void McpServer::runTool(const Call &call, Done done)
     QString password;
     if (!passwordFor(*profile, &password, &error))
         return done(error, true);
-    if (call.name == u"run_query" && profile->environment == Environment::Production && !m_options.allowProduction)
-        return done(tr("\"%1\" is a production connection: run_query is turned off for it. Use describe_table, get_ddl or "
-                       "explain_query, or give the user the query with open_in_dbaro. (The user can allow it by adding "
-                       "--allow-production to the dbaro-cli mcp command.)")
-                        .arg(profile->name),
-                    true);
 
     // 실행할 수 없는 SQL은 접속하기 전에 돌려보낸다
     QString sql = call.arguments.value(QStringLiteral("sql")).toString().trimmed();
@@ -497,11 +648,86 @@ void McpServer::runTool(const Call &call, Done done)
             return done(problem, true);
     }
 
+    if (call.name == u"run_query" && profile->environment == Environment::Production && !m_options.allowProduction) {
+        const ConnectionProfile chosen = *profile;
+        QPointer<McpServer> self(this);
+        approveQuery(chosen, database, sql, [self, call, chosen, database, done](const QString &problem) {
+            if (!self)
+                return;
+            if (!problem.isEmpty())
+                return done(problem, true);
+            self->runDatabaseTool(call, chosen, database, done);
+        });
+        return;
+    }
+    runDatabaseTool(call, *profile, database, done);
+}
+
+void McpServer::approveQuery(const ConnectionProfile &profile, const QString &database, const QString &sql,
+                             std::function<void(const QString &problem)> done)
+{
+    const QJsonObject request{{QStringLiteral("op"), QStringLiteral("approve_query")},
+                              {QStringLiteral("connections"), QJsonArray{profile.id}},
+                              {QStringLiteral("database"), database},
+                              {QStringLiteral("sql"), sql}};
+    askDbaro(request, kAskTimeoutMs, [name = profile.name, done](bool reached, const QJsonObject &reply) {
+        if (!reached)
+            return done(tr("\"%1\" is a production connection: DBaro asks the user before each query on it, and DBaro is not running (or is an "
+                           "older version). Ask the user to open DBaro, use describe_table, get_ddl or explain_query, or give the user the "
+                           "query with open_in_dbaro. (Adding --allow-production to the dbaro-cli mcp command turns the question off.)")
+                            .arg(name));
+        done(reply.value(QStringLiteral("approved")).toBool() ? QString() : reply.value(QStringLiteral("text")).toString(QStringLiteral("DBaro gave no answer.")));
+    });
+}
+
+void McpServer::askDbaro(QJsonObject request, int timeoutMs, std::function<void(bool reached, const QJsonObject &reply)> done)
+{
+    if (!request.contains(QStringLiteral("connections"))) {
+        QJsonArray ids;
+        for (const ConnectionProfile &profile : std::as_const(m_profiles))
+            ids.append(profile.id);
+        request.insert(QStringLiteral("connections"), ids);
+    }
+    m_bridgeCall = new AiBridge::Call(request, timeoutMs, this, std::move(done));
+}
+
+void McpServer::runWindowTool(const Call &call, const ConnectionProfile *profile, Done done)
+{
+    QJsonObject input = call.arguments;
+    input.remove(QStringLiteral("connection"));
+    QJsonObject request{{QStringLiteral("op"), call.name}, {QStringLiteral("input"), input}};
+    if (profile)
+        request.insert(QStringLiteral("connections"), QJsonArray{profile->id});
+    bool asks = call.name == u"save_note";
+    if (call.name == u"show_chart") {
+        if (m_readResult == 0)
+            return done(QStringLiteral("Read the result with read_result first."), true);
+        request.insert(QStringLiteral("result"), m_readResult);
+    } else if (call.name == u"read_result") {
+        // 다른 행을 더 볼 때는 전에 읽은 결과를 (그 사이에 사용자가 탭을 바꿨어도)
+        if (input.contains(QStringLiteral("from_row")) && m_readResult != 0)
+            request.insert(QStringLiteral("result"), m_readResult);
+        request.insert(QStringLiteral("maxRows"), m_options.maxRows);
+        request.insert(QStringLiteral("sendRows"), m_options.sendRows);
+        request.insert(QStringLiteral("allowProduction"), m_options.allowProduction);
+        asks = !m_options.allowProduction; // 운영 연결의 결과면 묻는다
+    }
+    askDbaro(request, asks ? kAskTimeoutMs : kReadTimeoutMs, [this, name = call.name, done](bool reached, const QJsonObject &reply) {
+        if (!reached)
+            return done(dbaroNotRunning(), true);
+        const bool isError = reply.value(QStringLiteral("isError")).toBool(true);
+        if (name == u"read_result" && !isError)
+            m_readResult = reply.value(QStringLiteral("result")).toDouble();
+        done(reply.value(QStringLiteral("text")).toString(QStringLiteral("DBaro gave no answer.")), isError);
+    });
+}
+
+void McpServer::runDatabaseTool(const Call &call, const ConnectionProfile &chosen, const QString &database, Done done)
+{
     m_callSchema = call.arguments.value(QStringLiteral("schema")).toString().trimmed();
     QJsonObject input = call.arguments;
     input.remove(QStringLiteral("connection"));
     input.remove(QStringLiteral("database"));
-    const ConnectionProfile chosen = *profile;
     QPointer<McpServer> self(this);
     withDefaultSchema(Db::metadataId(chosen.id, database), [self, chosen, database, name = call.name, input, done] {
         if (!self)
@@ -571,7 +797,7 @@ AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile, const QString &
         policy.sensitiveColumns = settings.sensitiveColumns;
         return policy;
     };
-    // 운영 연결은 runTool에서 막았다. 그 밖의 확인은 Claude Code가 도구를 쓸 때마다 사용자에게 묻는다
+    // 운영 연결은 runTool에서 DBaro로 물었다. 그 밖의 확인은 Claude Code가 도구를 쓸 때마다 사용자에게 묻는다
     context.approve = [](const QString &, QString *) { return true; };
     auto *tools = new AiDbTools(context);
     m_tools.insert(key, tools);
@@ -614,7 +840,7 @@ void McpServer::listConnections(Done done)
         if (const QString environment = environmentNote(profile); !environment.isEmpty())
             notes << environment;
         if (profile.environment == Environment::Production && !m_options.allowProduction)
-            notes << QStringLiteral("run_query off");
+            notes << QStringLiteral("DBaro asks the user before each run_query");
         if (profile.readOnly)
             notes << QStringLiteral("read-only connection");
         if (Db::canSwitchDatabase(profile.type))

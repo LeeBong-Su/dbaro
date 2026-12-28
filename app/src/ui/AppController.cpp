@@ -22,6 +22,8 @@
 #include <QMessageBox>
 #include <QSettings>
 
+#include <algorithm>
+
 namespace {
 const auto kRecentKey = QStringLiteral("connections/recent");
 const auto kReopenKey = QStringLiteral("startup/reopenWindows");
@@ -41,6 +43,17 @@ AppController::AppController(QObject *parent)
         return true;
     });
     loadConnections();
+    // 어느 창을 마지막에 썼는지 (창 위의 대화상자도 그 창을 쓰는 것이다)
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+        while (now) {
+            if (auto *window = qobject_cast<MainWindow *>(now->window())) {
+                m_used.removeAll(window->connectionId());
+                m_used.prepend(window->connectionId());
+                return;
+            }
+            now = now->window()->parentWidget();
+        }
+    });
 }
 
 AppController::~AppController()
@@ -167,10 +180,23 @@ QList<MainWindow *> AppController::windows() const
     return list;
 }
 
+QList<MainWindow *> AppController::windowsByUse() const
+{
+    QList<MainWindow *> list = windows();
+    const auto rank = [this](const MainWindow *window) {
+        const qsizetype index = m_used.indexOf(window->connectionId());
+        return index < 0 ? m_used.size() : index;
+    };
+    std::stable_sort(list.begin(), list.end(), [&rank](const MainWindow *a, const MainWindow *b) { return rank(a) < rank(b); });
+    return list;
+}
+
 MainWindow *AppController::openConnection(const QString &connectionId)
 {
     if (!profile(connectionId))
         return nullptr;
+    m_used.removeAll(connectionId);
+    m_used.prepend(connectionId);
     if (MainWindow *existing = windowFor(connectionId)) {
         touchRecent(connectionId);
         show(existing);

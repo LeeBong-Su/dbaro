@@ -16,6 +16,7 @@ class EngineClient;
 class MetadataService;
 class QuerySession;
 class ResultMasker;
+class QMessageBox;
 class QWidget;
 
 // AI 도우미가 쓰는 DB 도구. 모두 DBaro가 이 PC에서 실행하고 결과 글만 모델에 돌려준다.
@@ -64,6 +65,8 @@ public:
     void run(const QString &name, const QJsonObject &input, AiAgent::ToolDone done);
     void disconnectSession();
     QuerySession *session() const { return m_session; }
+    // 묻는 창: 문장은 글자 그대로 보이고(꾸밈으로 읽지 않는다), 길면 모두를 자세히 보기에. 기본은 거절
+    static QMessageBox *approvalBox(QWidget *parent, const QString &question, const QString &detail, const QString &accept);
     // 사용자에게 물어야 하면(context의 approve, 없으면 운영 DB이거나 조회마다 묻는 설정) 묻는다. 거절이면 false와 모델에 돌려줄 까닭
     bool approved(const QString &question, const QString &sql, const QString &accept, QString *reason) const;
     Context::QueryPolicy queryPolicy() const; // 지금 설정 (context의 policy, 없으면 AI 도우미 설정)

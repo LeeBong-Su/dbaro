@@ -63,4 +63,9 @@ QString current()
     return g_current;
 }
 
+QString englishName(const QString &code)
+{
+    return code == QStringLiteral("ko") ? QStringLiteral("Korean") : QString();
+}
+
 } // namespace Language

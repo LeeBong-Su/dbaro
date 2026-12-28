@@ -7,6 +7,7 @@
 #include "ai/AiUsage.h"
 #include "ai/ClaudeClient.h"
 #include "cli/McpServer.h"
+#include "ui/AiBridge.h"
 #include "ipc/EngineClient.h"
 #include "ui/AiChatList.h"
 #include "ui/AiDbTools.h"
@@ -348,6 +349,7 @@ private slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
         AiUsageStore::setDefaultPath(m_settingsDir.filePath("ai-usage.json"));
+        AiBridge::setServerName(QStringLiteral("dbaro-ai-test-%1").arg(QCoreApplication::applicationPid())); // 떠 있는 DBaro에 붙지 않는다
     }
 
     void runsToolsAndSendsResultsTogether()
@@ -1144,13 +1146,13 @@ private slots:
         QCOMPARE(names, (QStringList{"list_connections", "list_notes", "list_databases", "list_schemas", "list_tables", "describe_table", "get_ddl",
                                      "search_source", "run_query", "explain_query", "health_check", "list_sessions", "lock_waits",
                                      "top_sql", "sql_plan", "table_stats", "list_parameters", "space_usage", "list_jobs",
-                                     "open_in_dbaro"}));
+                                     "read_editor", "read_result", "show_chart", "save_note", "open_in_dbaro"}));
         const QJsonObject runQuery = tools.at(8).toObject();
         const QJsonObject input = runQuery.value("inputSchema").toObject();
         QVERIFY(input.value("properties").toObject().contains("connection"));
         QVERIFY(input.value("properties").toObject().contains("schema"));
         QVERIFY(input.value("properties").toObject().contains("database"));
-        QVERIFY(tools.at(19).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
+        QVERIFY(tools.at(23).toObject().value("inputSchema").toObject().value("properties").toObject().contains("database"));
         // 진단 도구도 연결을 받고, 설명의 propose_sql은 open_in_dbaro로
         const QJsonObject healthCheck = tools.at(10).toObject();
         QVERIFY(healthCheck.value("inputSchema").toObject().value("properties").toObject().contains("connection"));
@@ -1165,6 +1167,23 @@ private slots:
         QCOMPARE(mcp.request(QStringLiteral("tools/call"), QJsonObject{{"name", "drop_everything"}, {"arguments", QJsonObject()}})
                      .value("error").toObject().value("code").toInt(),
                  -32602);
+
+        // 프롬프트 (Claude Code의 /mcp__dbaro__tune_sql)
+        QVERIFY(init.value("result").toObject().value("capabilities").toObject().contains("prompts"));
+        const QJsonArray prompts = mcp.request(QStringLiteral("prompts/list")).value("result").toObject().value("prompts").toArray();
+        QCOMPARE(prompts.size(), 8);
+        QCOMPARE(prompts.at(1).toObject().value("name").toString(), QStringLiteral("tune_sql"));
+        const auto prompt = [&mcp](const QString &name, const QJsonObject &arguments) {
+            return mcp.request(QStringLiteral("prompts/get"), QJsonObject{{"name", name}, {"arguments", arguments}}).value("result").toObject()
+                .value("messages").toArray().first().toObject().value("content").toObject().value("text").toString();
+        };
+        QVERIFY(prompt(QStringLiteral("tune_sql"), {}).contains("read_editor"));
+        QVERIFY(!prompt(QStringLiteral("tune_sql"), {}).contains("Korean"));
+        Language::save(QStringLiteral("ko"));
+        const QString korean = prompt(QStringLiteral("summarize_result"), QJsonObject{{"connection", "Dev DB"}});
+        Language::save(QStringLiteral("en"));
+        QVERIFY2(korean.contains("read_result") && korean.contains("\"Dev DB\"") && korean.endsWith("Answer in Korean."), qPrintable(korean));
+        QCOMPARE(mcp.request(QStringLiteral("prompts/get"), QJsonObject{{"name", "nope"}}).value("error").toObject().value("code").toInt(), -32602);
     }
 
     void mcpTools()
@@ -1175,7 +1194,7 @@ private slots:
         QString text = mcp.tool(QStringLiteral("list_connections"), {});
         QVERIFY2(text.contains("Dev DB: PostgreSQL, database app"), qPrintable(text));
         QVERIFY2(text.contains("list_databases"), qPrintable(text));
-        QVERIFY2(text.contains("Prod DB: Oracle") && text.contains("run_query off"), qPrintable(text));
+        QVERIFY2(text.contains("Prod DB: Oracle") && text.contains("asks the user before each run_query"), qPrintable(text));
         QVERIFY(!text.contains("localhost")); // 주소는 보내지 않는다
         QVERIFY(!text.contains("list_notes")); // 메모가 없으면 말하지 않는다
 

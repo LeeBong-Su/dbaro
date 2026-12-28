@@ -100,6 +100,13 @@ public:
     // 탐색기에서 다시 컴파일 (Oracle·Tibero). 읽기 전용 연결은 하지 않고 운영 연결은 먼저 묻는다
     void compileObject(const QString &metadataId, const QString &schema, const QString &name, const QString &type);
 
+    AiPanel *aiPanel() const { return m_aiPanel; }
+    // AI가 읽고 차트로 그리는 쿼리 탭의 결과 (id 0이면 지금 탭)
+    AiResult aiResult(quint64 id) const;
+    QString showAiChart(quint64 id, const ResultChart::Spec &spec); // 못 하면 까닭
+    // Claude Code가 읽는 지금 탭: 연결·스키마, 에디터의 SQL(고른 글이 있으면 그것, all이면 모두), 마지막 오류
+    QString aiEditorText(bool all) const;
+
 signals:
     void windowClosed();
 
@@ -156,10 +163,7 @@ private:
     void openClaudeCode(const QString &prompt = {}); // prompt: 첫 질문 (AI 도우미의 Ask: Claude Code)
     // AI 도우미를 열어 묻는다 (점검·모니터 탭의 Ask AI). title: 새 대화면 그 제목
     void askAi(const QString &question, const QString &title = {});
-    // AI가 읽고 차트로 그리는 쿼리 탭의 결과 (id 0이면 지금 탭)
     QueryTab *tabWithResult(quint64 id) const;
-    AiResult aiResult(quint64 id) const;
-    QString showAiChart(quint64 id, const ResultChart::Spec &spec); // 못 하면 까닭
     // 에디터 안 AI (Ctrl+K): 지금 탭에서 고른 글을 고쳐 쓰거나 커서 자리에 쓴다. send면 instruction을 바로 보낸다
     void aiEdit(const QString &instruction = {}, bool send = false);
     void closeQueryTab(int index);

@@ -15,6 +15,8 @@
 #include <QRegularExpression>
 #include <QWidget>
 
+#include <memory>
+
 namespace {
 
 constexpr int kMaxResultChars = 40000;
@@ -476,11 +478,24 @@ bool AiDbTools::approved(const QString &question, const QString &sql, const QStr
     const bool production = m_context.profile && m_context.profile().environment == Environment::Production;
     if (!production && (m_context.policy || !AiSettings::load().askBeforeQuery))
         return true;
-    QMessageBox box(QMessageBox::Question, tr("AI Assistant"), question, QMessageBox::Yes | QMessageBox::No, m_context.dialogParent);
-    box.setInformativeText(sql.left(2000));
-    box.button(QMessageBox::Yes)->setText(accept);
-    box.setDefaultButton(QMessageBox::No);
-    return box.exec() == QMessageBox::Yes;
+    const std::unique_ptr<QMessageBox> box(approvalBox(m_context.dialogParent, question, sql, accept));
+    return box->exec() == QMessageBox::Yes;
+}
+
+QMessageBox *AiDbTools::approvalBox(QWidget *parent, const QString &question, const QString &detail, const QString &accept)
+{
+    constexpr int kShown = 2000;
+    auto *box = new QMessageBox(QMessageBox::Question, tr("AI Assistant"), question, QMessageBox::Yes | QMessageBox::No, parent);
+    box->setTextFormat(Qt::PlainText);
+    if (detail.size() > kShown) {
+        box->setInformativeText(detail.left(kShown) + QStringLiteral("\n") + tr("... (%n more character(s): Show Details)", nullptr, int(detail.size()) - kShown));
+        box->setDetailedText(detail);
+    } else {
+        box->setInformativeText(detail);
+    }
+    box->button(QMessageBox::Yes)->setText(accept);
+    box->setDefaultButton(QMessageBox::No);
+    return box;
 }
 
 void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)

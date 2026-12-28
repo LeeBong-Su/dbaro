@@ -75,6 +75,41 @@
     </message>
 </context>
 <context>
+    <name>AiBridge::Host</name>
+    <message>
+        <source>Claude wants to read the result of this query on %1 (PRODUCTION):</source>
+        <translation>Claude가 %1 (운영)에서 실행한 이 쿼리의 결과를 읽으려고 합니다:</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
+    </message>
+    <message>
+        <source>Claude suggests a note for every connection. The AI reads it in later conversations:</source>
+        <translation>Claude가 모든 연결에서 쓸 메모를 제안했습니다. AI가 다음 대화부터 읽습니다:</translation>
+    </message>
+    <message>
+        <source>Claude suggests a note for %1. The AI reads it in later conversations:</source>
+        <translation>Claude가 %1의 메모를 제안했습니다. AI가 다음 대화부터 읽습니다:</translation>
+    </message>
+    <message>
+        <source>Replaces: %1</source>
+        <translation>바꿀 메모: %1</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>저장</translation>
+    </message>
+    <message>
+        <source>Claude wants to run this read-only query on %1 (PRODUCTION):</source>
+        <translation>Claude가 %1 (운영)에서 이 읽기 전용 쿼리를 실행하려고 합니다:</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>실행</translation>
+    </message>
+</context>
+<context>
     <name>AiChatList</name>
     <message>
         <source>Search conversations (all words must match)</source>
@@ -246,6 +281,12 @@
     <message>
         <source>Could not connect to the database.</source>
         <translation>Could not connect to the database.</translation>
+    </message>
+    <message numerus="yes">
+        <source>... (%n more character(s): Show Details)</source>
+        <translation>
+            <numerusform>... (%n자 더 있음: 자세히 보기)</numerusform>
+        </translation>
     </message>
     <message>
         <source>The user declined to run this query.</source>
@@ -1188,16 +1229,16 @@ NULL: NULL.</translation>
         <translation>Claude Code에서 DBaro 사용</translation>
     </message>
     <message>
-        <source>Claude Code and Claude Desktop can use DBaro&apos;s database tools with &lt;b&gt;your own Claude login&lt;/b&gt;, without an API key. DBaro only provides the tools and runs them on this PC: list schemas and tables, describe tables, DDL, read-only queries, estimated plans, and opening SQL in a DBaro query tab (it never runs statements that change data).</source>
-        <translation>Claude Code와 Claude Desktop은 API 키 없이 &lt;b&gt;본인의 Claude 로그인&lt;/b&gt;으로 DBaro의 데이터베이스 도구를 쓸 수 있습니다. DBaro는 도구만 제공하고 이 PC에서 실행합니다: 스키마와 테이블 목록, 테이블 구조, DDL, 읽기 전용 쿼리, 예상 실행 계획, DBaro SQL 탭에서 SQL 열기 (데이터를 바꾸는 문장은 실행하지 않습니다).</translation>
+        <source>Claude Code and Claude Desktop can use DBaro&apos;s database tools with &lt;b&gt;your own Claude login&lt;/b&gt;, without an API key. DBaro only provides the tools and runs them on this PC: list schemas and tables, describe tables, DDL, read-only queries, estimated plans, the SQL and result you have open in DBaro, charts, and opening SQL in a DBaro query tab (it never runs statements that change data).</source>
+        <translation>Claude Code와 Claude Desktop은 API 키 없이 &lt;b&gt;본인의 Claude 로그인&lt;/b&gt;으로 DBaro의 데이터베이스 도구를 쓸 수 있습니다. DBaro는 도구만 제공하고 이 PC에서 실행합니다: 스키마와 테이블 목록, 테이블 구조, DDL, 읽기 전용 쿼리, 예상 실행 계획, DBaro에 열어 둔 SQL과 결과 읽기, 차트, DBaro SQL 탭에서 SQL 열기 (데이터를 바꾸는 문장은 실행하지 않습니다).</translation>
     </message>
     <message>
-        <source>Allow queries on production connections</source>
-        <translation>운영 연결에서 쿼리 허용</translation>
+        <source>Run queries on production connections without asking</source>
+        <translation>운영 연결에서도 묻지 않고 쿼리 실행</translation>
     </message>
     <message>
-        <source>Off: on production connections Claude can read structure and plans, but not run queries.</source>
-        <translation>끄면: 운영 연결에서 Claude는 구조와 실행 계획을 읽을 수 있지만 쿼리는 실행할 수 없습니다.</translation>
+        <source>Off: DBaro asks you before each query on a production connection. If DBaro is closed, Claude can only read structure and plans there.</source>
+        <translation>끄면: 운영 연결에서는 쿼리마다 DBaro가 먼저 묻습니다. DBaro가 닫혀 있으면 Claude는 구조와 실행 계획만 읽을 수 있습니다.</translation>
     </message>
     <message>
         <source>Send only column names and row counts (no values)</source>
@@ -1238,10 +1279,10 @@ NULL: NULL.</translation>
     <message>
         <source>• Connections need a saved password (Edit Connection → Save password); the tools cannot ask for one.
 • Claude asks you before it uses a tool, unless you allowed it. Queries run in a separate read-only session with a 60-second limit.
-• What the tools return (structure, comments, query results) goes to Claude under your Claude account&apos;s terms. Do not use it on data you are not allowed to share.</source>
+• What the tools return (structure, comments, the SQL in your editor, query results) goes to Claude under your Claude account&apos;s terms. Do not use it on data you are not allowed to share.</source>
         <translation>• 연결에 비밀번호가 저장되어 있어야 합니다 (연결 편집 → 비밀번호 저장). 도구는 비밀번호를 물을 수 없습니다.
 • Claude는 도구를 쓰기 전에 먼저 묻습니다 (허용해 둔 경우는 제외). 쿼리는 60초 제한이 있는 별도의 읽기 전용 세션에서 실행됩니다.
-• 도구가 돌려주는 내용(구조, 코멘트, 쿼리 결과)은 Claude 계정의 약관에 따라 Claude로 전송됩니다. 공유가 허용되지 않은 데이터에는 사용하지 마세요.</translation>
+• 도구가 돌려주는 내용(구조, 코멘트, 편집기의 SQL, 쿼리 결과)은 Claude 계정의 약관에 따라 Claude로 전송됩니다. 공유가 허용되지 않은 데이터에는 사용하지 마세요.</translation>
     </message>
     <message>
         <source>Adding...</source>
@@ -5443,32 +5484,6 @@ Run it anyway?</source>
 <context>
     <name>McpServer</name>
     <message>
-        <source>dbaro-cli mcp [options]
-  Serve DBaro&apos;s database tools to Claude Code or Claude Desktop (MCP over standard input/output).
-  Uses the connections saved in DBaro and their saved passwords.
-
-  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
-  --allow-production        Allow run_query on connections marked Production
-  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
-  --no-rows                 run_query returns column names and row counts only, no values
-  --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
-
-  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp
-</source>
-        <translation>dbaro-cli mcp [options]
-  Serve DBaro&apos;s database tools to Claude Code or Claude Desktop (MCP over standard input/output).
-  Uses the connections saved in DBaro and their saved passwords.
-
-  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
-  --allow-production        Allow run_query on connections marked Production
-  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
-  --no-rows                 run_query returns column names and row counts only, no values
-  --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
-
-  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp
-</translation>
-    </message>
-    <message>
         <source>--max-rows needs a number from 1 to 1000
 </source>
         <translation>--max-rows needs a number from 1 to 1000
@@ -5507,8 +5522,36 @@ Run it anyway?</source>
         <translation>`database` is for PostgreSQL. A %1 connection opens one database; use list_schemas.</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; is a production connection: run_query is turned off for it. Use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (The user can allow it by adding --allow-production to the dbaro-cli mcp command.)</source>
-        <translation>&quot;%1&quot; is a production connection: run_query is turned off for it. Use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (The user can allow it by adding --allow-production to the dbaro-cli mcp command.)</translation>
+        <source>dbaro-cli mcp [options]
+  Serve DBaro&apos;s database tools to Claude Code or Claude Desktop (MCP over standard input/output).
+  Uses the connections saved in DBaro and their saved passwords.
+
+  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
+  --allow-production        Run queries on connections marked Production without asking.
+                            Default: DBaro asks you before each one (it must be open)
+  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
+  --no-rows                 run_query returns column names and row counts only, no values
+  --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
+
+  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp
+</source>
+        <translation>dbaro-cli mcp [options]
+  Serve DBaro&apos;s database tools to Claude Code or Claude Desktop (MCP over standard input/output).
+  Uses the connections saved in DBaro and their saved passwords.
+
+  -c, --connection &lt;name&gt;   Offer only this connection (repeat for more). Default: all saved connections
+  --allow-production        Run queries on connections marked Production without asking.
+                            Default: DBaro asks you before each one (it must be open)
+  --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
+  --no-rows                 run_query returns column names and row counts only, no values
+  --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
+
+  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp
+</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is a production connection: DBaro asks the user before each query on it, and DBaro is not running (or is an older version). Ask the user to open DBaro, use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (Adding --allow-production to the dbaro-cli mcp command turns the question off.)</source>
+        <translation>&quot;%1&quot; is a production connection: DBaro asks the user before each query on it, and DBaro is not running (or is an older version). Ask the user to open DBaro, use describe_table, get_ddl or explain_query, or give the user the query with open_in_dbaro. (Adding --allow-production to the dbaro-cli mcp command turns the question off.)</translation>
     </message>
     <message>
         <source>On %1 a database is a schema: use list_schemas and pass it as `schema`.</source>

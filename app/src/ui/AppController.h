@@ -42,6 +42,8 @@ public:
     MainWindow *openConnection(const QString &connectionId);
     MainWindow *windowFor(const QString &connectionId) const;
     QList<MainWindow *> windows() const;
+    QList<MainWindow *> windowsByUse() const; // 마지막에 쓴 창부터
+    void bringForward(QWidget *window) { show(window); }
     LauncherWindow *launcher();
     void showLauncher();
     // 새 연결 만들기 → 만들었으면 그 창을 연다
@@ -109,6 +111,7 @@ private:
     QHash<QString, SqlBinds::Value> m_bindValues; // 바인드 변수마다 마지막에 넣은 값 (앱이 켜져 있는 동안)
     QHash<QString, QString> m_sessionPasswords;   // 저장하지 않은 비밀번호 (앱이 켜져 있는 동안)
     QHash<QString, QPointer<MainWindow>> m_windows;
+    QStringList m_used; // 창을 마지막에 쓴 순서 (연결 id)
     QPointer<LauncherWindow> m_launcher;
     std::function<void(QWidget *)> m_beforeShow;
     std::function<void(const ConnectionProfile &, ConnectSpec *)> m_specOverride;

@@ -1,6 +1,7 @@
 #include "ClaudeCodeLauncher.h"
 
 #include "ClaudeCodeDialog.h"
+#include "Language.h"
 #include "ai/AiNoteStore.h"
 #include "core/ScriptFolders.h"
 
@@ -90,6 +91,8 @@ QString contextPrompt(const Context &context, const QString &folder)
                      .arg(notes);
     lines << QStringLiteral("- Look before you write SQL: list_tables, describe_table and get_ddl give the real names, keys and "
                             "comments (comments are often in Korean). run_query and explain_query are read-only.");
+    lines << QStringLiteral("- The user keeps working in DBaro: read_editor gives the SQL in their editor and the last error, read_result the "
+                            "query result they are looking at, and show_chart draws that result there.");
     lines << QStringLiteral("- When the database is slow or something seems wrong, look first: list_sessions, lock_waits, top_sql, "
                             "sql_plan, table_stats, list_parameters, space_usage, list_jobs and health_check (all read-only).");
     lines << QStringLiteral("- For SQL that changes data or structure, or a finished query the user should keep, call open_in_dbaro: "
@@ -102,7 +105,11 @@ QString contextPrompt(const Context &context, const QString &folder)
     else
         lines << QStringLiteral("- The working folder (%1) is DBaro's default folder; save .sql files there when the user asks.")
                      .arg(QDir::toNativeSeparators(folder));
-    lines << QStringLiteral("- Write SQL for %1 and answer in the language the user writes in.").arg(Db::typeName(p.type));
+    const QString language = Language::englishName(Language::current());
+    lines << QStringLiteral("- Write SQL for %1 and answer in %2.")
+                 .arg(Db::typeName(p.type), language.isEmpty() ? QStringLiteral("the language the user writes in")
+                                                               : QStringLiteral("%1 unless the user writes in another language (some first questions are "
+                                                                                "written by DBaro's buttons in English)").arg(language));
     return lines.join(u'\n');
 }
 
