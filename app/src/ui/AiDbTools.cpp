@@ -469,6 +469,20 @@ void AiDbTools::withSchemaSession(std::function<void()> work, std::function<void
     }, std::move(fail));
 }
 
+bool AiDbTools::approved(const QString &question, const QString &sql, const QString &accept, QString *reason) const
+{
+    if (m_context.approve)
+        return m_context.approve(sql, reason);
+    const bool production = m_context.profile && m_context.profile().environment == Environment::Production;
+    if (!production && (m_context.policy || !AiSettings::load().askBeforeQuery))
+        return true;
+    QMessageBox box(QMessageBox::Question, tr("AI Assistant"), question, QMessageBox::Yes | QMessageBox::No, m_context.dialogParent);
+    box.setInformativeText(sql.left(2000));
+    box.button(QMessageBox::Yes)->setText(accept);
+    box.setDefaultButton(QMessageBox::No);
+    return box.exec() == QMessageBox::Yes;
+}
+
 void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
 {
     const ConnectionProfile profile = m_context.profile ? m_context.profile() : ConnectionProfile();
@@ -479,25 +493,13 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
     if (const QString problem = readOnlyProblem(sql, dialect); !problem.isEmpty())
         return done(problem, true);
     const Context::QueryPolicy policy = queryPolicy();
-    const bool askBeforeQuery = !m_context.policy && AiSettings::load().askBeforeQuery;
     const int maxRows = qBound(1, input.value(QStringLiteral("max_rows")).toInt(policy.maxRows), policy.maxRows);
 
-    if (m_context.approve) {
-        QString reason;
-        if (!m_context.approve(sql, &reason))
-            return done(reason.isEmpty() ? tr("The user declined to run this query.") : reason, true);
-    } else if (askBeforeQuery || profile.environment == Environment::Production) {
-        // 운영 DB이거나 설정에서 켰으면 실행 전에 묻는다
-        QMessageBox box(QMessageBox::Question, tr("AI Assistant"),
-                        tr("The AI assistant wants to run this read-only query on %1%2:")
-                            .arg(profile.name, profile.environment == Environment::Production ? tr(" (PRODUCTION)") : QString()),
-                        QMessageBox::Yes | QMessageBox::No, m_context.dialogParent);
-        box.setInformativeText(sql.left(2000));
-        box.button(QMessageBox::Yes)->setText(tr("Run"));
-        box.setDefaultButton(QMessageBox::No);
-        if (box.exec() != QMessageBox::Yes)
-            return done(tr("The user declined to run this query."), true);
-    }
+    QString reason;
+    if (!approved(tr("The AI assistant wants to run this read-only query on %1%2:")
+                      .arg(profile.name, profile.environment == Environment::Production ? tr(" (PRODUCTION)") : QString()),
+                  sql, tr("Run"), &reason))
+        return done(reason.isEmpty() ? tr("The user declined to run this query.") : reason, true);
 
     QPointer<AiDbTools> self(this);
     auto execute = [self, sql, maxRows, done, policy, dialect] {
@@ -543,7 +545,7 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
             }
             text = limited(text);
             if (masker.hiddenValues() > 0)
-                text += QStringLiteral("(%1 personal value(s) masked by the user's settings%2. Equal numbers are equal values.)")
+                text += QStringLiteral("(%1 personal value(s) masked by the user's settings%2. Equal numbers are equal values within this answer.)")
                             .arg(masker.hiddenValues())
                             .arg(masker.maskedColumns().isEmpty() ? QString() : QStringLiteral("; masked columns: ") + masker.maskedColumns().join(QStringLiteral(", ")));
             done(text, false);

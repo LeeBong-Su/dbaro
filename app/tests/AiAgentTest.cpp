@@ -300,7 +300,16 @@ struct PanelHarness
             profile.name = QStringLiteral("Dev DB");
             return profile;
         };
+        context.approve = [this](const QString &, QString *) {
+            ++asked;
+            return allow;
+        };
         AiPanel::Hooks hooks;
+        hooks.result = [this](quint64 id) { return id == 0 || id == result.id ? result : AiResult(); };
+        hooks.showChart = [this](quint64, const ResultChart::Spec &spec) {
+            shown.append(spec);
+            return QString();
+        };
         hooks.config = [this, mock] {
             ClaudeConfig config = configFor(*mock);
             config.questionLimit = questionLimit;
@@ -316,6 +325,10 @@ struct PanelHarness
     QString schema = QStringLiteral("HR");
     double questionLimit = 0;
     double monthLimit = 0;
+    AiResult result; // 지금 탭의 결과
+    QList<ResultChart::Spec> shown;
+    int asked = 0; // 읽어도 되는지 물은 횟수
+    bool allow = true;
     std::unique_ptr<AiPanel> panel;
 };
 
@@ -1478,6 +1491,10 @@ private slots:
     void situationTexts()
     {
         AiPanel::Situation now;
+        now.language = QStringLiteral("Korean");
+        QVERIFY(AiPanel::situationText(now, {}).contains("answer in Korean unless"));
+        QVERIFY(!AiPanel::situationText(now, now).contains("Korean"));
+        now.language.clear();
         now.schema = QStringLiteral("HR");
         now.maxRows = 100;
         QString text = AiPanel::situationText(now, {});
@@ -1614,6 +1631,77 @@ private slots:
         QVERIFY(panel.chatId().isEmpty());
     }
 
+    // 결과 창의 Ask AI: 그 결과를 읽고 차트를 띄운다. 스스로 읽으려 하면 묻고, 저장한 대화에는 행이 남지 않는다
+    void panelAsksAboutResult()
+    {
+        const PanelStores stores;
+        MockClaude mock;
+        PanelHarness h(&mock);
+        AiPanel &panel = *h.panel;
+        h.result.id = 11;
+        h.result.tab = QStringLiteral("Query 1");
+        h.result.sql = QStringLiteral("SELECT dname, sal FROM v_sal");
+        h.result.types = {"VARCHAR2", "NUMBER"};
+        h.result.table.names = QStringList{"DNAME", "SAL"};
+        h.result.table.numeric = {false, true};
+        h.result.table.rows = {QCborArray{"SALES", 10}, QCborArray{"IT", 77123}};
+        h.result.table.totalRows = h.result.loadedRows = 2;
+        QSignalSpy finished(panel.agent(), &AiAgent::finished);
+        const auto call = [&mock](const QString &id, const QString &tool, const QString &input) {
+            mock.enqueueStream(Stream().tool(id, tool, {input}).end(QStringLiteral("tool_use")));
+        };
+        const auto answer = [&mock] { mock.enqueueStream(Stream().text(QStringLiteral("Here.")).end(QStringLiteral("end_turn"))); };
+        const auto lastResult = [&mock] {
+            const QJsonArray messages = mock.requests.last().body.value("messages").toArray();
+            return contentOf(messages, int(messages.size()) - 1).first().toObject();
+        };
+
+        call(QStringLiteral("t1"), QStringLiteral("read_result"), QStringLiteral("{}"));
+        call(QStringLiteral("t2"), QStringLiteral("show_chart"), QStringLiteral(R"({"type":"bar","x":"DNAME","y":["SAL"]})"));
+        answer();
+        panel.askAboutResult(QStringLiteral("chart"), 11);
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(h.asked, 0); // 사용자가 고른 결과다
+        QCOMPARE(h.shown, QList<ResultChart::Spec>{(ResultChart::Spec{ResultChart::Type::Bar, 0, {1}, false})});
+        QVERIFY(lastResult().value("content").toString().contains("The user now sees this chart"));
+        QJsonArray messages = mock.requests.at(1).body.value("messages").toArray();
+        QVERIFY(contentOf(messages, 2).first().toObject().value("content").toString().contains("2 | IT | 77123"));
+        // 저장한 대화: 제목은 단추 이름, 결과의 값은 없다
+        const std::optional<AiChat> chat = AiChatStore().load(QStringLiteral("conn-1"), panel.chatId());
+        QVERIFY(chat);
+        QVERIFY(chat->title.startsWith("Suggest a chart: SELECT dname"));
+        const QString saved = QString::fromUtf8(QJsonDocument(chat->messages).toJson()) + QString::fromUtf8(QJsonDocument(chat->entries).toJson());
+        QVERIFY(saved.contains("2 row(s), 2 column(s)") && !saved.contains("77123"));
+
+        // 다른 결과로 바뀌면 전에 읽은 차트는 그리지 않는다. 고르지 않은 결과는 묻고 읽는다
+        h.result.id = 12;
+        h.allow = false;
+        call(QStringLiteral("t3"), QStringLiteral("show_chart"), QStringLiteral(R"({"type":"pie","x":"DNAME","y":["SAL"]})"));
+        call(QStringLiteral("t4"), QStringLiteral("read_result"), QStringLiteral("{}"));
+        answer();
+        panel.ask(QStringLiteral("원으로 바꿔줘"));
+        QVERIFY(finished.wait(10000));
+        QCOMPARE(h.shown.size(), 1);
+        QCOMPARE(h.asked, 1);
+        QCOMPARE(lastResult().value("is_error").toBool(), true);
+        QVERIFY(!lastResult().value("content").toString().contains("77123"));
+
+        // Ask About This Result: 입력란의 질문에 붙는다. 이미 사라진 결과면 그렇게 알린다
+        panel.askAboutResult(QStringLiteral("ask"), 12);
+        auto *check = panel.findChild<QCheckBox *>("aiIncludeResult");
+        QVERIFY(check->isVisibleTo(&panel) && check->isChecked());
+        call(QStringLiteral("t5"), QStringLiteral("read_result"), QStringLiteral("{}"));
+        answer();
+        h.result.id = 13;
+        panel.findChild<QPlainTextEdit *>("aiInput")->setPlainText(QStringLiteral("제일 큰 부서는?"));
+        QTest::keyClick(panel.findChild<QPlainTextEdit *>("aiInput"), Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(finished.wait(10000));
+        QVERIFY(!check->isVisibleTo(&panel));
+        QVERIFY(lastResult().value("content").toString().contains("is gone"));
+        messages = mock.requests.last().body.value("messages").toArray();
+        QVERIFY(QString::fromUtf8(QJsonDocument(messages).toJson()).contains("read it with read_result"));
+    }
+
     // 서버가 앞의 대화를 요약하면 알리고, 다음 질문에 상황을 모두 다시 붙인다. 요약하지 못했으면 표시를 지운다
     void panelCompaction()
     {
@@ -1706,6 +1794,7 @@ private slots:
             panel.ask(QStringLiteral("주문 상태 C는 취소야. 매출 집계에서 빼야 하니까 기억해줘"));
             QVERIFY(finished.wait(10000));
             const QString theme = kind == Theme::Kind::Dark ? QStringLiteral("dark") : QStringLiteral("light");
+            panel.askAboutResult(QStringLiteral("ask"), 11);
             QTest::qWait(100);
             QVERIFY(panel.grab().save(QStringLiteral("%1-%2-ai-panel.png").arg(shot, theme)));
             for (const QString &title : {QStringLiteral("Explain SQL: SELECT d.dname, COUNT(*) FROM emp e JOIN dept d"), QStringLiteral("부서별 급여 평균을 구해줘")}) {

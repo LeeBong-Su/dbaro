@@ -45,6 +45,8 @@ qt_add_library(dbaro_lib STATIC
     src/core/ResultEdits.h
     src/core/ResultChart.cpp
     src/core/ResultChart.h
+    src/core/ResultProfile.cpp
+    src/core/ResultProfile.h
     src/core/ResultExport.cpp
     src/core/ResultExport.h
     src/core/ScriptFolders.cpp
@@ -112,6 +114,8 @@ qt_add_library(dbaro_lib STATIC
     src/ui/AiNotesDialog.h
     src/ui/AiPanel.cpp
     src/ui/AiPanel.h
+    src/ui/AiResultTools.cpp
+    src/ui/AiResultTools.h
     src/ui/AiSettingsDialog.cpp
     src/ui/AiSettingsDialog.h
     src/ui/AppController.cpp
@@ -375,6 +379,14 @@ if(DBARO_BUILD_TESTS)
         target_link_libraries(dbaro_mask_tests PRIVATE dbaro_lib Qt6::Test)
         set_target_properties(dbaro_mask_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
         add_test(NAME dbaro_mask_tests COMMAND dbaro_mask_tests)
+
+        # 결과 분석: 컬럼 통계, 벗어난 값·빠진 날·중복, AI가 읽는 글과 차트 설정
+        qt_add_executable(dbaro_profile_tests
+            tests/ResultProfileTest.cpp
+        )
+        target_link_libraries(dbaro_profile_tests PRIVATE dbaro_lib Qt6::Test)
+        set_target_properties(dbaro_profile_tests PROPERTIES WIN32_EXECUTABLE OFF MACOSX_BUNDLE OFF)
+        add_test(NAME dbaro_profile_tests COMMAND dbaro_profile_tests)
 
         # ERD 배치 저장 (저장소, 되살리기, 끌어 옮김 알림)
         qt_add_executable(dbaro_erd_tests

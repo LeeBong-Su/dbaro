@@ -64,6 +64,8 @@ public:
     void run(const QString &name, const QJsonObject &input, AiAgent::ToolDone done);
     void disconnectSession();
     QuerySession *session() const { return m_session; }
+    // 사용자에게 물어야 하면(context의 approve, 없으면 운영 DB이거나 조회마다 묻는 설정) 묻는다. 거절이면 false와 모델에 돌려줄 까닭
+    bool approved(const QString &question, const QString &sql, const QString &accept, QString *reason) const;
     Context::QueryPolicy queryPolicy() const; // 지금 설정 (context의 policy, 없으면 AI 도우미 설정)
 
     // 결과 한 칸을 모델이 읽을 글로: 개인 정보를 가리고, 줄바꿈을 바꾸고, 긴 값을 자른다

@@ -3,6 +3,7 @@
 #include "AiChatList.h"
 #include "AiNotesDialog.h"
 #include "Icons.h"
+#include "Language.h"
 #include "ai/AiAgent.h"
 #include "ai/AiSettings.h"
 
@@ -109,11 +110,17 @@ AiPanel::AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget 
     m_agent = new AiAgent(this);
     m_tools = new AiDbTools(context, this);
     QJsonArray tools = AiDbTools::definitions();
+    for (const QJsonValue &definition : AiResultTools::definitions())
+        tools.append(definition);
     tools.append(noteTool());
     m_agent->setTools(tools);
     m_agent->setToolHandler([this](const QString &name, const QJsonObject &input, AiAgent::ToolDone done) {
         if (name == u"save_note")
             proposeNote(input, std::move(done));
+        else if (name == u"read_result")
+            readResult(input, std::move(done));
+        else if (name == u"show_chart")
+            showChart(input, std::move(done));
         else
             m_tools->run(name, input, std::move(done));
     });
@@ -207,8 +214,20 @@ AiPanel::AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget 
         else
             send();
     });
+    m_includeResult = new QCheckBox(tr("About the query result"), this);
+    m_includeResult->setObjectName(QStringLiteral("aiIncludeResult"));
+    m_includeResult->setToolTip(tr("The AI reads the result you chose in the result pane to answer the question"));
+    m_includeResult->hide();
+    connect(m_includeResult, &QCheckBox::toggled, this, [this](bool on) {
+        if (!on)
+            setAttachedResult(0);
+    });
+    auto *checks = new QVBoxLayout;
+    checks->setSpacing(2);
+    checks->addWidget(m_includeSql);
+    checks->addWidget(m_includeResult);
     auto *inputRow = new QHBoxLayout;
-    inputRow->addWidget(m_includeSql, 1);
+    inputRow->addLayout(checks, 1);
     inputRow->addWidget(m_send);
     m_status = new QLabel(this);
     m_status->setObjectName(QStringLiteral("aiStatus"));
@@ -302,6 +321,8 @@ AiPanel::AiPanel(const AiDbTools::Context &context, const Hooks &hooks, QWidget 
             entry.text = input.value(QStringLiteral("name")).toString();
         else if (input.contains(QStringLiteral("filter")))
             entry.text = input.value(QStringLiteral("filter")).toString();
+        else if (name == u"show_chart")
+            entry.text = input.value(QStringLiteral("type")).toString();
         entry.detail = tr("running...");
         m_entries.append(entry);
         scheduleRender();
@@ -438,6 +459,9 @@ QString AiPanel::systemPrompt() const
         "you give it to the user. Keep queries light on big tables (filter, aggregate, limit rows).\n"
         "- [masked 3] in a result is personal data the user keeps from you; equal numbers are equal values. Do not try to get around "
         "it (renaming, cutting or converting the column). If the user needs those values, propose the query for them to run.\n"
+        "- When the user asks about \"this result\" or \"the result\", they mean the query result open in their query tab: read it with "
+        "read_result. Its statistics cover all loaded rows, the rows you see are only a sample. Before you call a value wrong, check it "
+        "(the rows around it, the column's comment, a cheap query). show_chart draws that result for the user.\n"
         "- Never try to change data or structure. For INSERT, UPDATE, DELETE, MERGE, DDL or anything the user should run "
         "and keep, call propose_sql: the user sees it with a button to open it in a query tab.\n"
         "- For slow queries, use explain_query and the table's indexes before suggesting changes.\n"
@@ -461,6 +485,8 @@ AiPanel::Situation AiPanel::situation() const
     const AiSettings settings = AiSettings::load();
     const ConnectionProfile profile = m_context.profile ? m_context.profile() : ConnectionProfile();
     Situation now;
+    if (Language::current() == u"ko")
+        now.language = QStringLiteral("Korean");
     now.schema = m_context.currentSchema ? m_context.currentSchema() : QString();
     if (Db::canSwitchDatabase(profile.type)) {
         now.database = m_context.metadataId ? Db::databaseOf(m_context.metadataId()) : QString();
@@ -479,6 +505,9 @@ AiPanel::Situation AiPanel::situation() const
 QString AiPanel::situationText(const Situation &now, const std::optional<Situation> &told)
 {
     QStringList lines;
+    if (!now.language.isEmpty() && (!told || told->language != now.language))
+        lines << QStringLiteral("- The user uses DBaro in %1. Some questions are written by DBaro's buttons in English: answer in %1 unless the "
+                                "user writes to you in another language.").arg(now.language);
     if (!now.database.isEmpty() && (!told || told->database != now.database))
         lines << QStringLiteral("- The user's query tab uses the database %1.").arg(now.database);
     if (!now.schema.isEmpty() && (!told || told->schema != now.schema))
@@ -625,7 +654,99 @@ void AiPanel::send()
             question += QStringLiteral("\n\nSQL in my editor:\n```sql\n%1\n```").arg(sql);
     }
     m_input->clear();
-    ask(question);
+    if (m_attachedResult != 0) {
+        const quint64 resultId = m_attachedResult;
+        setAttachedResult(0);
+        askWithResult(question + QStringLiteral("\n\n(This is about the query result in my query tab: read it with read_result.)"), firstLine(text), resultId);
+    } else {
+        ask(question);
+    }
+}
+
+void AiPanel::setAttachedResult(quint64 resultId)
+{
+    m_attachedResult = resultId;
+    m_includeResult->setVisible(resultId != 0);
+    const QSignalBlocker blocker(m_includeResult);
+    m_includeResult->setChecked(resultId != 0);
+}
+
+void AiPanel::askAboutResult(const QString &kind, quint64 resultId)
+{
+    if (kind == u"ask") {
+        showChats(false);
+        setAttachedResult(resultId);
+        m_input->setFocus();
+        return;
+    }
+    const AiResult result = m_hooks.result ? m_hooks.result(resultId) : AiResult();
+    const auto title = [&result](const QString &label) { return label + QStringLiteral(": ") + shortSql(result.sql); };
+    if (kind == u"summarize") {
+        askWithResult(QStringLiteral("Summarize the query result in my query tab (read it with read_result). Start with what it shows in one or two "
+                                     "sentences, then the numbers that matter: totals, the largest and smallest groups, the trend. Add only what "
+                                     "I would want to know. If rows are missing from the result and that changes the answer, say so."),
+                      title(tr("Summarize the result")), resultId);
+    } else if (kind == u"unusual") {
+        askWithResult(QStringLiteral("Look for unusual values in the query result in my query tab (read it with read_result): values far from the rest, "
+                                     "NULL or blank where a value is expected, duplicates, missing days, the same value written in different ways, values "
+                                     "that do not fit their column. For each one say which rows, why it looks wrong and how to check or fix it. Do not "
+                                     "list what is normal. If nothing is unusual, say so."),
+                      title(tr("Find unusual values")), resultId);
+    } else {
+        askWithResult(QStringLiteral("Draw the query result in my query tab as the chart that shows the most: read it with read_result, pick the chart type and "
+                                     "columns, call show_chart, then tell me in one or two sentences what the chart shows. If this result does not "
+                                     "suit a chart, say why and propose a query that would."),
+                      title(tr("Suggest a chart")), resultId);
+    }
+}
+
+void AiPanel::askWithResult(const QString &question, const QString &title, quint64 resultId)
+{
+    if (m_agent->isRunning()) {
+        showChats(false);
+        m_status->setText(tr("The AI is still answering. Ask again when it is done."));
+        return;
+    }
+    ask(question, title);
+    m_askedResult = resultId; // ask가 지운 뒤에. 도구는 답이 와야 불리므로 늦지 않다
+    m_sharedResults.insert(resultId); // 사용자가 이 결과를 물었다
+}
+
+void AiPanel::readResult(const QJsonObject &input, AiAgent::ToolDone done)
+{
+    AiResult result = m_hooks.result ? m_hooks.result(m_askedResult) : AiResult();
+    if (result.id == 0 && m_askedResult != 0)
+        return done(QStringLiteral("The result the user asked about is gone: its tab was closed or another query was run there. Ask the user to run it again."), true);
+    if (result.id != 0 && !m_sharedResults.contains(result.id)) {
+        // 사용자가 고르지 않은 결과를 AI가 스스로 읽으려 한다: 조회할 때처럼 묻는다
+        const ConnectionProfile profile = m_context.profile ? m_context.profile() : ConnectionProfile();
+        QString reason;
+        if (!m_tools->approved(tr("The AI assistant wants to read the result of this query on %1%2:")
+                                   .arg(profile.name, profile.environment == Environment::Production ? tr(" (PRODUCTION)") : QString()),
+                               result.sql, tr("Allow"), &reason))
+            return done(reason.isEmpty() ? QStringLiteral("The user did not allow reading this result.") : reason, true);
+        m_sharedResults.insert(result.id);
+    }
+    m_readResult = result.id;
+    bool isError = false;
+    const QString text = AiResultTools::read(result, m_tools->queryPolicy(), input, &isError);
+    done(text, isError);
+}
+
+void AiPanel::showChart(const QJsonObject &input, AiAgent::ToolDone done)
+{
+    if (m_readResult == 0)
+        return done(QStringLiteral("Read the result with read_result first."), true);
+    const AiResult result = m_hooks.result ? m_hooks.result(m_readResult) : AiResult();
+    if (result.id == 0)
+        return done(QStringLiteral("The result you read is gone: its tab was closed or another query was run there. Call read_result again."), true);
+    QString problem;
+    const ResultChart::Spec spec = AiResultTools::chart(result, input, &problem);
+    if (problem.isEmpty() && m_hooks.showChart)
+        problem = m_hooks.showChart(result.id, spec);
+    if (!problem.isEmpty())
+        return done(problem, true);
+    done(AiResultTools::chartShown(result, spec), false);
 }
 
 void AiPanel::quickAction(const QString &kind)
@@ -681,6 +802,7 @@ void AiPanel::ask(const QString &question, const QString &title)
     if (m_agent->isRunning() || (!m_hooks.config && !ensureReady()))
         return;
     m_agent->setConfig(m_hooks.config ? m_hooks.config() : AiSettings::load().config());
+    m_askedResult = 0;
     if (m_newConversation) {
         // 대화 동안은 바꾸지 않는다 (앞부분이 같아야 캐시가 맞는다)
         m_agent->setSystemPrompt(systemPrompt());
@@ -718,6 +840,7 @@ void AiPanel::clearChat()
     m_chat = AiChat();
     m_told.reset();
     m_toldBefore.reset();
+    m_readResult = 0;
     m_newConversation = true;
     m_status->clear();
     refreshBanner();

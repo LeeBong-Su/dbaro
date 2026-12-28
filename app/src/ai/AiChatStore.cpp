@@ -64,7 +64,7 @@ bool readHeader(const QByteArray &line, AiChat *chat)
 // 저장할 도구 결과. 값이 들어 있을 수 있는 것은 첫 줄만 둔다
 QString storableResult(const QString &tool, const QString &text, bool isError)
 {
-    static const QSet<QString> withValues{QStringLiteral("run_query"), QStringLiteral("list_sessions"), QStringLiteral("lock_waits"),
+    static const QSet<QString> withValues{QStringLiteral("run_query"), QStringLiteral("read_result"), QStringLiteral("list_sessions"), QStringLiteral("lock_waits"),
                                           QStringLiteral("top_sql"), QStringLiteral("sql_plan")};
     QString kept = QueryHistory::redact(text);
     if (!isError && withValues.contains(tool)) {

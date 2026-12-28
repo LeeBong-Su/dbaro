@@ -4,6 +4,7 @@
 #include "core/QueryHistory.h"
 #include "core/SqlBinds.h"
 #include "core/WorkspaceStore.h"
+#include "AiResultTools.h"
 #include "SchemaCompareDialog.h"
 #include "SourceSearchTab.h"
 
@@ -155,6 +156,10 @@ private:
     void openClaudeCode(const QString &prompt = {}); // prompt: 첫 질문 (AI 도우미의 Ask: Claude Code)
     // AI 도우미를 열어 묻는다 (점검·모니터 탭의 Ask AI). title: 새 대화면 그 제목
     void askAi(const QString &question, const QString &title = {});
+    // AI가 읽고 차트로 그리는 쿼리 탭의 결과 (id 0이면 지금 탭)
+    QueryTab *tabWithResult(quint64 id) const;
+    AiResult aiResult(quint64 id) const;
+    QString showAiChart(quint64 id, const ResultChart::Spec &spec); // 못 하면 까닭
     // 에디터 안 AI (Ctrl+K): 지금 탭에서 고른 글을 고쳐 쓰거나 커서 자리에 쓴다. send면 instruction을 바로 보낸다
     void aiEdit(const QString &instruction = {}, bool send = false);
     void closeQueryTab(int index);

@@ -66,6 +66,8 @@ struct Data
 std::optional<double> number(const QCborValue &value);
 std::optional<qint64> dateMs(const QCborValue &value); // yyyy-MM-dd[ HH:mm[:ss[.f]]] (T도), UTC로 읽는다
 QString text(const QCborValue &value);
+// dept_id, empNo, seq 처럼 값이 아니라 번호인 컬럼. 다른 숫자 컬럼이 있으면 처음 값으로 고르지 않는다
+bool looksLikeId(const QString &name);
 
 QList<Kind> classify(const Table &table);
 Spec suggest(const Table &table, const QList<Kind> &kinds);

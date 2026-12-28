@@ -22,6 +22,7 @@ class QTableView;
 class QTableWidget;
 class QTimer;
 class QToolBar;
+class QToolButton;
 class ResultModel;
 class ResultProxyModel;
 
@@ -34,6 +35,7 @@ class ResultProxyModel;
 // - Record: 오른쪽에 지금 행을 세로로(컬럼 | 값), 지금 셀의 긴 값을 통째로(JSON은 보기 좋게) 보여 준다
 // - Chart: 표 대신 차트 (막대·선·원 ...). 거르기·정렬한 행을 그리고, 차트에서 두 번 누르면 표의 그 행으로
 // - Edit: 테이블 하나에서 나온 결과면 셀을 고치고 행을 더하거나 지운 뒤 UPDATE·INSERT·DELETE로 반영한다
+// - Ask AI: 이 결과를 AI로 요약하고, 이상한 값을 찾고, 알맞은 차트로 (setAskAiAvailable로 켠다)
 // - Export: Excel, CSV, SQL INSERT, JSON, Markdown
 class ResultPanel : public QTabWidget
 {
@@ -86,6 +88,13 @@ public:
     QString recordValuesText() const;
     QString recordNamesText() const;
 
+    // 지금 결과의 번호. 새 결과를 받을 때마다 바뀌고 다른 결과 창과도 겹치지 않는다 (결과가 없으면 0)
+    quint64 resultId() const;
+    // 화면 순서(거르기·정렬 뒤)의 앞쪽 행
+    ResultChart::Table viewTable(int limit) const;
+    void setAskAiAvailable(bool available);
+    QToolButton *askAiButton() const { return m_askAi; }
+
     // 차트
     void setChartVisible(bool visible);
     bool isChartVisible() const;
@@ -128,6 +137,7 @@ signals:
     void fetchAllRequested(); // 남은 행을 모두 가져와 달라 (내보내기, Fetch All)
     void exportFinished(const QString &message, bool ok);
     void editRequested();
+    void askAiRequested(const QString &kind); // summarize, unusual, chart, ask
     void applyEditsRequested(const QStringList &statements);
     void planObjectRequested(const QCborMap &object); // 실행 계획에서 오퍼레이션을 눌렀다
     void planCompareRequested();                      // 계획 탭의 Compare
@@ -158,7 +168,6 @@ private:
     void setSelectedNull();
     void scheduleChart();
     void refreshChart();
-    ResultChart::Table chartTable() const;
     void showRowFromChart(int row);
 
     ResultModel *m_model = nullptr;
@@ -175,6 +184,9 @@ private:
     QAction *m_fetchAllAction = nullptr;
     QAction *m_recordAction = nullptr;
     QAction *m_chartAction = nullptr;
+    QToolButton *m_askAi = nullptr;
+    QAction *m_askAiAction = nullptr; // 도구 막대에서 보이고 숨기는 것
+    quint64 m_resultId = 0;
     QStackedWidget *m_views = nullptr; // 표 | 차트
     ChartPanel *m_chart = nullptr;
     QTimer *m_chartTimer = nullptr;

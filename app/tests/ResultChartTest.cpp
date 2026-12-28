@@ -3,6 +3,7 @@
 #include "ui/ChartPanel.h"
 #include "ui/ChartView.h"
 #include "ui/ResultModel.h"
+#include "ui/Language.h"
 #include "ui/ResultPanel.h"
 #include "ui/Theme.h"
 
@@ -514,10 +515,13 @@ private slots:
         const QString shot = qEnvironmentVariable("DBARO_TEST_SHOT");
         if (shot.isEmpty())
             QSKIP("DBARO_TEST_SHOT is not set");
+        if (const QString language = qEnvironmentVariable("DBARO_TEST_SHOT_LANG"); !language.isEmpty())
+            QVERIFY(Language::install(language));
         for (Theme::Kind kind : {Theme::Kind::Dark, Theme::Kind::Light}) {
             Theme::apply(kind);
             const QString theme = kind == Theme::Kind::Dark ? QStringLiteral("dark") : QStringLiteral("light");
             ResultPanel panel;
+            panel.setAskAiAvailable(true);
             panel.setAttribute(Qt::WA_DontShowOnScreen);
             panel.resize(1000, 460);
             panel.show();
@@ -535,6 +539,11 @@ private slots:
                 QTest::qWait(30);
                 QVERIFY(panel.grab().save(QStringLiteral("%1-%2-%3.png").arg(shot, theme, QString::number(int(type)))));
             }
+            QMenu *ask = panel.askAiButton()->menu();
+            ask->setAttribute(Qt::WA_DontShowOnScreen);
+            ask->popup(QPoint(0, 0));
+            QVERIFY(ask->grab().save(QStringLiteral("%1-%2-ask-ai.png").arg(shot, theme)));
+            ask->close();
             // 날짜 축의 선 (한 달)
             panel.startResult(columns({{"DAY", false}, {"LOGINS", true}, {"ERRORS", true}}));
             QCborArray days;

@@ -504,6 +504,14 @@ Claude Code: Claude 로그인으로 새 터미널에서 Claude Code를 열고 �
         <translation>보내기</translation>
     </message>
     <message>
+        <source>About the query result</source>
+        <translation>쿼리 결과에 대해</translation>
+    </message>
+    <message>
+        <source>The AI reads the result you chose in the result pane to answer the question</source>
+        <translation>결과 창에서 고른 결과를 AI가 읽고 답합니다</translation>
+    </message>
+    <message>
         <source>Summarizing the earlier conversation...</source>
         <translation>앞선 대화를 요약하는 중...</translation>
     </message>
@@ -612,6 +620,34 @@ Do not use it on data you are not allowed to share. Continue?</source>
     <message>
         <source>Masking of personal data is turned off in Settings.</source>
         <translation>개인 정보 가리기는 설정에서 꺼져 있습니다.</translation>
+    </message>
+    <message>
+        <source>Summarize the result</source>
+        <translation>결과 요약</translation>
+    </message>
+    <message>
+        <source>Find unusual values</source>
+        <translation>이상한 값 찾기</translation>
+    </message>
+    <message>
+        <source>Suggest a chart</source>
+        <translation>차트 제안</translation>
+    </message>
+    <message>
+        <source>The AI is still answering. Ask again when it is done.</source>
+        <translation>AI가 아직 답하고 있습니다. 끝난 뒤에 다시 물어보세요.</translation>
+    </message>
+    <message>
+        <source>The AI assistant wants to read the result of this query on %1%2:</source>
+        <translation>AI 도우미가 %1%2에서 실행한 이 쿼리의 결과를 읽으려고 합니다:</translation>
+    </message>
+    <message>
+        <source> (PRODUCTION)</source>
+        <translation> (운영)</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
     </message>
     <message>
         <source>No failed statement in this tab.</source>
@@ -8557,6 +8593,30 @@ SELECT ... FROM 테이블 하나 [WHERE ...] [ORDER BY ...], 조인·GROUP BY·D
         <source>Column</source>
         <comment>position in a source line</comment>
         <translation>칸</translation>
+    </message>
+    <message>
+        <source>Ask AI</source>
+        <translation>AI에게 묻기</translation>
+    </message>
+    <message>
+        <source>Let the AI summarize this result, look for unusual values or draw a fitting chart</source>
+        <translation>AI가 이 결과를 요약하거나, 이상한 값을 찾거나, 알맞은 차트를 그립니다</translation>
+    </message>
+    <message>
+        <source>Summarize</source>
+        <translation>요약</translation>
+    </message>
+    <message>
+        <source>Find Unusual Values</source>
+        <translation>이상한 값 찾기</translation>
+    </message>
+    <message>
+        <source>Suggest a Chart</source>
+        <translation>차트 제안</translation>
+    </message>
+    <message>
+        <source>Ask About This Result...</source>
+        <translation>이 결과에 대해 묻기...</translation>
     </message>
     <message>
         <source>Value</source>

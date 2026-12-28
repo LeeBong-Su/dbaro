@@ -1,10 +1,12 @@
 #pragma once
 
 #include "AiDbTools.h"
+#include "AiResultTools.h"
 #include "ai/AiChatStore.h"
 #include "ai/AiNoteStore.h"
 
 #include <QJsonObject>
+#include <QSet>
 #include <QWidget>
 
 #include <QUuid>
@@ -26,7 +28,7 @@ class QToolButton;
 
 // AI 도우미 패널 (연결 창 오른쪽 도크). Claude와 대화하며 DB 도구(AiDbTools)로 구조를 읽고 읽기 전용 조회를 한다.
 // 데이터를 바꾸는 SQL은 제안만 하고, 사용자가 쿼리 탭에서 열어 실행한다.
-// 빠른 작업: 지금 에디터의 SQL 설명·성능 검토, 마지막 오류 고치기.
+// 빠른 작업: 지금 에디터의 SQL 설명·성능 검토, 마지막 오류 고치기. 결과 창의 Ask AI: 요약, 이상한 값, 차트 (AiResultTools).
 // - 대화는 차례가 끝날 때마다 이 PC에 저장하고(AiChatStore, 설정에서 끌 수 있다) Chats에서 다시 열어 이어 간다
 // - 메모(AiNoteStore)는 첫 질문 앞에 붙여 보낸다. AI가 save_note로 제안한 메모는 사용자가 Save를 눌러야 저장된다
 // - 지금 스키마·행 수 설정·메모는 시스템 프롬프트에 넣지 않고, 바뀐 것만 다음 질문 앞에 알린다 (앞부분이 그대로라 캐시가 맞는다)
@@ -41,12 +43,15 @@ public:
         std::function<QString()> lastError;  // 지금 탭에서 마지막으로 실패한 문장과 오류
         std::function<QString()> serverInfo; // "Oracle Database 23ai ..." (모르면 빈 값)
         std::function<void(const QString &sql, const QString &title)> openSql; // 새 쿼리 탭에 연다
+        std::function<AiResult(quint64 id)> result; // 그 번호의 결과, 0이면 지금 탭의 것 (없으면 id가 0인 결과)
+        std::function<QString(quint64 id, const ResultChart::Spec &spec)> showChart; // 그 결과를 차트로. 못 하면 까닭
         std::function<ClaudeConfig()> config; // API 설정. 없으면 AI 도우미 설정을 쓰고 동의를 확인한다 (테스트용)
     };
 
     // AI에게 알려 줄 지금 상황. 대화 중에 바뀌면 바뀐 것만 다시 알린다
     struct Situation
     {
+        QString language; // 영어가 아닌 화면 언어 (정해 둔 질문은 영어로 보내므로 답할 언어를 알린다)
         QString schema;
         QString database; // PostgreSQL만
         int maxRows = 0;
@@ -59,6 +64,8 @@ public:
 
     // 입력란과 같은 경로 (빠른 작업, 테스트). title: 새 대화의 제목 (없으면 질문의 첫 줄)
     void ask(const QString &question, const QString &title = {});
+    // 쿼리 탭의 결과에 대해: summarize, unusual, chart는 바로 묻고, ask는 입력란에 결과를 붙일 준비만
+    void askAboutResult(const QString &kind, quint64 resultId);
     // API 키가 있고 무엇을 보내는지 동의했는지. 없으면 설정 창을 열고, 동의를 묻는다 (에디터 안 AI도 쓴다)
     bool ensureReady();
     void newChat();
@@ -102,6 +109,10 @@ private:
 
     void send();
     void quickAction(const QString &kind);
+    void askWithResult(const QString &question, const QString &title, quint64 resultId);
+    void setAttachedResult(quint64 resultId);
+    void readResult(const QJsonObject &input, AiAgent::ToolDone done);
+    void showChart(const QJsonObject &input, AiAgent::ToolDone done);
     QString systemPrompt() const;
     Situation situation() const;
     void proposeNote(const QJsonObject &input, AiAgent::ToolDone done);
@@ -140,6 +151,11 @@ private:
     QTextBrowser *m_transcript = nullptr;
     QPlainTextEdit *m_input = nullptr;
     QCheckBox *m_includeSql = nullptr;
+    QCheckBox *m_includeResult = nullptr; // 결과 창에서 Ask를 고르면 보인다
+    quint64 m_attachedResult = 0; // 입력란의 질문에 붙일 결과
+    quint64 m_askedResult = 0;    // 이번 질문에서 사용자가 물은 결과 (0이면 지금 탭의 것)
+    quint64 m_readResult = 0;     // AI가 마지막으로 읽은 결과 (show_chart가 그린다)
+    QSet<quint64> m_sharedResults; // 읽어도 된다고 한 결과 (다시 묻지 않는다)
     QComboBox *m_target = nullptr; // Ask: AI Assistant(API 키) / Claude Code(구독, 새 터미널)
     QPushButton *m_send = nullptr;
     QLabel *m_status = nullptr;

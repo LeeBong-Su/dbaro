@@ -45,6 +45,8 @@
 #include "ObjectExplorer.h"
 #include "QuerySession.h"
 #include "QueryTab.h"
+#include "ChartPanel.h"
+#include "ResultModel.h"
 #include "ResultPanel.h"
 #include "SqlEditor.h"
 #include "SqlInspector.h"
@@ -732,6 +734,8 @@ void MainWindow::createDocks()
         return tab && tab->session()->isConnected() ? tab->session()->serverInfo() : QString();
     };
     hooks.openSql = [this](const QString &sql, const QString &title) { openSqlTab(sql, title); };
+    hooks.result = [this](quint64 id) { return aiResult(id); };
+    hooks.showChart = [this](quint64 id, const ResultChart::Spec &spec) { return showAiChart(id, spec); };
     m_aiPanel = new AiPanel(ai, hooks, this);
     m_aiEditTools = new AiDbTools(ai, this);
     m_aiEditAction = new QAction(Icons::get(QStringLiteral("ai")), tr("AI Edit..."), this);
@@ -971,6 +975,51 @@ void MainWindow::aiEdit(const QString &instruction, bool send)
         box->ask(instruction);
     else
         box->promptEdit()->setText(instruction);
+}
+
+QueryTab *MainWindow::tabWithResult(quint64 id) const
+{
+    if (id == 0)
+        return currentQueryTab();
+    for (QueryTab *tab : queryTabs()) {
+        if (tab->resultPanel()->resultId() == id)
+            return tab;
+    }
+    return nullptr;
+}
+
+AiResult MainWindow::aiResult(quint64 id) const
+{
+    AiResult result;
+    QueryTab *tab = tabWithResult(id);
+    if (!tab || tab->resultPanel()->resultId() == 0)
+        return result;
+    const ResultPanel *panel = tab->resultPanel();
+    result.id = panel->resultId();
+    result.tab = m_tabs->tabText(m_tabs->indexOf(tab));
+    result.sql = panel->resultSql();
+    const ConnectionProfile *p = profile();
+    result.dialect = p ? sqlDialectFor(p->type) : SqlDialect::Generic;
+    for (const ResultModel::Column &column : panel->model()->columns())
+        result.types << column.typeName;
+    result.table = panel->viewTable(AiResultTools::kMaxRows);
+    result.loadedRows = panel->model()->rowCount();
+    return result;
+}
+
+QString MainWindow::showAiChart(quint64 id, const ResultChart::Spec &spec)
+{
+    QueryTab *tab = tabWithResult(id);
+    if (!tab)
+        return QStringLiteral("The result is gone.");
+    ResultPanel *panel = tab->resultPanel();
+    if (panel->isEditing())
+        return QStringLiteral("The user is editing this result: it cannot be shown as a chart now.");
+    m_tabs->setCurrentWidget(tab);
+    panel->showResult();
+    panel->setChartVisible(true);
+    panel->chartPanel()->setSpec(spec);
+    return {};
 }
 
 void MainWindow::askAi(const QString &question, const QString &title)
@@ -2212,6 +2261,12 @@ QueryTab *MainWindow::addQueryTabOn(const QString &database)
     connect(tab->resultPanel(), &ResultPanel::planObjectRequested, this,
             [this, tab](const QCborMap &object) { showPlanObject(tab, object); });
     connect(tab->resultPanel(), &ResultPanel::planCompareRequested, this, [this, tab] { comparePlanOf(tab); });
+    tab->resultPanel()->setAskAiAvailable(true);
+    connect(tab->resultPanel(), &ResultPanel::askAiRequested, this, [this, tab](const QString &kind) {
+        m_aiDock->show();
+        m_aiDock->raise();
+        m_aiPanel->askAboutResult(kind, tab->resultPanel()->resultId());
+    });
     // 받은 계획은 계획 비교에 쓰도록 모아 둔다 (앱 전체, 다른 창의 계획과도 견줄 수 있다)
     connect(tab->session(), &QuerySession::planReceived, this, [this, tab](const QCborMap &plan) {
         PlanEntry entry;

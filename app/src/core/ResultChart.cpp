@@ -29,19 +29,6 @@ bool isNull(const QCborValue &value)
     return value.isNull() || value.isUndefined();
 }
 
-// dept_id, empNo, seq 처럼 값이 아니라 번호인 컬럼. 다른 숫자 컬럼이 있으면 처음 값으로 고르지 않는다
-bool looksLikeId(const QString &name)
-{
-    static const QRegularExpression pattern(QStringLiteral("(^|_)(id|no|num|seq|code|cd)$|[a-z](Id|No|Seq)$"),
-                                            QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression camel(QStringLiteral("[a-z](Id|No|Seq)$"));
-    const QRegularExpressionMatch match = pattern.match(name);
-    if (!match.hasMatch())
-        return false;
-    // 대소문자를 가리지 않으면 "valid", "piano" 같은 말도 걸리므로 끝말은 밑줄 뒤이거나 낙타 표기일 때만
-    return !match.captured(2).isEmpty() || camel.match(name).hasMatch();
-}
-
 constexpr qint64 kSecond = 1000;
 constexpr qint64 kMinute = 60 * kSecond;
 constexpr qint64 kHour = 60 * kMinute;
@@ -53,6 +40,18 @@ QDateTime utc(qint64 ms)
 }
 
 } // namespace
+
+bool looksLikeId(const QString &name)
+{
+    static const QRegularExpression pattern(QStringLiteral("(^|_)(id|no|num|seq|code|cd)$|[a-z](Id|No|Seq)$"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression camel(QStringLiteral("[a-z](Id|No|Seq)$"));
+    const QRegularExpressionMatch match = pattern.match(name);
+    if (!match.hasMatch())
+        return false;
+    // 대소문자를 가리지 않으면 "valid", "piano" 같은 말도 걸리므로 끝말은 밑줄 뒤이거나 낙타 표기일 때만
+    return !match.captured(2).isEmpty() || camel.match(name).hasMatch();
+}
 
 std::optional<double> number(const QCborValue &value)
 {

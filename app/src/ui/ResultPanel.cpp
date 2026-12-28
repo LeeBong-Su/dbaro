@@ -38,6 +38,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -316,6 +317,26 @@ void ResultPanel::createResultPage()
     m_chartAction->setCheckable(true);
     m_chartAction->setToolTip(tr("Draw the rows as a chart (bar, line, pie ...). Filtering and sorting apply to the chart too"));
     connect(m_chartAction, &QAction::toggled, this, &ResultPanel::setChartVisible);
+    m_askAi = new QToolButton(m_toolbar);
+    m_askAi->setObjectName(QStringLiteral("resultAskAi"));
+    m_askAi->setText(tr("Ask AI"));
+    m_askAi->setToolTip(tr("Let the AI summarize this result, look for unusual values or draw a fitting chart"));
+    m_askAi->setPopupMode(QToolButton::InstantPopup);
+    auto *askMenu = new QMenu(m_askAi);
+    const QList<QPair<QString, QString>> questions = {
+        {QStringLiteral("summarize"), tr("Summarize")},
+        {QStringLiteral("unusual"), tr("Find Unusual Values")},
+        {QStringLiteral("chart"), tr("Suggest a Chart")},
+        {QStringLiteral("ask"), tr("Ask About This Result...")},
+    };
+    for (const auto &[kind, label] : questions) {
+        if (kind == u"ask")
+            askMenu->addSeparator();
+        askMenu->addAction(label, this, [this, kind] { emit askAiRequested(kind); })->setObjectName(kind);
+    }
+    m_askAi->setMenu(askMenu);
+    m_askAiAction = m_toolbar->addWidget(m_askAi);
+    m_askAiAction->setVisible(false);
     m_toolbar->addSeparator();
 
     m_editAction = m_toolbar->addAction(tr("Edit"));
@@ -443,6 +464,7 @@ void ResultPanel::updateToolbar()
     if ((editing || m_editWaiting) && isChartVisible())
         setChartVisible(false);
     m_chartAction->setEnabled(hasResult && !editing && !m_editWaiting);
+    m_askAi->setEnabled(hasResult && !editing && !m_editWaiting);
     {
         QSignalBlocker blocker(m_editAction);
         m_editAction->setChecked(editing || m_editWaiting);
@@ -570,19 +592,28 @@ void ResultPanel::refreshChart()
 {
     m_chartTimer->stop();
     if (isChartVisible())
-        m_chart->setTable(chartTable());
+        m_chart->setTable(viewTable(ResultChart::rowLimit(ResultChart::Type::Line)));
 }
 
-ResultChart::Table ResultPanel::chartTable() const
+quint64 ResultPanel::resultId() const
+{
+    return m_model->columnCount() > 0 ? m_resultId : 0;
+}
+
+void ResultPanel::setAskAiAvailable(bool available)
+{
+    m_askAiAction->setVisible(available);
+}
+
+ResultChart::Table ResultPanel::viewTable(int limit) const
 {
     ResultChart::Table table;
     for (const ResultModel::Column &column : m_model->columns()) {
         table.names.append(column.name);
         table.numeric.append(column.numeric);
     }
-    // 화면 순서(거르기·정렬 뒤)로. 차트가 그리는 만큼만 넘긴다
     const int rows = m_proxy->rowCount();
-    const int limit = std::min(rows, ResultChart::rowLimit(ResultChart::Type::Line));
+    limit = std::min(rows, limit);
     table.rows.reserve(limit);
     const QList<QCborArray> &source = m_model->rows();
     for (int r = 0; r < limit; ++r)
@@ -1002,6 +1033,8 @@ void ResultPanel::startResult(const QCborArray &columns)
     m_editWaiting = false;
     m_editTable.clear();
     m_editKeys.clear();
+    static quint64 lastId = 0;
+    m_resultId = ++lastId;
     m_model->reset(columns);
     QStringList names;
     for (const ResultModel::Column &column : m_model->columns())
