@@ -36,6 +36,8 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTabWidget>
@@ -966,6 +968,20 @@ private slots:
         policy.maskPersonal = false;
         text = run(QStringLiteral("run_query"), QJsonObject{{"sql", people}});
         QVERIFY2(ok(text) && text.contains(QStringLiteral("1 | 777 | call 010-1234-5678")) && !text.contains(QStringLiteral("masked")), qPrintable(text));
+        {
+            // AI 설정에서 값 보내기를 껐으면 --no-rows 없이 등록한 Claude Code도 컬럼 이름과 행 수만
+            const QString key = QStringLiteral("ai/sendRows");
+            QSettings().setValue(key, false);
+            const auto restore = qScopeGuard([&] { QSettings().remove(key); });
+            const AiDbTools::Context::QueryPolicy masked = policy;
+            policy = AiDbTools::claudeCodePolicy(100, true);
+            text = run(QStringLiteral("run_query"), QJsonObject{{"sql", people}});
+            policy = masked;
+            QVERIFY2(ok(text) && text.contains(QStringLiteral("4 row(s)")) && text.contains(QStringLiteral("contact"), Qt::CaseInsensitive)
+                         && text.contains(QStringLiteral("Row values are not shared")),
+                     qPrintable(text));
+            QVERIFY2(!text.contains(QStringLiteral("777")) && !text.contains(QStringLiteral("masked")) && !text.contains(QStringLiteral("none")), qPrintable(text));
+        }
         policy.maskPersonal = true;
         policy.sensitiveColumns = {QStringLiteral("NAME")};
         text = run(QStringLiteral("describe_table"), QJsonObject{{"table", "dbaro_ops_new"}});

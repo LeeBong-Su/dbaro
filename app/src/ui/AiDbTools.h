@@ -70,6 +70,9 @@ public:
     // 사용자에게 물어야 하면(context의 approve, 없으면 운영 DB이거나 조회마다 묻는 설정) 묻는다. 거절이면 false와 모델에 돌려줄 까닭
     bool approved(const QString &question, const QString &sql, const QString &accept, QString *reason) const;
     Context::QueryPolicy queryPolicy() const; // 지금 설정 (context의 policy, 없으면 AI 도우미 설정)
+    // Claude Code가 읽을 때: dbaro-cli mcp의 행 수·--no-rows에 DBaro의 AI 설정(값 보내기, 가리기)을 더한다.
+    // 어느 한쪽이라도 값을 보내지 않으면 보내지 않는다. 설정은 부를 때마다 읽는다
+    static Context::QueryPolicy claudeCodePolicy(int maxRows, bool sendRows);
 
     // 결과 한 칸을 모델이 읽을 글로: 개인 정보를 가리고, 줄바꿈을 바꾸고, 긴 값을 자른다
     static QString cellText(const QCborValue &value, int column, ResultMasker *masker);

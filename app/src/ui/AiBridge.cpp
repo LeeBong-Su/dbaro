@@ -7,7 +7,6 @@
 #include "MainWindow.h"
 #include "SingleInstance.h"
 #include "ai/AiNoteStore.h"
-#include "ai/AiSettings.h"
 
 #include <QApplication>
 #include <QJsonArray>
@@ -208,12 +207,8 @@ void Host::readResult(const QJsonObject &request, MainWindow *window, QLocalSock
     } else {
         result = window->aiResult(0);
     }
-    AiDbTools::Context::QueryPolicy policy;
-    policy.maxRows = qBound(1, request.value(QStringLiteral("maxRows")).toInt(100), 1000);
-    policy.sendRows = request.value(QStringLiteral("sendRows")).toBool(true);
-    const AiSettings settings = AiSettings::load();
-    policy.maskPersonal = settings.maskPersonal;
-    policy.sensitiveColumns = settings.sensitiveColumns;
+    const AiDbTools::Context::QueryPolicy policy = AiDbTools::claudeCodePolicy(
+        qBound(1, request.value(QStringLiteral("maxRows")).toInt(100), 1000), request.value(QStringLiteral("sendRows")).toBool(true));
     const QJsonObject input = request.value(QStringLiteral("input")).toObject();
     const auto read = [result, policy, input, answer] {
         bool isError = false;

@@ -830,8 +830,8 @@ Do not use it on data you are not allowed to share. Continue?</source>
         <translation>쿼리 결과를 AI에 보내기 (끄면 컬럼 이름과 행 수만)</translation>
     </message>
     <message>
-        <source>When off, values in the SQL of other sessions and in shared plans (string literals, bind values) are hidden from the AI too.</source>
-        <translation>끄면 다른 세션의 SQL과 공유 풀의 실행 계획에 든 값(문자열 값, 바인드 값)도 AI에 보내지 않습니다.</translation>
+        <source>When off, values in the SQL of other sessions and in shared plans (string literals, bind values) are hidden from the AI too. Claude Code gets the same through DBaro.</source>
+        <translation>끄면 다른 세션의 SQL과 공유 풀의 실행 계획에 든 값(문자열 값, 바인드 값)도 AI에 보내지 않습니다. DBaro를 통해 읽는 Claude Code에도 똑같이 적용됩니다.</translation>
     </message>
     <message>
         <source>Mask personal data in the results</source>
@@ -1243,6 +1243,10 @@ NULL: NULL.</translation>
     <message>
         <source>Send only column names and row counts (no values)</source>
         <translation>컬럼 이름과 행 수만 보내기 (값 제외)</translation>
+    </message>
+    <message>
+        <source>&quot;Send query results to the AI&quot; is off in the AI Assistant&apos;s settings, so Claude gets no values either way.</source>
+        <translation>AI 도우미 설정에서 &quot;쿼리 결과를 AI에 보내기&quot;를 꺼 두었으므로, 이 칸과 상관없이 Claude에 값을 보내지 않습니다.</translation>
     </message>
     <message>
         <source>Rows per query</source>
@@ -5530,7 +5534,8 @@ Run it anyway?</source>
   --allow-production        Run queries on connections marked Production without asking.
                             Default: DBaro asks you before each one (it must be open)
   --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
-  --no-rows                 run_query returns column names and row counts only, no values
+  --no-rows                 Give column names and row counts only, no values. Always so while
+                            &quot;Send query results to the AI&quot; is off in DBaro&apos;s AI settings
   --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
 
   Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp
@@ -5543,7 +5548,8 @@ Run it anyway?</source>
   --allow-production        Run queries on connections marked Production without asking.
                             Default: DBaro asks you before each one (it must be open)
   --max-rows &lt;n&gt;            Rows run_query returns at most (default 100, up to 1000)
-  --no-rows                 run_query returns column names and row counts only, no values
+  --no-rows                 Give column names and row counts only, no values. Always so while
+                            &quot;Send query results to the AI&quot; is off in DBaro&apos;s AI settings
   --connections-file &lt;path&gt; Use this connections file instead of DBaro&apos;s
 
   Claude Code:  claude mcp add --transport stdio --scope user dbaro -- &quot;&lt;path&gt;\dbaro-cli.exe&quot; mcp

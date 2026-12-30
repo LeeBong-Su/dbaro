@@ -3,9 +3,11 @@
 #include "cli/McpServer.h"
 #include "core/ConnectionStore.h"
 #include "ui/AiBridge.h"
+#include "ui/AiDbTools.h"
 #include "ui/AiPanel.h"
 #include "ui/AppController.h"
 #include "ui/ChartPanel.h"
+#include "ui/ClaudeCodeDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/QueryTab.h"
 #include "ui/ResultPanel.h"
@@ -18,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMessageBox>
 #include <QSettings>
 #include <QStandardPaths>
@@ -300,6 +303,41 @@ private slots:
     }
 
     // 결과 창의 Ask AI 단추가 AI 도우미로 이어진다
+    // DBaro의 AI 설정에서 결과 보내기를 끄면 --no-rows 없이 등록한 Claude Code도 값을 받지 않는다. 다시 켜면 바로 받는다
+    void settingTurnsRowsOff()
+    {
+        const auto app = makeApp();
+        AiBridge::Host host(app.get());
+        QVERIFY(host.listen());
+        MainWindow *window = app->openConnection(QStringLiteral("dev-1"));
+        fill(window->findChild<QueryTab *>(), QStringLiteral("SELECT dname, sal FROM v"), 4);
+        bool isError = false;
+        QVERIFY(tool(QStringLiteral("read_result"), {}, &isError).contains("max 1003"));
+        const auto rowsOffShown = [] {
+            ClaudeCodeDialog dialog;
+            const bool shown = !dialog.findChild<QLabel *>(QStringLiteral("claudeCodeRowsOff"))->isHidden();
+            // 설정이 꺼져 있다고 등록 명령에 --no-rows가 들어가지는 않는다
+            return shown && !ClaudeCodeDialog::savedServerArguments().contains(QStringLiteral("--no-rows"));
+        };
+        QVERIFY(!rowsOffShown());
+
+        AiSettings settings = AiSettings::load();
+        settings.sendRows = false;
+        settings.save();
+        const QString off = tool(QStringLiteral("read_result"), {}, &isError);
+        const QString more = tool(QStringLiteral("read_result"), QJsonObject{{"from_row", 4}}, &isError);
+        const AiDbTools::Context::QueryPolicy policy = AiDbTools::claudeCodePolicy(50, true); // run_query와 진단 도구
+        const bool shown = rowsOffShown();
+        settings.sendRows = true;
+        settings.save();
+        QVERIFY2(off.contains("4 row(s)") && off.contains("does not send result values") && !off.contains("1003") && !off.contains("D3"), qPrintable(off));
+        QVERIFY2(!more.contains("1003") && !more.contains("D3"), qPrintable(more));
+        QVERIFY(!policy.sendRows && policy.maxRows == 50 && policy.maskPersonal);
+        QVERIFY(shown);
+        QVERIFY(AiDbTools::claudeCodePolicy(50, true).sendRows && !AiDbTools::claudeCodePolicy(50, false).sendRows);
+        QVERIFY(tool(QStringLiteral("read_result"), {}, &isError).contains("max 1003"));
+    }
+
     void askAiFromResult()
     {
         const auto app = makeApp();

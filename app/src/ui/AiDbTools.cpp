@@ -569,16 +569,28 @@ void AiDbTools::runQuery(const QJsonObject &input, AiAgent::ToolDone done)
     withSchemaSession(execute, [done](const QString &error) { done(error, true); });
 }
 
-AiDbTools::Context::QueryPolicy AiDbTools::queryPolicy() const
+static AiDbTools::Context::QueryPolicy settingsPolicy(const AiSettings &settings)
 {
-    if (m_context.policy)
-        return m_context.policy();
-    const AiSettings settings = AiSettings::load();
-    Context::QueryPolicy policy;
+    AiDbTools::Context::QueryPolicy policy;
     policy.maxRows = settings.maxRows;
     policy.sendRows = settings.sendRows;
     policy.maskPersonal = settings.maskPersonal;
     policy.sensitiveColumns = settings.sensitiveColumns;
+    return policy;
+}
+
+AiDbTools::Context::QueryPolicy AiDbTools::queryPolicy() const
+{
+    if (m_context.policy)
+        return m_context.policy();
+    return settingsPolicy(AiSettings::load());
+}
+
+AiDbTools::Context::QueryPolicy AiDbTools::claudeCodePolicy(int maxRows, bool sendRows)
+{
+    Context::QueryPolicy policy = settingsPolicy(AiSettings::load());
+    policy.maxRows = maxRows;
+    policy.sendRows = policy.sendRows && sendRows;
     return policy;
 }
 

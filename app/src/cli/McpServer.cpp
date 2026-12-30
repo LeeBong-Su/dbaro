@@ -1,7 +1,6 @@
 #include "McpServer.h"
 
 #include "ai/AiNoteStore.h"
-#include "ai/AiSettings.h"
 #include "core/ConnectSpec.h"
 #include "core/ConnectionStore.h"
 #include "core/SecretStore.h"
@@ -136,7 +135,8 @@ QString McpServer::usage()
               "  --allow-production        Run queries on connections marked Production without asking.\n"
               "                            Default: DBaro asks you before each one (it must be open)\n"
               "  --max-rows <n>            Rows run_query returns at most (default 100, up to 1000)\n"
-              "  --no-rows                 run_query returns column names and row counts only, no values\n"
+              "  --no-rows                 Give column names and row counts only, no values. Always so while\n"
+              "                            \"Send query results to the AI\" is off in DBaro's AI settings\n"
               "  --connections-file <path> Use this connections file instead of DBaro's\n\n"
               "  Claude Code:  claude mcp add --transport stdio --scope user dbaro -- \"<path>\\dbaro-cli.exe\" mcp\n");
 }
@@ -787,16 +787,8 @@ AiDbTools *McpServer::toolsFor(const ConnectionProfile &profile, const QString &
             target.database = database;
         return target;
     };
-    context.policy = [this] {
-        AiDbTools::Context::QueryPolicy policy;
-        policy.maxRows = m_options.maxRows;
-        policy.sendRows = m_options.sendRows;
-        // 개인 정보 가리기는 DBaro의 AI 도우미 설정을 따른다 (바꾸면 다음 호출부터)
-        const AiSettings settings = AiSettings::load();
-        policy.maskPersonal = settings.maskPersonal;
-        policy.sensitiveColumns = settings.sensitiveColumns;
-        return policy;
-    };
+    // 값 보내기와 개인 정보 가리기는 DBaro의 AI 도우미 설정도 따른다 (바꾸면 다음 호출부터)
+    context.policy = [this] { return AiDbTools::claudeCodePolicy(m_options.maxRows, m_options.sendRows); };
     // 운영 연결은 runTool에서 DBaro로 물었다. 그 밖의 확인은 Claude Code가 도구를 쓸 때마다 사용자에게 묻는다
     context.approve = [](const QString &, QString *) { return true; };
     auto *tools = new AiDbTools(context);

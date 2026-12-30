@@ -1,5 +1,7 @@
 #include "ClaudeCodeDialog.h"
 
+#include "ai/AiSettings.h"
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
@@ -78,6 +80,12 @@ ClaudeCodeDialog::ClaudeCodeDialog(QWidget *parent)
     m_production->setToolTip(tr("Off: DBaro asks you before each query on a production connection. If DBaro is closed, Claude can only read structure and plans there."));
     m_noRows = new QCheckBox(tr("Send only column names and row counts (no values)"), this);
     m_noRows->setChecked(settings.value(QStringLiteral("claudeCode/noRows"), false).toBool());
+    // DBaro의 AI 설정에서 껐으면 이 칸과 상관없이 값이 가지 않는다 (AiDbTools::claudeCodePolicy)
+    auto *rowsOff = new QLabel(tr("\"Send query results to the AI\" is off in the AI Assistant's settings, so Claude gets no values either way."), this);
+    rowsOff->setObjectName(QStringLiteral("claudeCodeRowsOff"));
+    rowsOff->setWordWrap(true);
+    rowsOff->setForegroundRole(QPalette::PlaceholderText);
+    rowsOff->setVisible(!AiSettings::load().sendRows);
     m_maxRows = new QSpinBox(this);
     m_maxRows->setRange(1, 1000);
     m_maxRows->setValue(settings.value(QStringLiteral("claudeCode/maxRows"), 100).toInt());
@@ -151,6 +159,7 @@ ClaudeCodeDialog::ClaudeCodeDialog(QWidget *parent)
     layout->addWidget(intro);
     layout->addWidget(m_production);
     layout->addWidget(m_noRows);
+    layout->addWidget(rowsOff);
     layout->addLayout(rowsRow);
     layout->addWidget(codeGroup);
     layout->addWidget(desktopGroup);

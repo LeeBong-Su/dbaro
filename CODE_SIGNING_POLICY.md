@@ -36,7 +36,7 @@ In detail:
 - **Claude Code and Claude Desktop.** If you register `dbaro-cli mcp` there, DBaro answers them on your PC. Claude Code or Claude Desktop, not DBaro, then sends what it reads to Anthropic under your Claude account.
   - It can read the same things as the AI assistant through your saved connections, including your notes. While DBaro is open, it can also read the SQL and the last error in your query tab and the result shown there.
   - On connections marked Production, DBaro asks you before it runs a query or reads a result, unless you registered it with `--allow-production`. A result you already allowed, or asked the AI assistant about, is not asked for again.
-- **Personal data in results.** For both, values that look like a Korean resident registration number or phone number, a card number or an email address, and the columns listed in the AI settings, are masked before they are handed over. You can change the columns or turn masking off. Other values, such as names of people, are not masked, and SQL you write is passed on as it is. To keep all result values on your PC, turn off sending query results in the AI settings, and register Claude Code with `--no-rows`.
+- **Personal data in results.** For both, values that look like a Korean resident registration number or phone number, a card number or an email address, and the columns listed in the AI settings, are masked before they are handed over. You can change the columns or turn masking off. Other values, such as names of people, are not masked, and SQL you write is passed on as it is. To keep all result values on your PC, turn off "Send query results to the AI" in the AI settings. Up to version 0.2.0 this covers only the AI assistant, so also register Claude Code with `--no-rows`; later versions apply it to both.
 - **Nothing else.** DBaro has no telemetry, usage statistics, crash reporting or automatic update check.
 - **Local storage.** Saved connections and settings stay on your PC. Passwords and the Anthropic API key are kept in the Windows Credential Manager.
   - Conversations with the AI assistant and your notes are saved on your PC, not encrypted. Rows of query results the assistant read and passwords in SQL are left out of saved conversations, but an answer can quote values the assistant saw. You can turn off saving conversations in the AI settings and delete saved ones in Chats.
@@ -83,7 +83,7 @@ In detail:
   - 운영으로 지정한 연결에서는 조회를 실행하거나 결과를 읽기 전에 DBaro가 묻는다. `--allow-production`으로 등록했으면 묻지 않는다. 이미 허락했거나 AI 도우미에게 물어본 결과는 다시 묻지 않는다.
 - **결과 속 개인 정보:** 둘 다 주민등록번호·국내 전화번호·카드 번호·이메일로 보이는 값과 AI 설정에 적힌 컬럼을 가린 뒤 넘긴다. 컬럼 목록은 고칠 수 있고 가리기를 끌 수도 있다.
   - 사람 이름 같은 다른 값은 가리지 않으며, 사용자가 쓴 SQL은 그대로 넘긴다.
-  - 결과 값을 전혀 내보내지 않으려면 AI 설정에서 조회 결과 보내기를 끄고, Claude Code는 `--no-rows`로 등록한다.
+  - 결과 값을 전혀 내보내지 않으려면 AI 설정에서 "쿼리 결과를 AI에 보내기"를 끈다. 0.2.0까지는 이 설정이 AI 도우미에만 적용되므로 Claude Code는 `--no-rows`로도 등록해야 한다. 그다음 버전부터는 둘 다에 적용된다.
 - **그 밖에는 없음:** 사용 통계, 원격 측정, 오류 보고, 자동 업데이트 확인이 없다.
 - **PC에 저장하는 것:** 저장한 연결과 설정은 사용자 PC에 남는다. 비밀번호와 Anthropic API 키는 Windows 자격 증명 관리자에 둔다.
   - AI 도우미와 나눈 대화와 메모도 사용자 PC에 암호화하지 않고 저장한다. 저장한 대화에서 AI가 읽은 조회 결과의 행과 SQL 속 비밀번호는 빼지만, AI의 답이 본 값을 인용했으면 그 값은 남는다.
